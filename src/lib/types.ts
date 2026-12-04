@@ -158,3 +158,34 @@ export interface RebaseStep {
   action: RebaseAction;
   message: string | null;
 }
+
+// ─── Network ───
+
+export interface Credentials {
+  username: string;
+  password: string;
+  /** Let the system credential helpers store them once they work. */
+  remember: boolean;
+}
+
+/** Progress reported by a running network command. */
+export interface NetworkProgress {
+  id: string;
+  phase: string;
+  percent: number | null;
+  detail: string;
+}
+
+export type PullMode = "merge" | "rebase" | "ff-only";
+
+/** Id and credentials passed to every network command. */
+export interface NetworkCall {
+  opId?: string;
+  credentials?: Credentials | null;
+}
+
+export interface RemoteInfo {
+  name: string;
+  fetch_url: string;
+  push_url: string;
+}

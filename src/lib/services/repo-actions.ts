@@ -1,8 +1,10 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState } from "$lib/services/git";
-import type { HunkAction, PullResult } from "$lib/types";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus } from "$lib/services/git";
+import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
+import { networkStore } from "$lib/stores/network.svelte";
+import type { HunkAction, NetworkCall, PullResult } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 
 /** Rows loaded when a repository is opened. */
@@ -130,33 +132,123 @@ export async function openAndLoadRepo(path: string): Promise<void> {
   }
 }
 
-export async function cloneAndOpenRepo(url: string, dest: string): Promise<void> {
-  const repo = repoStore.addRepo(dest);
-  repo.isLoading = true;
-
+/** Clone, then open the clone. Returns whether it worked. */
+export async function cloneAndOpenRepo(url: string, dest: string): Promise<boolean> {
   try {
-    repo.status = await cloneRepo(url, dest);
+    const status = await withNetwork("clone", dest, (call) => cloneRepo(url, dest, call));
+    if (status === CANCELLED) {
+      toastStore.show(i18n.t.operationCancelled);
+      return false;
+    }
+    const repo = repoStore.addRepo(dest);
+    repo.status = status;
     await refreshRepo(repo);
-
     await watchRepo(dest);
     toastStore.success(i18n.t.repoCloned(repo.displayName));
+    return true;
   } catch (err) {
-    repoStore.removeRepo(dest);
-    toastStore.error(String(err));
-  } finally {
-    repo.isLoading = false;
+    toastStore.error(errorMessage(err));
+    return false;
   }
 }
 
-export async function executePush(remote: string, branch: string, setUpstream: boolean): Promise<void> {
+/**
+ * Fetch every remote of a repository (or just `remote`). `silent` is for
+ * background fetches: no prompts, no toasts.
+ */
+export async function fetchAction(
+  repo: RepoState | null = repoStore.activeRepo,
+  { remote = null, silent = false }: { remote?: string | null; silent?: boolean } = {},
+): Promise<void> {
+  if (!repo || networkStore.forRepo(repo.repoPath)) return;
+  const path = repo.repoPath;
+  try {
+    const done = await withNetwork(
+      "fetch",
+      path,
+      (call) => fetchRepo(path, remote, call),
+      { interactive: !silent },
+    );
+    await refreshRepo(repo);
+    if (done !== CANCELLED && !silent) {
+      toastStore.success(remote ? i18n.t.fetchedRemote(remote) : i18n.t.fetchedFromRemote);
+    }
+  } catch (e) {
+    if (!silent) toastStore.error(errorMessage(e));
+  }
+}
+
+export async function pullAction(): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo || networkStore.forRepo(repo.repoPath)) return;
+  const path = repo.repoPath;
+  try {
+    const result = await withNetwork("pull", path, (call) => pullRepo(path, uiStore.pullMode, call));
+    if (result === CANCELLED) {
+      await refreshRepo(repo);
+      return;
+    }
+    await handleOperationResult(result, i18n.t.pulledFromRemote);
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    await refreshRepo(repo);
+  }
+}
+
+/** Push the current branch, asking first when it has no upstream yet. */
+export async function pushAction(): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo || networkStore.forRepo(repo.repoPath)) return;
+  try {
+    const status = await checkPushStatus(repo.repoPath);
+    if (!status.has_remote) {
+      toastStore.error(i18n.t.noRemotesConfigured);
+      uiStore.remotesDialogOpen = true;
+    } else if (!status.has_upstream) {
+      uiStore.pushConfirm = { branch: status.branch_name, remote: status.remote_name };
+    } else {
+      await executePush(status.remote_name, status.branch_name, false);
+    }
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+  }
+}
+
+export async function executePush(remote: string, branch: string, setUpstream: boolean, force = false): Promise<void> {
   const repo = repoStore.activeRepo;
   if (!repo) return;
+  const path = repo.repoPath;
   try {
-    await pushBranch(repo.repoPath, remote, branch, setUpstream);
-    await refreshRepo();
-    toastStore.success(i18n.t.pushedToRemote);
+    const done = await withNetwork("push", path, (call) =>
+      pushBranch(path, remote, branch, setUpstream, force, call),
+    );
+    await refreshRepo(repo);
+    if (done !== CANCELLED) toastStore.success(i18n.t.pushedToRemote);
   } catch (e) {
-    toastStore.error(String(e));
+    if (parseGitError(e).code === "push-rejected" && !force) {
+      networkStore.pushRejected = { remote, branch, setUpstream };
+    } else {
+      toastStore.error(errorMessage(e));
+    }
+  }
+}
+
+/**
+ * Run a smaller remote update (delete a remote branch or tag, push a tag)
+ * with progress and sign-in. Returns whether it completed.
+ */
+export async function remoteUpdate(run: (call: NetworkCall) => Promise<void>, success: string): Promise<boolean> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return false;
+  try {
+    const done = await withNetwork("remote", repo.repoPath, run);
+    await refreshRepo(repo);
+    if (done === CANCELLED) return false;
+    toastStore.success(success);
+    return true;
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    return false;
   }
 }
 

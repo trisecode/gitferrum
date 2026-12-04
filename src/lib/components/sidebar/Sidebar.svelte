@@ -9,7 +9,7 @@
   import TagList from "./TagList.svelte";
   import StashList from "./StashList.svelte";
   import RepoSwitcher from "./RepoSwitcher.svelte";
-  import { PanelLeftClose, PanelLeftOpen, Settings } from "lucide-svelte";
+  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal } from "lucide-svelte";
 
   let localBranches = $derived(
     repoStore.branches.filter((b) => b.kind === "localbranch"),
@@ -62,6 +62,15 @@
       </SidebarSection>
 
       <SidebarSection title={i18n.t.remotes} count={remoteBranches.length}>
+        {#snippet actions()}
+          <button
+            onclick={() => (uiStore.remotesDialogOpen = true)}
+            title={i18n.t.manageRemotes}
+            class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+          >
+            <SlidersHorizontal size={12} />
+          </button>
+        {/snippet}
         <RemoteList branches={remoteBranches} />
       </SidebarSection>
 

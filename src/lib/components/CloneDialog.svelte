@@ -3,6 +3,8 @@
   import { cloneAndOpenRepo } from "$lib/services/repo-actions";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { networkStore } from "$lib/stores/network.svelte";
+  import NetworkActivity from "./NetworkActivity.svelte";
   import { X, Download, FolderOpen } from "lucide-svelte";
 
   let url = $state("");
@@ -18,23 +20,33 @@
     dest = repoName ? `${path}/${repoName}` : path;
   }
 
+  let cloningTo = $state<string | null>(null);
+
   async function handleClone() {
-    if (!url.trim() || !dest.trim()) return;
+    if (!url.trim() || !dest.trim() || isCloning) return;
     isCloning = true;
-    await cloneAndOpenRepo(url.trim(), dest.trim());
+    cloningTo = dest.trim();
+    const ok = await cloneAndOpenRepo(url.trim(), dest.trim());
     isCloning = false;
-    if (!isCloning) {
+    // On failure or cancel the dialog stays open with what was typed.
+    if (ok) {
       url = "";
       dest = "";
+      cloningTo = null;
       uiStore.cloneDialogOpen = false;
     }
+  }
+
+  function close() {
+    // Closing while cloning would hide the only cancel button.
+    if (!isCloning) uiStore.cloneDialogOpen = false;
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-  onkeydown={(e) => e.key === "Escape" && (uiStore.cloneDialogOpen = false)}
+  onkeydown={(e) => e.key === "Escape" && close()}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
@@ -43,7 +55,7 @@
   >
     <div class="flex items-center justify-between border-b border-border px-4 py-2">
       <span class="text-sm font-semibold text-text-primary">{i18n.t.cloneRepository}</span>
-      <button onclick={() => (uiStore.cloneDialogOpen = false)} class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+      <button onclick={close} disabled={isCloning} class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
         <X size={14} />
       </button>
     </div>
@@ -64,8 +76,14 @@
       </div>
     </div>
 
+    {#if cloningTo && networkStore.forRepo(cloningTo)}
+      <div class="border-t border-border">
+        <NetworkActivity repoPath={cloningTo} />
+      </div>
+    {/if}
+
     <div class="flex items-center justify-end gap-2 border-t border-border px-4 py-2">
-      <button onclick={() => (uiStore.cloneDialogOpen = false)} class="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover">{i18n.t.cancel}</button>
+      <button onclick={close} disabled={isCloning} class="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover disabled:opacity-40">{i18n.t.cancel}</button>
       <button
         onclick={handleClone}
         disabled={!url.trim() || !dest.trim() || isCloning}

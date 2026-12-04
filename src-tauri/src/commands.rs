@@ -1,8 +1,24 @@
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::types::{CommitGraph, DiffResult, RefLabel, RepoStatus};
+use crate::git::network::{Credentials, NetOptions, PullMode};
+use crate::git::remote::RemoteInfo;
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{Emitter, State};
+
+/// Options for a network command: its id (for cancel) and a sink that
+/// forwards progress to the window as "network-progress" events.
+fn net_options(app: &tauri::AppHandle, op_id: Option<String>, credentials: Option<Credentials>) -> NetOptions {
+    let app = app.clone();
+    NetOptions {
+        op_id,
+        credentials,
+        on_progress: Some(Box::new(move |p| {
+            let _ = app.emit("network-progress", &p);
+        })),
+        idle_timeout: None,
+    }
+}
 
 #[tauri::command]
 pub async fn open_repo(
@@ -55,13 +71,17 @@ pub async fn get_open_repos(
 
 #[tauri::command]
 pub async fn clone_repo(
+    app: tauri::AppHandle,
     url: String,
     dest: String,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
     state: State<'_, AppState>,
 ) -> Result<RepoStatus, AppError> {
     let dest_path = PathBuf::from(&dest);
-
-    crate::git::actions::clone_repo(&url, &dest_path).await?;
+    let opts = net_options(&app, op_id, credentials);
+    let target = dest_path.clone();
+    blocking(move || crate::git::network::clone(&url, &target, opts)).await?;
 
     // Auto-open the cloned repo
     crate::git::open_repo(&dest_path)?;
@@ -149,27 +169,32 @@ pub async fn get_status(repo_path: String) -> Result<RepoStatus, AppError> {
 }
 
 #[tauri::command]
-pub async fn check_push_status(
+pub async fn check_push_status(repo_path: String) -> Result<crate::types::PushStatus, AppError> {
+    blocking(move || crate::git::network::push_status(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn fetch_repo(
+    app: tauri::AppHandle,
     repo_path: String,
-) -> Result<crate::types::PushStatus, AppError> {
-    let (has_upstream, branch_name, remote_name, has_remote) =
-        crate::git::actions::check_push_status(&PathBuf::from(&repo_path))?;
-    Ok(crate::types::PushStatus {
-        has_upstream,
-        has_remote,
-        branch_name,
-        remote_name,
-    })
+    remote: Option<String>,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    blocking(move || crate::git::network::fetch(&PathBuf::from(repo_path), remote.as_deref(), opts)).await
 }
 
 #[tauri::command]
-pub async fn fetch_repo(repo_path: String) -> Result<String, AppError> {
-    crate::git::actions::fetch(&PathBuf::from(&repo_path)).await
-}
-
-#[tauri::command]
-pub async fn pull_repo(repo_path: String) -> Result<crate::types::PullResult, AppError> {
-    crate::git::actions::pull(&PathBuf::from(&repo_path)).await
+pub async fn pull_repo(
+    app: tauri::AppHandle,
+    repo_path: String,
+    mode: Option<PullMode>,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<PullResult, AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    blocking(move || crate::git::network::pull(&PathBuf::from(repo_path), mode.unwrap_or_default(), opts)).await
 }
 
 #[tauri::command]
@@ -183,13 +208,34 @@ pub async fn abort_merge(repo_path: String) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn push_branch(
+    app: tauri::AppHandle,
     repo_path: String,
     remote: String,
     branch: String,
     set_upstream: bool,
-) -> Result<String, AppError> {
-    crate::git::actions::push(&PathBuf::from(&repo_path), &remote, &branch, set_upstream).await
+    force: Option<bool>,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    blocking(move || {
+        crate::git::network::push(
+            &PathBuf::from(repo_path),
+            &remote,
+            &branch,
+            set_upstream,
+            force.unwrap_or(false),
+            opts,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cancel_network_op(op_id: String) -> Result<bool, AppError> {
+    Ok(crate::git::network::cancel(&op_id))
 }
 
 // ─── v0.2.0: Branch/Tag CRUD, Reset, Amend, Stash, Merge, Cherry-pick, Revert ───
@@ -205,8 +251,17 @@ pub async fn rename_branch(repo_path: String, old_name: String, new_name: String
 }
 
 #[tauri::command]
-pub async fn delete_remote_branch(repo_path: String, remote: String, branch: String) -> Result<(), AppError> {
-    crate::git::actions::delete_remote_branch(&PathBuf::from(&repo_path), &remote, &branch).await
+pub async fn delete_remote_branch(
+    app: tauri::AppHandle,
+    repo_path: String,
+    remote: String,
+    branch: String,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    let refname = format!("refs/heads/{branch}");
+    blocking(move || crate::git::network::delete_remote_ref(&PathBuf::from(repo_path), &remote, &refname, opts)).await
 }
 
 #[tauri::command]
@@ -220,8 +275,17 @@ pub async fn delete_tag(repo_path: String, name: String) -> Result<(), AppError>
 }
 
 #[tauri::command]
-pub async fn delete_remote_tag(repo_path: String, remote: String, tag: String) -> Result<(), AppError> {
-    crate::git::actions::delete_remote_tag(&PathBuf::from(&repo_path), &remote, &tag).await
+pub async fn delete_remote_tag(
+    app: tauri::AppHandle,
+    repo_path: String,
+    remote: String,
+    tag: String,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    let refname = format!("refs/tags/{tag}");
+    blocking(move || crate::git::network::delete_remote_ref(&PathBuf::from(repo_path), &remote, &refname, opts)).await
 }
 
 #[tauri::command]
@@ -460,4 +524,39 @@ pub async fn resolve_conflict_with(repo_path: String, path: String, side: Side) 
 #[tauri::command]
 pub async fn mark_conflict_resolved(repo_path: String, path: String) -> Result<(), AppError> {
     blocking(move || crate::git::conflict::mark_resolved(&PathBuf::from(repo_path), &path)).await
+}
+
+// ─── Remotes ───
+
+#[tauri::command]
+pub async fn list_remotes(repo_path: String) -> Result<Vec<RemoteInfo>, AppError> {
+    blocking(move || crate::git::remote::list_remotes(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn add_remote(repo_path: String, name: String, url: String) -> Result<(), AppError> {
+    blocking(move || crate::git::remote::add_remote(&PathBuf::from(repo_path), &name, &url)).await
+}
+
+#[tauri::command]
+pub async fn remove_remote(repo_path: String, name: String) -> Result<(), AppError> {
+    blocking(move || crate::git::remote::remove_remote(&PathBuf::from(repo_path), &name)).await
+}
+
+#[tauri::command]
+pub async fn rename_remote(repo_path: String, old_name: String, new_name: String) -> Result<(), AppError> {
+    blocking(move || crate::git::remote::rename_remote(&PathBuf::from(repo_path), &old_name, &new_name)).await
+}
+
+#[tauri::command]
+pub async fn set_remote_url(
+    repo_path: String,
+    name: String,
+    fetch_url: String,
+    push_url: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::remote::set_remote_url(&PathBuf::from(repo_path), &name, &fetch_url, push_url.as_deref())
+    })
+    .await
 }

@@ -7,7 +7,8 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { setupWatcher } from "$lib/services/watcher";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession } from "$lib/services/repo-actions";
+  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession, fetchAction } from "$lib/services/repo-actions";
+  import { listenNetworkProgress } from "$lib/services/network";
 
   // Restore previous session on startup (once)
   let sessionRestored = false;
@@ -37,6 +38,25 @@
     }).then((fn) => (unlisten = fn));
 
     return () => unlisten?.();
+  });
+
+  // Progress of clone/fetch/pull/push
+  $effect(() => {
+    let unlisten: (() => void) | undefined;
+    listenNetworkProgress().then((fn) => (unlisten = fn));
+    return () => unlisten?.();
+  });
+
+  // Background fetch of every open repository
+  $effect(() => {
+    const minutes = uiStore.autoFetchMinutes;
+    if (!minutes) return;
+    const timer = setInterval(() => {
+      for (const repo of repoStore.repos.values()) {
+        fetchAction(repo, { silent: true });
+      }
+    }, minutes * 60_000);
+    return () => clearInterval(timer);
   });
 
   // Show errors as toasts

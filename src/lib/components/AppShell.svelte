@@ -3,7 +3,8 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus, rebaseOnto } from "$lib/services/git";
-  import { executePush, refreshRepo, handleOperationResult } from "$lib/services/repo-actions";
+  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction } from "$lib/services/repo-actions";
+  import { networkStore } from "$lib/stores/network.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import Sidebar from "./sidebar/Sidebar.svelte";
   import CenterPane from "./graph/CenterPane.svelte";
@@ -19,6 +20,9 @@
   import CreateTagDialog from "./CreateTagDialog.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import RebaseDialog from "./RebaseDialog.svelte";
+  import CredentialsDialog from "./CredentialsDialog.svelte";
+  import RemotesDialog from "./RemotesDialog.svelte";
+  import { X } from "lucide-svelte";
 
   let rightPanelOpen = $derived(uiStore.detailPaneOpen || uiStore.changesPanelOpen);
   let gridColumns = $derived(
@@ -75,13 +79,21 @@
     const repo = repoStore.activeRepo;
     if (!repo) return;
     uiStore.deleteRemoteBranchConfirm = null;
-    try {
-      await deleteRemoteBranch(repo.repoPath, info.remote, info.branch);
-      await refreshRepo();
-      toastStore.success(i18n.t.remoteBranchDeleted(info.fullName));
-    } catch (e) {
-      toastStore.error(String(e));
-    }
+    await remoteUpdate(
+      (call) => deleteRemoteBranch(repo.repoPath, info.remote, info.branch, call),
+      i18n.t.remoteBranchDeleted(info.fullName),
+    );
+  }
+
+  async function handleForcePush() {
+    const info = networkStore.pushRejected;
+    networkStore.pushRejected = null;
+    if (info) await executePush(info.remote, info.branch, info.setUpstream, true);
+  }
+
+  async function handlePullAfterReject() {
+    networkStore.pushRejected = null;
+    await pullAction();
   }
 
   async function handleResetHardConfirm() {
@@ -182,6 +194,38 @@
 
 {#if uiStore.cloneDialogOpen}
   <CloneDialog />
+{/if}
+
+{#if networkStore.credentialRequest}
+  <CredentialsDialog />
+{/if}
+
+{#if uiStore.remotesDialogOpen}
+  <RemotesDialog />
+{/if}
+
+{#if networkStore.pushRejected}
+  {@const rejected = networkStore.pushRejected}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+    onkeydown={(e) => e.key === "Escape" && (networkStore.pushRejected = null)}
+  >
+    <div class="w-[460px] rounded-lg border border-border bg-bg-secondary shadow-2xl">
+      <div class="flex items-center gap-2 border-b border-border px-4 py-3">
+        <span class="flex-1 text-sm font-semibold text-text-primary">{i18n.t.pushRejectedTitle}</span>
+        <button onclick={() => (networkStore.pushRejected = null)} class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+          <X size={14} />
+        </button>
+      </div>
+      <p class="p-4 text-xs text-text-secondary">{i18n.t.pushRejectedMessage(rejected.branch)}</p>
+      <div class="flex items-center justify-end gap-2 border-t border-border px-4 py-2">
+        <button onclick={() => (networkStore.pushRejected = null)} class="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover">{i18n.t.cancel}</button>
+        <button onclick={handleForcePush} class="rounded border border-diff-remove/50 px-3 py-1.5 text-sm text-diff-remove hover:bg-diff-remove-bg">{i18n.t.forcePush}</button>
+        <button onclick={handlePullAfterReject} class="rounded bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-hover">{i18n.t.pull}</button>
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if uiStore.pushConfirm}

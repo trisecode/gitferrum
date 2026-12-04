@@ -1,9 +1,11 @@
 <script lang="ts">
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
-  import { getDiff, getCommitGraph, checkPushStatus, fetchRepo, pullRepo, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
+  import { getDiff, getCommitGraph, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
   import { tick } from "svelte";
-  import { executePush, refreshRepo } from "$lib/services/repo-actions";
+  import { refreshRepo, fetchAction, pullAction, pushAction } from "$lib/services/repo-actions";
+  import { networkStore } from "$lib/stores/network.svelte";
+  import NetworkActivity from "../NetworkActivity.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import CommitRow from "./CommitRow.svelte";
   import GraphLanes from "./GraphLanes.svelte";
@@ -23,7 +25,9 @@
   let scrollTop = $state(0);
   let viewportHeight = $state(0);
   let isLoadingMore = $state(false);
-  let actionInProgress = $state<string | null>(null);
+  /** The network command running for this repository, if any. */
+  let netOp = $derived(networkStore.forRepo(repoStore.activeRepo?.repoPath));
+  let actionInProgress = $derived(netOp?.kind ?? null);
   let commitMenu = $state<{ x: number; y: number; commit: CommitNode } | null>(null);
 
   let behind = $derived(repoStore.status?.behind ?? 0);
@@ -115,71 +119,9 @@
     closeCommitMenu();
   }
 
-  async function handleFetch() {
-    const repo = repoStore.activeRepo;
-    if (!repo || actionInProgress) return;
-    actionInProgress = "fetch";
-    try {
-      await fetchRepo(repo.repoPath);
-      await refreshRepo();
-      toastStore.success(i18n.t.fetchedFromRemote);
-    } catch (e) {
-      toastStore.error(String(e));
-    } finally {
-      actionInProgress = null;
-    }
-  }
-
-  async function handlePull() {
-    const repo = repoStore.activeRepo;
-    if (!repo || actionInProgress) return;
-    actionInProgress = "pull";
-    try {
-      const result = await pullRepo(repo.repoPath);
-      await refreshRepo();
-
-      if (result.has_conflicts) {
-        uiStore.mergeConflict = {
-          files: result.conflict_files,
-          repoPath: repo.repoPath,
-        };
-      } else {
-        toastStore.success(i18n.t.pulledFromRemote);
-      }
-    } catch (e) {
-      toastStore.error(String(e));
-    } finally {
-      actionInProgress = null;
-    }
-  }
-
-  async function handlePush() {
-    const repo = repoStore.activeRepo;
-    if (!repo || actionInProgress) return;
-
-    actionInProgress = "push";
-    try {
-      const status = await checkPushStatus(repo.repoPath);
-
-      if (!status.has_remote) {
-        toastStore.error(i18n.t.noRemoteConfigured);
-        return;
-      }
-
-      if (!status.has_upstream) {
-        // Show confirm dialog (rendered in AppShell, outside grid overflow)
-        uiStore.pushConfirm = { branch: status.branch_name, remote: status.remote_name };
-        return;
-      }
-
-      // Normal push
-      await executePush(status.remote_name, status.branch_name, false);
-    } catch (e) {
-      toastStore.error(String(e));
-    } finally {
-      actionInProgress = null;
-    }
-  }
+  const handleFetch = () => fetchAction();
+  const handlePull = () => pullAction();
+  const handlePush = () => pushAction();
 
   let nodes = $derived(repoStore.commitGraph?.nodes ?? []);
   let edges = $derived(repoStore.commitGraph?.edges ?? []);
@@ -394,6 +336,7 @@
     </div>
   </div>
 
+  <NetworkActivity />
   <OperationBanner />
 
   {#if uiStore.searchOpen}

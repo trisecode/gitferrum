@@ -94,7 +94,7 @@ pub fn conflict_files(repo_path: &Path) -> Vec<String> {
 }
 
 /// Turn the output of a step that may stop on conflicts into a result.
-fn outcome(repo_path: &Path, out: Output, done_msg: &str) -> Result<PullResult, AppError> {
+pub(crate) fn outcome(repo_path: &Path, out: Output, done_msg: &str) -> Result<PullResult, AppError> {
     let conflicts = conflict_files(repo_path);
     if !conflicts.is_empty() {
         return Ok(PullResult {

@@ -2,15 +2,27 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { check } from "@tauri-apps/plugin-updater";
   import { relaunch } from "@tauri-apps/plugin-process";
-  import { uiStore } from "$lib/stores/ui.svelte";
+  import { uiStore, AUTO_FETCH_OPTIONS } from "$lib/stores/ui.svelte";
+  import type { PullMode } from "$lib/types";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { availableLocales, localeNames, type Locale } from "$lib/i18n";
-  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink } from "lucide-svelte";
+  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi } from "lucide-svelte";
   import logoSvg from "$lib/assets/logo.svg";
   import { getGitConfig, setGitConfig } from "$lib/services/git";
 
   let activeTab = $state<"general" | "git" | "about">("general");
+
+  const pullModes: { value: PullMode; label: () => string }[] = [
+    { value: "merge", label: () => i18n.t.pullModeMerge },
+    { value: "rebase", label: () => i18n.t.pullModeRebase },
+    { value: "ff-only", label: () => i18n.t.pullModeFfOnly },
+  ];
+
+  const segment = (active: boolean) =>
+    `rounded border px-2 py-1.5 text-xs transition-colors ${
+      active ? "border-accent bg-accent text-white" : "border-border bg-bg-primary text-text-primary hover:bg-bg-hover"
+    }`;
   let appVersion = $state("...");
   let checking = $state(false);
   let updateInfo = $state<{ version: string; body: string } | null>(null);
@@ -219,6 +231,35 @@
               </div>
             </div>
           {/if}
+
+          <div class="space-y-3 border-t border-border pt-4">
+            <span class="flex items-center gap-2 text-xs font-medium text-text-secondary">
+              <Wifi size={14} />
+              {i18n.t.network}
+            </span>
+            <div>
+              <div class="mb-1 text-xs text-text-primary">{i18n.t.pullMode}</div>
+              <div class="grid grid-cols-3 gap-2">
+                {#each pullModes as mode}
+                  <button onclick={() => uiStore.setPullMode(mode.value)} class={segment(uiStore.pullMode === mode.value)}>
+                    {mode.label()}
+                  </button>
+                {/each}
+              </div>
+              <p class="mt-1 text-[11px] text-text-muted">{i18n.t.pullModeHint}</p>
+            </div>
+            <div>
+              <div class="mb-1 text-xs text-text-primary">{i18n.t.autoFetch}</div>
+              <div class="grid grid-cols-4 gap-2">
+                {#each AUTO_FETCH_OPTIONS as minutes}
+                  <button onclick={() => uiStore.setAutoFetch(minutes)} class={segment(uiStore.autoFetchMinutes === minutes)}>
+                    {minutes === 0 ? i18n.t.autoFetchOff : i18n.t.autoFetchEvery(minutes)}
+                  </button>
+                {/each}
+              </div>
+              <p class="mt-1 text-[11px] text-text-muted">{i18n.t.autoFetchHint}</p>
+            </div>
+          </div>
         </div>
       {:else if activeTab === "about"}
         <!-- Version info -->

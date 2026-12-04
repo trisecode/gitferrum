@@ -10,6 +10,10 @@ pub enum AppError {
     PathNotFound(String),
     #[error("{0}")]
     Other(String),
+    /// A network failure the UI handles specially ("auth-required",
+    /// "push-rejected", "cancelled"...). Serialized as "code: detail".
+    #[error("{code}: {detail}")]
+    Network { code: &'static str, detail: String },
 }
 
 impl serde::Serialize for AppError {

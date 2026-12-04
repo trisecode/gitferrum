@@ -12,14 +12,22 @@ import type {
   PushStatus,
   RefLabel,
   RepoStatus,
+  NetworkCall,
+  PullMode,
+  RemoteInfo,
 } from "$lib/types";
+
+/** Arguments every network command takes besides its own. */
+function net(call: NetworkCall): { opId: string | null; credentials: NetworkCall["credentials"] } {
+  return { opId: call.opId ?? null, credentials: call.credentials ?? null };
+}
 
 export async function openRepo(path: string): Promise<RepoStatus> {
   return invoke<RepoStatus>("open_repo", { path });
 }
 
-export async function cloneRepo(url: string, dest: string): Promise<RepoStatus> {
-  return invoke<RepoStatus>("clone_repo", { url, dest });
+export async function cloneRepo(url: string, dest: string, call: NetworkCall = {}): Promise<RepoStatus> {
+  return invoke<RepoStatus>("clone_repo", { url, dest, ...net(call) });
 }
 
 export async function closeRepo(path: string): Promise<string | null> {
@@ -100,12 +108,37 @@ export async function checkPushStatus(repoPath: string): Promise<PushStatus> {
   return invoke<PushStatus>("check_push_status", { repoPath });
 }
 
-export async function fetchRepo(repoPath: string): Promise<void> {
-  return invoke("fetch_repo", { repoPath });
+/** Fetch one remote, or every remote when `remote` is null. */
+export async function fetchRepo(repoPath: string, remote: string | null = null, call: NetworkCall = {}): Promise<void> {
+  return invoke("fetch_repo", { repoPath, remote, ...net(call) });
 }
 
-export async function pullRepo(repoPath: string): Promise<PullResult> {
-  return invoke<PullResult>("pull_repo", { repoPath });
+export async function pullRepo(repoPath: string, mode: PullMode, call: NetworkCall = {}): Promise<PullResult> {
+  return invoke<PullResult>("pull_repo", { repoPath, mode, ...net(call) });
+}
+
+export async function cancelNetworkOp(opId: string): Promise<boolean> {
+  return invoke<boolean>("cancel_network_op", { opId });
+}
+
+export async function listRemotes(repoPath: string): Promise<RemoteInfo[]> {
+  return invoke<RemoteInfo[]>("list_remotes", { repoPath });
+}
+
+export async function addRemote(repoPath: string, name: string, url: string): Promise<void> {
+  return invoke("add_remote", { repoPath, name, url });
+}
+
+export async function removeRemote(repoPath: string, name: string): Promise<void> {
+  return invoke("remove_remote", { repoPath, name });
+}
+
+export async function renameRemote(repoPath: string, oldName: string, newName: string): Promise<void> {
+  return invoke("rename_remote", { repoPath, oldName, newName });
+}
+
+export async function setRemoteUrl(repoPath: string, name: string, fetchUrl: string, pushUrl: string | null): Promise<void> {
+  return invoke("set_remote_url", { repoPath, name, fetchUrl, pushUrl });
 }
 
 export async function getRepoState(repoPath: string): Promise<RepoOperation> {
@@ -168,8 +201,8 @@ export async function renameBranch(repoPath: string, oldName: string, newName: s
   return invoke("rename_branch", { repoPath, oldName, newName });
 }
 
-export async function deleteRemoteBranch(repoPath: string, remote: string, branch: string): Promise<void> {
-  return invoke("delete_remote_branch", { repoPath, remote, branch });
+export async function deleteRemoteBranch(repoPath: string, remote: string, branch: string, call: NetworkCall = {}): Promise<void> {
+  return invoke("delete_remote_branch", { repoPath, remote, branch, ...net(call) });
 }
 
 export async function createTag(repoPath: string, name: string, commit: string, message?: string): Promise<void> {
@@ -180,8 +213,8 @@ export async function deleteTag(repoPath: string, name: string): Promise<void> {
   return invoke("delete_tag", { repoPath, name });
 }
 
-export async function deleteRemoteTag(repoPath: string, remote: string, tag: string): Promise<void> {
-  return invoke("delete_remote_tag", { repoPath, remote, tag });
+export async function deleteRemoteTag(repoPath: string, remote: string, tag: string, call: NetworkCall = {}): Promise<void> {
+  return invoke("delete_remote_tag", { repoPath, remote, tag, ...net(call) });
 }
 
 export async function amendCommit(repoPath: string, message: string): Promise<string> {
@@ -221,8 +254,10 @@ export async function pushBranch(
   remote: string,
   branch: string,
   setUpstream: boolean,
-): Promise<string> {
-  return invoke<string>("push_branch", { repoPath, remote, branch, setUpstream });
+  force = false,
+  call: NetworkCall = {},
+): Promise<void> {
+  return invoke("push_branch", { repoPath, remote, branch, setUpstream, force, ...net(call) });
 }
 
 export async function watchRepo(repoPath: string): Promise<void> {

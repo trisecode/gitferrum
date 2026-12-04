@@ -1,100 +1,7 @@
 use crate::error::AppError;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-
-/// Run a git network command in a dedicated OS thread (completely outside Tokio).
-/// Reads stdout/stderr in sub-threads to prevent pipe buffer deadlock.
-pub async fn run_network_command(args: &[&str], repo_path: Option<&Path>) -> Result<(bool, String, String), AppError> {
-    let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    let repo_path: Option<std::path::PathBuf> = repo_path.map(|p| p.to_owned());
-    let ssh_sock = std::env::var("SSH_AUTH_SOCK").unwrap_or_default();
-
-    let (tx, rx) = tokio::sync::oneshot::channel();
-
-    std::thread::spawn(move || {
-        use std::io::Read;
-
-
-        let mut cmd = Command::new("git");
-        cmd.args(&args);
-        cmd.stdin(Stdio::null());
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
-        cmd.env("GIT_TERMINAL_PROMPT", "0");
-
-        if !ssh_sock.is_empty() {
-            cmd.env("SSH_AUTH_SOCK", &ssh_sock);
-        }
-        if let Some(ref path) = repo_path {
-            cmd.current_dir(path);
-        }
-
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                let _ = tx.send(Err(format!("Failed to start git: {}", e)));
-                return;
-            }
-        };
-
-        // Read stdout and stderr in separate threads to avoid pipe deadlock
-        let stdout_pipe = child.stdout.take();
-        let stderr_pipe = child.stderr.take();
-
-        let out_thread = std::thread::spawn(move || {
-            let mut buf = String::new();
-            if let Some(mut pipe) = stdout_pipe {
-                let _ = pipe.read_to_string(&mut buf);
-            }
-            buf
-        });
-        let err_thread = std::thread::spawn(move || {
-            let mut buf = String::new();
-            if let Some(mut pipe) = stderr_pipe {
-                let _ = pipe.read_to_string(&mut buf);
-            }
-            buf
-        });
-
-        let status = child.wait();
-        let stdout = out_thread.join().unwrap_or_default();
-        let stderr = err_thread.join().unwrap_or_default();
-
-        match status {
-            Ok(s) => {
-                let _ = tx.send(Ok((s.success(), stdout, stderr)));
-            }
-            Err(e) => {
-                let _ = tx.send(Err(format!("Git process error: {}", e)));
-            }
-        }
-    });
-
-    match tokio::time::timeout(std::time::Duration::from_secs(60), rx).await {
-        Ok(Ok(Ok((success, stdout, stderr)))) => {
-            Ok((success, stdout.trim().to_string(), stderr.trim().to_string()))
-        }
-        Ok(Ok(Err(e))) => Err(AppError::Git(e)),
-        Ok(Err(_)) => Err(AppError::Git("Git process failed unexpectedly".into())),
-        Err(_) => Err(AppError::Git(
-            "Operation timed out (60s). SSH credentials may not be configured. Try: ssh-add".into(),
-        )),
-    }
-}
-
-/// Clone a remote repository.
-pub async fn clone_repo(url: &str, dest: &Path) -> Result<String, AppError> {
-    let dest_str = dest.to_string_lossy().to_string();
-    let (success, _stdout, stderr) = run_network_command(
-        &["clone", url, &dest_str],
-        None,
-    ).await?;
-    if !success {
-        return Err(AppError::Git(if stderr.is_empty() { "Clone failed".into() } else { stderr }));
-    }
-    Ok(dest_str)
-}
 
 /// Create a local branch tracking a remote branch and check it out.
 /// e.g. remote_branch = "origin/feature" → creates local "feature" and checks it out.
@@ -191,35 +98,6 @@ pub fn create_branch_from_remote(
     Ok(())
 }
 
-/// Get the remote name for the current branch's upstream, or "origin" as fallback.
-fn get_current_remote(repo_path: &Path) -> String {
-    Command::new("git")
-        .current_dir(repo_path)
-        .args(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| {
-            let upstream = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            upstream.split('/').next().unwrap_or("origin").to_string()
-        })
-        .unwrap_or_else(|| "origin".to_string())
-}
-
-/// Get the current branch name.
-fn get_current_branch(repo_path: &Path) -> Result<String, AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .output()?;
-    let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if branch.is_empty() || branch == "HEAD" {
-        Err(AppError::Git("Detached HEAD".into()))
-    } else {
-        Ok(branch)
-    }
-}
-
 /// Get list of files with merge conflicts.
 fn get_conflict_files(repo_path: &Path) -> Vec<String> {
     super::operation::conflict_files(repo_path)
@@ -233,19 +111,6 @@ pub fn get_repo_state(repo_path: &Path) -> String {
 /// Abort the operation in progress (merge, rebase, cherry-pick or revert).
 pub fn abort_merge(repo_path: &Path) -> Result<(), AppError> {
     super::operation::abort_operation(repo_path)
-}
-
-/// Smart fetch: fetches from the current branch's remote with prune and tags.
-pub async fn fetch(repo_path: &Path) -> Result<String, AppError> {
-    let remote = get_current_remote(repo_path);
-    let (success, _stdout, stderr) = run_network_command(
-        &["fetch", &remote, "--prune", "--tags"],
-        Some(repo_path),
-    ).await?;
-    if !success {
-        return Err(AppError::Git(if stderr.is_empty() { "Fetch failed".into() } else { stderr }));
-    }
-    Ok(stderr)
 }
 
 /// Stage files for commit.
@@ -314,140 +179,6 @@ pub fn commit(repo_path: &Path, message: &str) -> Result<String, AppError> {
     Ok(String::from_utf8_lossy(&hash_output.stdout)
         .trim()
         .to_string())
-}
-
-/// Check if the current branch has an upstream tracking branch.
-/// Returns (has_upstream, current_branch_name, remote_name, has_remote).
-pub fn check_push_status(repo_path: &Path) -> Result<(bool, String, String, bool), AppError> {
-    // Get current branch name
-    let branch_output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .output()?;
-
-    if !branch_output.status.success() {
-        return Err(AppError::Git("No commits yet — nothing to push".into()));
-    }
-
-    let branch_name = String::from_utf8_lossy(&branch_output.stdout)
-        .trim()
-        .to_string();
-
-    if branch_name.is_empty() || branch_name == "HEAD" {
-        return Err(AppError::Git("Cannot push from detached HEAD".into()));
-    }
-
-    // Get default remote
-    let remote_output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["remote"])
-        .output()?;
-
-    let remote_list = String::from_utf8_lossy(&remote_output.stdout)
-        .trim()
-        .to_string();
-
-    if remote_list.is_empty() {
-        return Ok((false, branch_name, String::new(), false));
-    }
-
-    let remote_name = remote_list
-        .lines()
-        .next()
-        .unwrap_or("origin")
-        .to_string();
-
-    // Check if upstream exists
-    let upstream_output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["rev-parse", "--abbrev-ref", &format!("{}@{{u}}", branch_name)])
-        .output()?;
-
-    let has_upstream = upstream_output.status.success();
-    Ok((has_upstream, branch_name, remote_name, true))
-}
-
-/// Push to remote. If no upstream, uses --set-upstream.
-/// Detects common push rejections and returns clear error messages.
-pub async fn push(repo_path: &Path, remote: &str, branch: &str, set_upstream: bool) -> Result<String, AppError> {
-    if remote.is_empty() {
-        return Err(AppError::Git("No remote configured. Add a remote first with: git remote add origin <url>".into()));
-    }
-
-    let mut args = vec!["push"];
-    if set_upstream {
-        args.push("--set-upstream");
-    }
-    args.push(remote);
-    args.push(branch);
-
-    let (success, stdout, stderr) = run_network_command(&args, Some(repo_path)).await?;
-
-    if !success {
-        let err = stderr.to_lowercase();
-        if err.contains("non-fast-forward") || err.contains("fetch first") || err.contains("rejected") {
-            return Err(AppError::Git(
-                "Push rejected: the remote has commits you don't have. Pull first to merge changes.".into()
-            ));
-        }
-        if err.contains("permission denied") || err.contains("authentication") {
-            return Err(AppError::Git(
-                "Permission denied. Check your SSH key or credentials.".into()
-            ));
-        }
-        return Err(AppError::Git(if stderr.is_empty() { "Push failed".into() } else { stderr }));
-    }
-
-    Ok(if stderr.is_empty() { stdout } else { stderr })
-}
-
-/// Smart pull: fetch from upstream remote, then merge.
-/// Returns PullResult with conflict info if merge fails.
-pub async fn pull(repo_path: &Path) -> Result<crate::types::PullResult, AppError> {
-    let remote = get_current_remote(repo_path);
-    let branch = get_current_branch(repo_path)?;
-
-    // Step 1: Fetch from remote
-    let (success, _, stderr) = run_network_command(
-        &["fetch", &remote],
-        Some(repo_path),
-    ).await?;
-    if !success {
-        return Err(AppError::Git(if stderr.is_empty() { "Fetch failed".into() } else { stderr }));
-    }
-
-    // Step 2: Merge remote/branch into current
-    let merge_ref = format!("{}/{}", remote, branch);
-    let merge_output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["merge", &merge_ref])
-        .output()?;
-
-    let merge_stdout = String::from_utf8_lossy(&merge_output.stdout).trim().to_string();
-    let merge_stderr = String::from_utf8_lossy(&merge_output.stderr).trim().to_string();
-
-    if merge_output.status.success() {
-        return Ok(crate::types::PullResult {
-            success: true,
-            message: if merge_stdout.is_empty() { merge_stderr } else { merge_stdout },
-            has_conflicts: false,
-            conflict_files: vec![],
-        });
-    }
-
-    // Step 3: Check for merge conflicts
-    let conflicts = get_conflict_files(repo_path);
-    if !conflicts.is_empty() {
-        return Ok(crate::types::PullResult {
-            success: false,
-            message: "Merge conflicts detected. Resolve conflicts and commit.".into(),
-            has_conflicts: true,
-            conflict_files: conflicts,
-        });
-    }
-
-    // Other merge error (not conflicts)
-    Err(AppError::Git(if merge_stderr.is_empty() { "Merge failed".into() } else { merge_stderr }))
 }
 
 /// Checkout a branch.
@@ -533,18 +264,6 @@ pub fn rename_branch(repo_path: &Path, old_name: &str, new_name: &str) -> Result
     Ok(())
 }
 
-/// Delete a remote branch.
-pub async fn delete_remote_branch(repo_path: &Path, remote: &str, branch: &str) -> Result<(), AppError> {
-    let (success, _, stderr) = run_network_command(
-        &["push", remote, "--delete", branch],
-        Some(repo_path),
-    ).await?;
-    if !success {
-        return Err(AppError::Git(if stderr.is_empty() { "Failed to delete remote branch".into() } else { stderr }));
-    }
-    Ok(())
-}
-
 /// Create a tag (annotated if message is provided, lightweight otherwise).
 pub fn create_tag(repo_path: &Path, name: &str, commit: &str, message: Option<&str>) -> Result<(), AppError> {
     let mut cmd = Command::new("git");
@@ -569,18 +288,6 @@ pub fn delete_tag(repo_path: &Path, name: &str) -> Result<(), AppError> {
         .output()?;
     if !output.status.success() {
         return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
-    }
-    Ok(())
-}
-
-/// Delete a remote tag.
-pub async fn delete_remote_tag(repo_path: &Path, remote: &str, tag: &str) -> Result<(), AppError> {
-    let (success, _, stderr) = run_network_command(
-        &["push", remote, "--delete", &format!("refs/tags/{}", tag)],
-        Some(repo_path),
-    ).await?;
-    if !success {
-        return Err(AppError::Git(if stderr.is_empty() { "Failed to delete remote tag".into() } else { stderr }));
     }
     Ok(())
 }

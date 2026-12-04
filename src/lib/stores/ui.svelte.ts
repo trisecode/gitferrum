@@ -1,4 +1,9 @@
+import type { PullMode } from "$lib/types";
+
 export type DiffMode = "unified" | "split";
+
+const PULL_MODES: PullMode[] = ["merge", "rebase", "ff-only"];
+export const AUTO_FETCH_OPTIONS = [0, 5, 10, 30] as const;
 
 const DEFAULT_RIGHT_WIDTH = 320;
 export const MIN_RIGHT_WIDTH = 280;
@@ -14,6 +19,16 @@ class UIStore {
   diffMode = $state<DiffMode>(
     localStorage.getItem("gitferrum-diff-mode") === "split" ? "split" : "unified",
   );
+
+  /** How Pull integrates the upstream branch. */
+  pullMode = $state<PullMode>(
+    PULL_MODES.find((m) => m === localStorage.getItem("gitferrum-pull-mode")) ?? "merge",
+  );
+  /** Minutes between background fetches; 0 turns it off. */
+  autoFetchMinutes = $state<number>(
+    AUTO_FETCH_OPTIONS.find((n) => n === Number(localStorage.getItem("gitferrum-auto-fetch"))) ?? 0,
+  );
+  remotesDialogOpen = $state(false);
 
   sidebarCollapsed = $state(false);
   detailPaneOpen = $state(false);
@@ -52,6 +67,16 @@ class UIStore {
   setDiffMode(mode: DiffMode) {
     this.diffMode = mode;
     localStorage.setItem("gitferrum-diff-mode", mode);
+  }
+
+  setPullMode(mode: PullMode) {
+    this.pullMode = mode;
+    localStorage.setItem("gitferrum-pull-mode", mode);
+  }
+
+  setAutoFetch(minutes: number) {
+    this.autoFetchMinutes = minutes;
+    localStorage.setItem("gitferrum-auto-fetch", String(minutes));
   }
 
   toggleSidebar() {
