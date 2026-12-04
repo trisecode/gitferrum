@@ -3,7 +3,9 @@ import type { CommitGraph, CommitNode, DiffResult, RefLabel, RepoStatus } from "
 export class RepoState {
   repoPath = $state("");
   branches = $state<RefLabel[]>([]);
-  commitGraph = $state<CommitGraph | null>(null);
+  // Raw: the graph can hold tens of thousands of nodes and is always replaced
+  // as a whole, so deep reactivity would only cost memory and time.
+  commitGraph = $state.raw<CommitGraph | null>(null);
   selectedCommit = $state<CommitNode | null>(null);
   diff = $state<DiffResult | null>(null);
   status = $state<RepoStatus | null>(null);

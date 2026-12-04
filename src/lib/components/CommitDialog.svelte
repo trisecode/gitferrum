@@ -1,7 +1,8 @@
 <script lang="ts">
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
-  import { gitAction, getStatus, getCommitGraph, getBranches } from "$lib/services/git";
+  import { gitAction } from "$lib/services/git";
+  import { refreshRepo } from "$lib/services/repo-actions";
   import { X, Check } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
@@ -49,14 +50,7 @@
       selectedFiles = new Set();
       uiStore.commitDialogOpen = false;
 
-      const [status, graph, branches] = await Promise.all([
-        getStatus(path),
-        getCommitGraph(path, 0, 200),
-        getBranches(path),
-      ]);
-      repo.status = status;
-      repo.commitGraph = graph;
-      repo.branches = branches;
+      await refreshRepo(repo);
     } catch (e) {
       repo.error = String(e);
     } finally {

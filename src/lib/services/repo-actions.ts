@@ -1,16 +1,23 @@
-import { repoStore, MultiRepoStore } from "$lib/stores/repo.svelte";
+import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
 import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd } from "$lib/services/git";
 
-/** Refresh status, commit graph, and branches for the active repo */
-export async function refreshRepo(): Promise<void> {
-  const repo = repoStore.activeRepo;
+/** Rows loaded when a repository is opened. */
+const INITIAL_ROWS = 200;
+
+/**
+ * Refresh status, commit graph and branches of a repo (the active one by
+ * default). Keeps as many graph rows as were already loaded so the view does
+ * not jump back to the top; the backend serves them from its cache.
+ */
+export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
   if (!repo) return;
   const path = repo.repoPath;
+  const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
   const [status, graph, branches] = await Promise.all([
     getStatus(path),
-    getCommitGraph(path, 0, 200),
+    getCommitGraph(path, 0, rows),
     getBranches(path),
   ]);
   repo.status = status;
@@ -38,7 +45,7 @@ export async function openAndLoadRepo(path: string): Promise<void> {
     repo.status = status;
 
     const [graph, branches] = await Promise.all([
-      getCommitGraph(path, 0, 200),
+      getCommitGraph(path, 0, INITIAL_ROWS),
       getBranches(path),
     ]);
 
@@ -64,7 +71,7 @@ export async function cloneAndOpenRepo(url: string, dest: string): Promise<void>
     repo.status = status;
 
     const [graph, branches] = await Promise.all([
-      getCommitGraph(dest, 0, 200),
+      getCommitGraph(dest, 0, INITIAL_ROWS),
       getBranches(dest),
     ]);
 
@@ -106,7 +113,7 @@ export async function restoreSession(): Promise<void> {
       const status = await openRepo(path);
       repo.status = status;
       const [graph, branches] = await Promise.all([
-        getCommitGraph(path, 0, 200),
+        getCommitGraph(path, 0, INITIAL_ROWS),
         getBranches(path),
       ]);
       repo.commitGraph = graph;

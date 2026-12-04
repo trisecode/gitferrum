@@ -6,9 +6,8 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { setupWatcher } from "$lib/services/watcher";
-  import { getStatus } from "$lib/services/git";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openAndLoadRepo, restoreSession } from "$lib/services/repo-actions";
+  import { openAndLoadRepo, refreshRepo, restoreSession } from "$lib/services/repo-actions";
 
   // Restore previous session on startup (once)
   let sessionRestored = false;
@@ -27,7 +26,9 @@
       const repo = repoStore.repos.get(changedPath);
       if (!repo) return;
       try {
-        repo.status = await getStatus(changedPath);
+        // Also picks up commits/branches made outside the app (e.g. terminal).
+        // Cheap when refs are unchanged: the backend serves the cached graph.
+        await refreshRepo(repo);
       } catch {
         // Silently ignore watcher refresh errors
       }

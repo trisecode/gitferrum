@@ -15,6 +15,10 @@
 
   <p class="mb-3 text-sm font-medium text-text-primary">{commit.message}</p>
 
+  {#if commit.body}
+    <p class="mb-3 whitespace-pre-wrap break-words text-xs text-text-secondary">{commit.body}</p>
+  {/if}
+
   <div class="space-y-1 text-xs text-text-secondary">
     <div class="flex items-center gap-2">
       <User size={12} />

@@ -22,9 +22,9 @@
 <button
   {onclick}
   {oncontextmenu}
-  class="flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
+  class="absolute left-0 flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
   class:bg-bg-tertiary={selected}
-  style="height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
+  style="top: {commit.row * ROW_HEIGHT}px; height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
 >
   <span class="shrink-0 w-[72px] font-mono text-xs text-accent">{commit.short_oid}</span>
 

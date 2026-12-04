@@ -1,7 +1,8 @@
 <script lang="ts">
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { abortMerge, getStatus, getCommitGraph, getBranches } from "$lib/services/git";
+  import { abortMerge } from "$lib/services/git";
+  import { refreshRepo } from "$lib/services/repo-actions";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { X, AlertTriangle, FileWarning } from "lucide-svelte";
@@ -13,18 +14,7 @@
     try {
       await abortMerge(conflict.repoPath);
       uiStore.mergeConflict = null;
-      // Refresh repo state
-      const repo = repoStore.activeRepo;
-      if (repo) {
-        const [status, graph, branches] = await Promise.all([
-          getStatus(repo.repoPath),
-          getCommitGraph(repo.repoPath, 0, 200),
-          getBranches(repo.repoPath),
-        ]);
-        repo.status = status;
-        repo.commitGraph = graph;
-        repo.branches = branches;
-      }
+      await refreshRepo(repoStore.repos.get(conflict.repoPath) ?? null);
       toastStore.success(i18n.t.abortMerge + " — OK");
     } catch (e) {
       toastStore.error(String(e));

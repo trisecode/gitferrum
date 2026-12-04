@@ -13,6 +13,7 @@ describe("TypeScript types", () => {
       oid: "a".repeat(40),
       short_oid: "a".repeat(7),
       message: "Initial commit",
+      body: "",
       author_name: "Test User",
       author_email: "test@test.com",
       author_timestamp: 1711454400,
@@ -20,6 +21,7 @@ describe("TypeScript types", () => {
       refs: [],
       column: 0,
       row: 0,
+      color_index: 0,
     };
     expect(node.oid).toHaveLength(40);
     expect(node.short_oid).toHaveLength(7);
@@ -31,6 +33,7 @@ describe("TypeScript types", () => {
       nodes: [],
       edges: [],
       total_count: 0,
+      max_column: 0,
     };
     expect(graph.nodes).toEqual([]);
     expect(graph.total_count).toBe(0);

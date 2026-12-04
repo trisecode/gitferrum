@@ -10,11 +10,16 @@
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
-  import { ROW_HEIGHT } from "$lib/utils/graph-layout";
+  import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
   import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
+  /** Rows requested per page when scrolling past the loaded history. */
+  const PAGE_SIZE = 500;
+
   let scrollContainer: HTMLDivElement | undefined = $state();
+  let scrollTop = $state(0);
+  let viewportHeight = $state(0);
   let isLoadingMore = $state(false);
   let actionInProgress = $state<string | null>(null);
   let commitMenu = $state<{ x: number; y: number; commit: CommitNode } | null>(null);
@@ -169,9 +174,20 @@
   }
 
   let nodes = $derived(repoStore.commitGraph?.nodes ?? []);
-  let maxColumn = $derived(
-    nodes.length > 0 ? Math.max(...nodes.map((n) => n.column)) + 1 : 1,
+  let edges = $derived(repoStore.commitGraph?.edges ?? []);
+  let width = $derived(graphWidth(repoStore.commitGraph?.max_column ?? 0));
+  let range = $derived(visibleRange(scrollTop, viewportHeight, nodes.length));
+  let visibleRows = $derived(nodes.slice(range.first, range.last + 1));
+  let headOid = $derived(
+    nodes.find((n) => n.refs.some((r) => r.is_head))?.oid ?? null,
   );
+
+  // Switching repos must not keep the previous repo's scroll offset.
+  $effect(() => {
+    repoStore.activeRepoId;
+    if (scrollContainer) scrollContainer.scrollTop = 0;
+    scrollTop = 0;
+  });
 
   async function handleSelectCommit(commit: CommitNode) {
     const repo = repoStore.activeRepo;
@@ -196,24 +212,29 @@
   }
 
   async function handleScroll() {
-    if (!scrollContainer || isLoadingMore) return;
+    if (!scrollContainer) return;
+    scrollTop = scrollContainer.scrollTop;
+    if (isLoadingMore) return;
     const repo = repoStore.activeRepo;
     if (!repo) return;
 
-    const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
-    const nearBottom = scrollHeight - scrollTop - clientHeight < 200;
+    const { scrollHeight, clientHeight } = scrollContainer;
+    // Prefetch well before the end so fast scrolling rarely hits a blank area.
+    const nearBottom = scrollHeight - scrollTop - clientHeight < ROW_HEIGHT * 100;
 
     if (nearBottom && repo.commitGraph) {
       const loaded = repo.commitGraph.nodes.length;
       if (loaded < repo.commitGraph.total_count) {
         isLoadingMore = true;
         try {
-          const more = await getCommitGraph(repo.repoPath, loaded, 200);
-          if (repo.commitGraph && more.nodes.length > 0) {
+          const more = await getCommitGraph(repo.repoPath, loaded, PAGE_SIZE);
+          // Ignore the page if the graph was replaced (refresh) meanwhile.
+          if (repo.commitGraph && repo.commitGraph.nodes.length === loaded && more.nodes.length > 0) {
             repo.commitGraph = {
-              nodes: [...repo.commitGraph.nodes, ...more.nodes],
-              edges: [...repo.commitGraph.edges, ...more.edges],
+              nodes: repo.commitGraph.nodes.concat(more.nodes),
+              edges: repo.commitGraph.edges.concat(more.edges),
               total_count: more.total_count,
+              max_column: more.max_column,
             };
           }
         } finally {
@@ -262,22 +283,24 @@
 
   <div
     bind:this={scrollContainer}
+    bind:clientHeight={viewportHeight}
     onscroll={handleScroll}
     class="flex-1 overflow-y-auto"
   >
     {#if nodes.length > 0}
-      <div class="relative" style="min-height: {nodes.length * ROW_HEIGHT}px">
-        <GraphLanes {nodes} edges={repoStore.commitGraph?.edges ?? []} {maxColumn} />
-
-        {#each nodes as commit (commit.oid)}
+      <!-- Virtualized: only the rows around the viewport exist in the DOM. -->
+      <div class="relative" style="height: {nodes.length * ROW_HEIGHT}px">
+        {#each visibleRows as commit (commit.oid)}
           <CommitRow
             {commit}
             selected={repoStore.selectedCommit?.oid === commit.oid}
-            graphWidth={maxColumn * 20 + 32}
+            graphWidth={width}
             onclick={() => handleSelectCommit(commit)}
             oncontextmenu={(e) => openCommitMenu(e, commit)}
           />
         {/each}
+
+        <GraphLanes {nodes} {edges} first={range.first} last={range.last} {width} {headOid} />
       </div>
     {:else if repoStore.isLoading}
       <LoadingState message={i18n.t.loadingCommits} />

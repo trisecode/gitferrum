@@ -1,7 +1,10 @@
 export interface CommitNode {
   oid: string;
   short_oid: string;
+  /** First line of the commit message. */
   message: string;
+  /** Rest of the commit message (may be empty). */
+  body: string;
   author_name: string;
   author_email: string;
   author_timestamp: number;
@@ -9,6 +12,7 @@ export interface CommitNode {
   refs: RefLabel[];
   column: number;
   row: number;
+  color_index: number;
 }
 
 export interface RefLabel {
@@ -23,12 +27,20 @@ export interface CommitGraph {
   nodes: CommitNode[];
   edges: GraphEdge[];
   total_count: number;
+  /** Highest lane index used anywhere in the history. */
+  max_column: number;
 }
 
 export interface GraphEdge {
   from_oid: string;
   to_oid: string;
   color_index: number;
+  from_row: number;
+  from_column: number;
+  to_row: number;
+  to_column: number;
+  /** Column the line travels in between the two commits. */
+  lane: number;
 }
 
 export interface DiffResult {
