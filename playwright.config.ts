@@ -9,6 +9,8 @@ import { defineConfig, devices } from "@playwright/test";
 const BRIDGE_PORT = 1431;
 const APP_PORT = 1430;
 export const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`;
+/** Stand-in for the GitHub / GitLab / Bitbucket APIs (e2e/forge.e2e.ts). */
+export const FORGE_PORT = 1432;
 
 export default defineConfig({
   testDir: "e2e",
@@ -39,7 +41,14 @@ export default defineConfig({
       stdout: "ignore",
       // Test repositories use local paths as submodule URLs, which git
       // refuses by default since 2.38.1.
-      env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "protocol.file.allow", GIT_CONFIG_VALUE_0: "always" },
+      env: {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: "protocol.file.allow",
+        GIT_CONFIG_VALUE_0: "always",
+        // Hosting-service API calls go to the local mock, with a fixed token.
+        GITFERRUM_FORGE_API: `http://127.0.0.1:${FORGE_PORT}`,
+        GITFERRUM_FORGE_TOKEN: "test",
+      },
     },
     {
       command: `pnpm exec vite --port ${APP_PORT}`,

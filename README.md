@@ -58,6 +58,8 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Git LFS** - Tracked patterns and files (with ones not downloaded yet), track / untrack patterns, download LFS content
 - **Bisect** - Start from the graph (a good commit, HEAD bad), mark good / bad / skip from a banner, good and bad commits labelled in the graph, the first bad commit highlighted
 - **Reflog** - Every position of HEAD or a branch, with lost commits flagged; recover one by creating a branch or checking it out
+- **Pull Requests & Issues** - GitHub, GitLab (also self-hosted) and Bitbucket: list, create and check out pull / merge requests (forks too), review them in the app (description, files, checks, reviews, comments) and approve, request changes or comment; open issues with one-click "branch for this issue"
+- **CI Status** - Build / pipeline status as a badge on pull requests and on commits in the graph, with every check (and its link) in the commit details
 - **Identity Profiles** - Saved identities (name, e-mail, signing key, SSH key) applied per repository or globally from the status bar; the app suggests a profile when a repository's remote matches its patterns
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
 - **File Watcher** - Automatic status refresh when files change externally (500ms debounce)
@@ -166,7 +168,7 @@ gitferrum/
 │       │   ├── remote.rs         # Add, rename, edit and remove remotes
 │       │   ├── undo.rs           # Reflog-based undo / redo
 │       │   ├── history.rs        # File history (follows renames) and blame
-│       │   └── github.rs         # GitHub pull requests
+│       │   └── forge/            # GitHub / GitLab / Bitbucket: PRs, CI, reviews, issues
 │       ├── state.rs              # Multi-repo state management
 │       ├── watcher.rs            # File system watcher
 │       ├── e2e.rs                # HTTP bridge for end-to-end tests (feature "e2e")
@@ -219,7 +221,7 @@ Frontend (pnpm test):
 
 End-to-end tests (`e2e/*.e2e.ts`, `pnpm test:e2e`) drive the real interface in Chromium against the real Rust commands, on throwaway repositories: commit, undo/redo, hunk and line staging, branches, merge conflicts and interactive rebase. The app is not installed or bundled: Vite serves the frontend with `VITE_E2E=1`, and `src-tauri/src/e2e.rs` (built with `--features e2e`) runs the backend's commands on Tauri's mock runtime behind a small HTTP bridge. Run `pnpm exec playwright install chromium` once first.
 
-Checks that need real servers and accounts (HTTPS sign-in, SSH, GitHub pull requests) are listed in [docs/manual-testing.md](docs/manual-testing.md).
+Checks that need real servers and accounts (HTTPS sign-in, SSH, pull requests on GitHub / GitLab / Bitbucket) are listed in [docs/manual-testing.md](docs/manual-testing.md).
 
 The Rust tests build their fixture repository (branches, a merge, a tag, local changes) in a temporary directory on first use, so there is nothing to set up beyond having `git` installed.
 

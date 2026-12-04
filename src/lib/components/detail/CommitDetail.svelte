@@ -4,6 +4,10 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { verifyCommit } from "$lib/services/git";
+  import { loadCi } from "$lib/services/repo-actions";
+  import { ciColor } from "$lib/utils/forge";
+  import { open } from "@tauri-apps/plugin-shell";
+  import CiBadge from "../CiBadge.svelte";
   import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2 } from "lucide-svelte";
 
   let { commit }: { commit: CommitNode } = $props();
@@ -25,6 +29,15 @@
     return () => {
       stale = true;
     };
+  });
+
+  let ci = $derived(repoStore.activeRepo?.ci[commit.oid] ?? null);
+
+  // Ask the forge about this commit once, if nobody has yet.
+  $effect(() => {
+    const repo = repoStore.activeRepo;
+    const oid = commit.oid;
+    if (repo?.forge && !repo.forgeNeedsAuth && !(oid in repo.ci)) loadCi(repo, [oid]);
   });
 
   const good = (s: string) => s === "G" || s === "U";
@@ -92,6 +105,25 @@
           <p class="ml-5 mt-1 text-text-muted">{i18n.t.sigEHint}</p>
         {/if}
       {/if}
+    </div>
+  {/if}
+
+  {#if ci && ci.checks.length > 0}
+    <div data-commit-checks class="mt-2 text-xs">
+      <div class="flex items-center gap-1.5 text-text-secondary">
+        <CiBadge status={ci} />
+        {i18n.t.checks} · {i18n.t.ciSummary(ci.checks.filter((c) => c.state === "success").length, ci.checks.length)}
+      </div>
+      {#each ci.checks as c}
+        <div class="ml-5 flex items-center gap-1.5">
+          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current {ciColor(c.state)}"></span>
+          {#if c.url}
+            <button onclick={() => c.url && open(c.url)} class="min-w-0 truncate text-left text-text-primary hover:text-accent hover:underline">{c.name}</button>
+          {:else}
+            <span class="min-w-0 truncate text-text-primary">{c.name}</span>
+          {/if}
+        </div>
+      {/each}
     </div>
   {/if}
 

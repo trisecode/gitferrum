@@ -1,12 +1,13 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, githubRepo, githubPullRequests, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
 import type { GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
+import { ciTargets } from "$lib/utils/forge";
 
 /** Rows loaded when a repository is opened. */
 const INITIAL_ROWS = 200;
@@ -112,6 +113,7 @@ export function openConflictEditor(path: string): void {
   if (!repo) return;
   repo.conflictPath = path;
   repo.fileView = null;
+  repo.prView = null;
   repo.selectedCommit = null;
   repo.diff = null;
   repo.diffContext = null;
@@ -392,12 +394,12 @@ export function openFileView(view: FileView): void {
   widenDetailPane(0.55);
 }
 
-// ─── GitHub ───
+// ─── Hosting services: pull requests, issues, CI ───
 
 /**
- * Detect the GitHub repository and list its open pull requests. Without
- * `interactive`, a missing token only marks the repository as needing
- * sign-in instead of prompting.
+ * Detect the hosting service and load open pull requests, issues and the CI
+ * status of the commits that matter. Without `interactive`, a missing token
+ * only marks the repository as needing sign-in instead of prompting.
  */
 export async function loadPullRequests(
   repo: RepoState | null = repoStore.activeRepo,
@@ -406,35 +408,54 @@ export async function loadPullRequests(
   if (!repo) return;
   const path = repo.repoPath;
   try {
-    repo.github = await githubRepo(path);
-    if (!repo.github) {
+    repo.forge = await forgeRepo(path);
+    if (!repo.forge) {
       repo.pullRequests = null;
+      repo.issues = null;
       return;
     }
     // A background load stays quiet: no activity bar, no sign-in prompt.
     const prs = interactive
-      ? await withNetwork("github", path, (call) => githubPullRequests(path, call))
-      : await githubPullRequests(path);
+      ? await withNetwork("forge", path, (call) => forgePullRequests(path, call))
+      : await forgePullRequests(path);
     if (prs === CANCELLED) return;
     repo.pullRequests = prs;
-    repo.githubNeedsAuth = false;
+    repo.forgeNeedsAuth = false;
+    // Signed in by now: these use the stored (or just remembered) token.
+    const [issues] = await Promise.all([forgeIssues(path).catch(() => []), loadCi(repo)]);
+    repo.issues = issues;
   } catch (e) {
     if (parseGitError(e).code === "auth-required") {
-      repo.githubNeedsAuth = true;
+      repo.forgeNeedsAuth = true;
     } else {
       repo.pullRequests ??= [];
+      repo.issues ??= [];
       if (interactive) toastStore.error(errorMessage(e));
     }
   }
 }
 
+/** CI status for `shas`, or for the commits that matter (see ciTargets). */
+export async function loadCi(repo: RepoState, shas?: string[]): Promise<void> {
+  if (!repo.forge || repo.forgeNeedsAuth) return;
+  const nodes = repo.commitGraph?.nodes ?? [];
+  const headOid = nodes.find((n) => n.refs.some((r) => r.is_head))?.oid ?? null;
+  const targets = shas ?? ciTargets(nodes, repo.pullRequests, headOid);
+  if (targets.length === 0) return;
+  try {
+    const found = await forgeCiStatuses(repo.repoPath, targets);
+    repo.ci = { ...repo.ci, ...found };
+  } catch {
+    // CI badges are a nicety: never interrupt for them.
+  }
+}
+
 export async function checkoutPullRequestAction(pr: PullRequest): Promise<void> {
   const repo = repoStore.activeRepo;
-  const remote = repo?.github?.remote;
-  if (!repo || !remote) return;
+  if (!repo?.forge) return;
   const path = repo.repoPath;
   try {
-    const branch = await withNetwork("fetch", path, (call) => checkoutPullRequest(path, remote, pr, call));
+    const branch = await withNetwork("fetch", path, (call) => checkoutPullRequest(path, pr, call));
     await refreshRepo(repo);
     if (branch !== CANCELLED) toastStore.success(i18n.t.prCheckedOut(branch));
   } catch (e) {

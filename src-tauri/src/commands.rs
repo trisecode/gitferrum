@@ -740,63 +740,102 @@ pub async fn get_commit_file_diff(
     .await
 }
 
-// ─── GitHub ───
+// ─── Hosting services (GitHub, GitLab, Bitbucket) ───
 
-use crate::git::github::{GithubRepo, NewPullRequest, PullRequest};
+use crate::git::forge::{
+    CiStatus, ForgeRepo, Issue, NewPullRequest, PrDetail, PullRequest, ReviewEvent,
+};
 
 #[tauri::command]
-pub async fn github_repo(repo_path: String) -> Result<Option<GithubRepo>, AppError> {
-    blocking(move || Ok(crate::git::github::detect(&PathBuf::from(repo_path)))).await
+pub async fn forge_repo(repo_path: String) -> Result<Option<ForgeRepo>, AppError> {
+    blocking(move || Ok(crate::git::forge::detect(&PathBuf::from(repo_path)))).await
 }
 
 #[tauri::command]
-pub async fn github_pull_requests(
+pub async fn forge_pull_requests(
     repo_path: String,
     credentials: Option<Credentials>,
 ) -> Result<Vec<PullRequest>, AppError> {
-    crate::git::github::pull_requests(&PathBuf::from(repo_path), credentials).await
+    crate::git::forge::pull_requests(&PathBuf::from(repo_path), credentials).await
 }
 
 #[tauri::command]
-pub async fn github_default_branch(
+pub async fn forge_default_branch(
     repo_path: String,
     credentials: Option<Credentials>,
 ) -> Result<String, AppError> {
-    crate::git::github::default_branch(&PathBuf::from(repo_path), credentials).await
+    crate::git::forge::default_branch(&PathBuf::from(repo_path), credentials).await
 }
 
 #[tauri::command]
-pub async fn github_create_pull_request(
+pub async fn forge_create_pull_request(
     repo_path: String,
     pull_request: NewPullRequest,
     credentials: Option<Credentials>,
 ) -> Result<PullRequest, AppError> {
-    crate::git::github::create_pull_request(&PathBuf::from(repo_path), pull_request, credentials)
+    crate::git::forge::create_pull_request(&PathBuf::from(repo_path), pull_request, credentials)
         .await
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+pub async fn forge_ci_statuses(
+    repo_path: String,
+    shas: Vec<String>,
+    credentials: Option<Credentials>,
+) -> Result<std::collections::HashMap<String, CiStatus>, AppError> {
+    crate::git::forge::ci_statuses(&PathBuf::from(repo_path), shas, credentials).await
+}
+
+#[tauri::command]
+pub async fn forge_pull_request_detail(
+    repo_path: String,
+    number: u64,
+    credentials: Option<Credentials>,
+) -> Result<PrDetail, AppError> {
+    crate::git::forge::pull_request_detail(&PathBuf::from(repo_path), number, credentials).await
+}
+
+#[tauri::command]
+pub async fn forge_submit_review(
+    repo_path: String,
+    number: u64,
+    event: ReviewEvent,
+    body: String,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    crate::git::forge::submit_review(&PathBuf::from(repo_path), number, event, body, credentials)
+        .await
+}
+
+#[tauri::command]
+pub async fn forge_add_comment(
+    repo_path: String,
+    number: u64,
+    body: String,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    crate::git::forge::add_comment(&PathBuf::from(repo_path), number, body, credentials).await
+}
+
+#[tauri::command]
+pub async fn forge_issues(
+    repo_path: String,
+    credentials: Option<Credentials>,
+) -> Result<Vec<Issue>, AppError> {
+    crate::git::forge::issues(&PathBuf::from(repo_path), credentials).await
+}
+
+#[tauri::command]
 pub async fn checkout_pull_request<R: Runtime>(
     app: tauri::AppHandle<R>,
     repo_path: String,
-    remote: String,
-    number: u64,
-    head_ref: String,
-    same_repo: bool,
+    pull_request: PullRequest,
     op_id: Option<String>,
     credentials: Option<Credentials>,
 ) -> Result<String, AppError> {
     let opts = net_options(&app, op_id, credentials);
     blocking(move || {
-        crate::git::github::checkout_pull_request(
-            &PathBuf::from(repo_path),
-            &remote,
-            number,
-            &head_ref,
-            same_repo,
-            opts,
-        )
+        crate::git::forge::checkout_pull_request(&PathBuf::from(repo_path), &pull_request, opts)
     })
     .await
 }

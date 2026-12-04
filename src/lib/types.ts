@@ -284,12 +284,19 @@ export interface FileView {
   rev: string | null;
 }
 
-// ─── GitHub ───
+// ─── Hosting services (GitHub, GitLab, Bitbucket) ───
 
-export interface GithubRepo {
+export type ForgeKind = "github" | "gitlab" | "bitbucket";
+
+export interface ForgeRepo {
+  kind: ForgeKind;
+  host: string;
+  /** Owner, group path or workspace. */
   owner: string;
   name: string;
+  /** Local remote that points at it. */
   remote: string;
+  web_url: string;
 }
 
 export interface PullRequest {
@@ -299,9 +306,69 @@ export interface PullRequest {
   draft: boolean;
   author: string;
   head_ref: string;
+  head_sha: string | null;
   head_repo: string | null;
   same_repo: boolean;
   base_ref: string;
+  updated_at: string;
+}
+
+export type CheckState = "success" | "failure" | "pending" | "neutral" | "none";
+
+export interface Check {
+  name: string;
+  state: CheckState;
+  url: string | null;
+  description: string;
+}
+
+export interface CiStatus {
+  /** Worst state of its checks; "none" without checks. */
+  state: CheckState;
+  checks: Check[];
+}
+
+export interface PrFile {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+}
+
+export interface Review {
+  author: string;
+  state: "approved" | "changes_requested" | "commented";
+  body: string;
+  submitted_at: string;
+}
+
+export interface PrComment {
+  author: string;
+  body: string;
+  created_at: string;
+  path: string | null;
+  line: number | null;
+}
+
+export interface PrDetail {
+  pr: PullRequest;
+  body: string;
+  state: "open" | "merged" | "closed";
+  files: PrFile[];
+  reviews: Review[];
+  comments: PrComment[];
+  ci: CiStatus;
+}
+
+export type ReviewEvent = "approve" | "request_changes" | "comment";
+
+export interface Issue {
+  number: number;
+  title: string;
+  html_url: string;
+  author: string;
+  labels: string[];
+  assignees: string[];
   updated_at: string;
 }
 

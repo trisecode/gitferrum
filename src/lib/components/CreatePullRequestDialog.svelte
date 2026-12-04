@@ -3,15 +3,16 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
-  import { checkPushStatus, githubCreatePullRequest, githubDefaultBranch } from "$lib/services/git";
+  import { checkPushStatus, forgeCreatePullRequest, forgeDefaultBranch } from "$lib/services/git";
   import { withNetwork, CANCELLED, errorMessage } from "$lib/services/network";
   import { loadPullRequests, pushAction } from "$lib/services/repo-actions";
   import { GitPullRequestCreate, X, AlertTriangle } from "lucide-svelte";
+  import { forgeName } from "$lib/utils/forge";
 
   let repo = $derived(repoStore.activeRepo);
   let head = $derived(repo?.currentBranch ?? "");
-  let remote = $derived(repo?.github?.remote ?? "origin");
-  /** Branches GitHub knows, from the remote's tracking refs. */
+  let remote = $derived(repo?.forge?.remote ?? "origin");
+  /** Branches the service knows, from the remote's tracking refs. */
   let bases = $derived(
     (repo?.branches ?? [])
       .filter((b) => b.kind === "remotebranch" && b.name.startsWith(`${remote}/`))
@@ -33,7 +34,7 @@
     checkPushStatus(r.repoPath)
       .then((s) => (needsPush = !s.has_upstream || (r.status?.ahead ?? 0) > 0))
       .catch(() => (needsPush = true));
-    withNetwork("github", r.repoPath, (call) => githubDefaultBranch(r.repoPath, call))
+    withNetwork("forge", r.repoPath, (call) => forgeDefaultBranch(r.repoPath, call))
       .then((b) => {
         if (b !== CANCELLED && !base) base = b;
       })
@@ -60,8 +61,8 @@
     if (!r || creating || !title.trim() || !base || !head) return;
     creating = true;
     try {
-      const pr = await withNetwork("github", r.repoPath, (call) =>
-        githubCreatePullRequest(r.repoPath, { title: title.trim(), body, head, base, draft }, call),
+      const pr = await withNetwork("forge", r.repoPath, (call) =>
+        forgeCreatePullRequest(r.repoPath, { title: title.trim(), body, head, base, draft }, call),
       );
       if (pr === CANCELLED) return;
       toastStore.success(i18n.t.prCreated(pr.number));
@@ -84,8 +85,8 @@
     <div class="flex items-center gap-2 border-b border-border px-4 py-3">
       <GitPullRequestCreate size={16} class="text-accent" />
       <span class="text-sm font-semibold text-text-primary">{i18n.t.createPullRequest}</span>
-      {#if repo?.github}
-        <span class="font-mono text-xs text-text-muted">{repo.github.owner}/{repo.github.name}</span>
+      {#if repo?.forge}
+        <span class="font-mono text-xs text-text-muted">{forgeName(repo.forge.kind)} · {repo.forge.owner}/{repo.forge.name}</span>
       {/if}
       <div class="flex-1"></div>
       <button type="button" onclick={close} class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
@@ -111,7 +112,7 @@
       {#if needsPush}
         <div class="flex items-center gap-2 rounded border border-yellow-400/40 bg-yellow-400/10 px-3 py-2 text-xs text-yellow-300">
           <AlertTriangle size={14} class="shrink-0" />
-          <span class="flex-1">{i18n.t.prNeedsPush}</span>
+          <span class="flex-1">{i18n.t.prNeedsPush(repo?.forge ? forgeName(repo.forge.kind) : "")}</span>
           <button type="button" onclick={push} class="rounded bg-accent px-2 py-0.5 font-medium text-white hover:bg-accent-hover">{i18n.t.push}</button>
         </div>
       {/if}

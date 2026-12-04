@@ -36,7 +36,9 @@ the smallest scopes that work; revoke the tokens afterwards.
 | 13 | Fetch with the network off (Wi-Fi disabled). | A "could not reach the server" error, not a hang. |
 | 14 | Push, pull with each pull mode (merge, rebase, ff-only) on a branch that is behind and ahead. | Each mode does what Settings describes; ff-only explains why it refuses. |
 
-## GitHub pull requests
+## Pull requests, CI and issues (GitHub, GitLab, Bitbucket)
+
+The e2e suite runs these against a local mock of the APIs; these need the real services.
 
 | # | Steps | Expected |
 |---|-------|----------|
@@ -45,6 +47,12 @@ the smallest scopes that work; revoke the tokens afterwards.
 | 17 | Create a PR from a pushed branch (draft and non-draft). | The PR appears on GitHub with the title, body, base and draft state chosen. |
 | 18 | Check out a PR from a fork. | A local branch with the PR's commits; graph shows it. |
 | 19 | Open a PR in the browser from the list. | The PR page opens in the default browser. |
+| 19a | On a GitHub repo with Actions, open a PR with a failing job. | The PR row and its head commit in the graph show a red CI badge; the review panel lists each check with a working link. |
+| 19b | Approve, request changes and comment on a PR (second account). | Each shows on GitHub; the panel reloads with the new review / comment. |
+| 19c | Repeat 15–19b on gitlab.com with a personal access token (`api` scope). | The section is called "Merge requests"; pipelines show as CI; approve works (needs a licence that allows approvals; otherwise an error toast). |
+| 19d | Repeat on a self-hosted GitLab (host name containing "gitlab", e.g. `gitlab.example.com`). | Detected as GitLab; the API is called on that host. |
+| 19e | Repeat on Bitbucket Cloud with an app password (username + password in the sign-in dialog). | PRs, build statuses, approve / request changes and comments work; issues show only if the repo has the issue tracker on. |
+| 19f | Right-click an issue → Create branch for this issue. | The new-branch dialog is filled with `<number>-<title>`; the branch is created and checked out. |
 
 ## Signing and profiles
 

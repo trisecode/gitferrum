@@ -257,6 +257,7 @@
     repo.diffContext = null;
     repo.conflictPath = null;
     repo.fileView = null;
+    repo.prView = null;
     uiStore.openDetailPane();
 
     try {
@@ -592,6 +593,7 @@
             multiSelected={multiSet.has(commit.oid)}
             bisect={bisectMarkOf(repoStore.activeRepo?.bisect ?? null, commit.oid)}
             matched={matchSet.has(commit.row)}
+            ci={repoStore.activeRepo?.ci[commit.oid]}
             graphWidth={width}
             onclick={(e) => handleSelectCommit(commit, e)}
             oncontextmenu={(e) => openCommitMenu(e, commit)}

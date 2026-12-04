@@ -7,7 +7,8 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { X, GitBranchPlus } from "lucide-svelte";
 
-  let name = $state("");
+  // Suggested name (e.g. from an issue), editable.
+  let name = $state(uiStore.createBranch?.name ?? "");
   let checkout = $state(true);
   let isCreating = $state(false);
 

@@ -5,7 +5,9 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { startRefDrag, allowRefDrop, dropRef } from "$lib/services/branch-drop";
   import type { RefLabel } from "$lib/types";
+  import type { CiStatus } from "$lib/types";
   import { Lock } from "lucide-svelte";
+  import CiBadge from "../CiBadge.svelte";
 
   /** Label a drag is hovering. */
   let dropOver = $state<string | null>(null);
@@ -17,6 +19,7 @@
     multiSelected = false,
     matched = false,
     bisect = null,
+    ci = null,
     graphWidth,
     onclick,
     oncontextmenu,
@@ -29,6 +32,8 @@
     matched?: boolean;
     /** How bisect has marked this commit. */
     bisect?: "good" | "bad" | "skip" | null;
+    /** Build status of this commit, when the forge reported one. */
+    ci?: CiStatus | null;
     graphWidth: number;
     onclick: (e: MouseEvent) => void;
     oncontextmenu?: (e: MouseEvent) => void;
@@ -52,6 +57,7 @@
     {#if commit.signed}
       <span data-signed title={i18n.t.signed} class="text-text-muted"><Lock size={9} /></span>
     {/if}
+    <CiBadge status={ci} size={10} />
   </span>
 
   <span class="min-w-0 flex-1 truncate px-2 text-sm text-text-primary">

@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -24,12 +24,18 @@ export class RepoState {
   redo = $state<UndoStep | null>(null);
   /** File history or blame shown in the detail pane. */
   fileView = $state<FileView | null>(null);
-  /** GitHub repository behind a remote, if any. */
-  github = $state<GithubRepo | null>(null);
+  /** GitHub / GitLab / Bitbucket repository behind a remote, if any. */
+  forge = $state<ForgeRepo | null>(null);
   /** Open pull requests; null until loaded. */
   pullRequests = $state<PullRequest[] | null>(null);
-  /** GitHub needs a token before pull requests can be listed. */
-  githubNeedsAuth = $state(false);
+  /** The service needs a token before pull requests can be listed. */
+  forgeNeedsAuth = $state(false);
+  /** Open issues; null until loaded. */
+  issues = $state<Issue[] | null>(null);
+  /** CI status by commit, for what has been asked so far. */
+  ci = $state<Record<string, CiStatus>>({});
+  /** Pull request shown for review in the detail pane. */
+  prView = $state<number | null>(null);
   /** Which branches the graph shows and which commits it dims. */
   graphFilter = $state<GraphFilter>(loadFilter(""));
   /** Linked worktrees (the main one first); empty until loaded. */

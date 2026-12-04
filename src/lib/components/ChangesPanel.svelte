@@ -186,6 +186,7 @@
       repo.conflictPath = null;
       repo.selectedCommit = null;
       repo.fileView = null;
+      repo.prView = null;
       uiStore.openDetailPane();
     } catch (e) {
       toastStore.error(String(e));

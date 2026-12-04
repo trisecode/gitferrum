@@ -12,10 +12,11 @@
   import { gitAction } from "$lib/services/git";
   import {
     fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo,
-    openAndLoadRepo, refreshRepo, refreshStashes, setGraphFilter,
+    openAndLoadRepo, refreshRepo, refreshStashes, setGraphFilter, loadPullRequests,
   } from "$lib/services/repo-actions";
   import { EMPTY_FILTER, isFiltered } from "$lib/utils/graph-filter";
   import { fuzzyFilter } from "$lib/utils/fuzzy";
+  import { issueBranchName } from "$lib/utils/forge";
   import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
 
   type Group = "recent" | "action" | "branch" | "repo" | "commit";
@@ -120,6 +121,23 @@
         if (repo.lfs.enabled) action("lfs-pull", t.paletteLfsPull, () => lfsActionWithToast("pull"));
       }
       if (repo.bisect) action("bisect-stop", t.bisectStop, () => stopBisect());
+      if (repo.forge) {
+        action("forge-refresh", t.paletteRefreshForge, () => loadPullRequests(repo, { interactive: true }));
+        action("create-pr", t.paletteCreatePr, () => (uiStore.createPullRequestOpen = true));
+        for (const pr of repo.pullRequests ?? []) {
+          action(`pr:${pr.number}`, t.paletteReviewPr(pr.number, pr.title), () => {
+            repo.prView = pr.number;
+            repo.fileView = null;
+            uiStore.changesPanelOpen = false;
+            uiStore.detailPaneOpen = true;
+          });
+        }
+        for (const issue of repo.issues ?? []) {
+          action(`issue:${issue.number}`, t.paletteIssueBranch(issue.number, issue.title), () => {
+            uiStore.createBranch = { startPoint: "", label: "HEAD", name: issueBranchName(issue) };
+          });
+        }
+      }
       for (const p of identityStore.profiles) {
         if (p.id !== identityStore.current?.id && !profileProblem(p)) {
           action(`profile:${p.id}`, t.paletteProfile(p.label || p.name), () => useProfile(p));

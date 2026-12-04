@@ -54,7 +54,7 @@ class UIStore {
   mergeConflict = $state<{ files: string[]; repoPath: string } | null>(null);
   createTag = $state<{ commit: string; shortOid: string } | null>(null);
   /** Create-branch dialog: start point (commit oid, or "" for HEAD). */
-  createBranch = $state<{ startPoint: string; label: string } | null>(null);
+  createBranch = $state<{ startPoint: string; label: string; name?: string } | null>(null);
   resetConfirm = $state<{ commit: string; shortOid: string; mode: string } | null>(null);
   mergeDialogOpen = $state<{ preselectedBranch?: string } | null>(null);
   deleteBranchConfirm = $state<{ name: string; force: boolean } | null>(null);

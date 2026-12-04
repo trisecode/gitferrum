@@ -19,7 +19,11 @@ import type {
   UndoStep,
   FileCommit,
   BlameResult,
-  GithubRepo,
+  ForgeRepo,
+  CiStatus,
+  PrDetail,
+  ReviewEvent,
+  Issue,
   PullRequest,
   NewPullRequest,
   GraphFilter,
@@ -338,46 +342,63 @@ export async function getCommitFileDiff(
   return invoke<DiffResult>("get_commit_file_diff", { repoPath, commit, path, oldPath });
 }
 
-// ─── GitHub ───
+// ─── Hosting services: GitHub, GitLab, Bitbucket ───
 
-export async function githubRepo(repoPath: string): Promise<GithubRepo | null> {
-  return invoke<GithubRepo | null>("github_repo", { repoPath });
+const creds = (call: NetworkCall) => call.credentials ?? null;
+
+export async function forgeRepo(repoPath: string): Promise<ForgeRepo | null> {
+  return invoke<ForgeRepo | null>("forge_repo", { repoPath });
 }
 
-export async function githubPullRequests(repoPath: string, call: NetworkCall = {}): Promise<PullRequest[]> {
-  return invoke<PullRequest[]>("github_pull_requests", { repoPath, credentials: call.credentials ?? null });
+export async function forgePullRequests(repoPath: string, call: NetworkCall = {}): Promise<PullRequest[]> {
+  return invoke<PullRequest[]>("forge_pull_requests", { repoPath, credentials: creds(call) });
 }
 
-export async function githubDefaultBranch(repoPath: string, call: NetworkCall = {}): Promise<string> {
-  return invoke<string>("github_default_branch", { repoPath, credentials: call.credentials ?? null });
+export async function forgeDefaultBranch(repoPath: string, call: NetworkCall = {}): Promise<string> {
+  return invoke<string>("forge_default_branch", { repoPath, credentials: creds(call) });
 }
 
-export async function githubCreatePullRequest(
+export async function forgeCreatePullRequest(
   repoPath: string,
   pullRequest: NewPullRequest,
   call: NetworkCall = {},
 ): Promise<PullRequest> {
-  return invoke<PullRequest>("github_create_pull_request", {
-    repoPath,
-    pullRequest,
-    credentials: call.credentials ?? null,
-  });
+  return invoke<PullRequest>("forge_create_pull_request", { repoPath, pullRequest, credentials: creds(call) });
 }
 
-export async function checkoutPullRequest(
+/** CI status per commit (at most 30 commits per call). */
+export async function forgeCiStatuses(
   repoPath: string,
-  remote: string,
-  pr: PullRequest,
+  shas: string[],
   call: NetworkCall = {},
-): Promise<string> {
-  return invoke<string>("checkout_pull_request", {
-    repoPath,
-    remote,
-    number: pr.number,
-    headRef: pr.head_ref,
-    sameRepo: pr.same_repo,
-    ...net(call),
-  });
+): Promise<Record<string, CiStatus>> {
+  return invoke<Record<string, CiStatus>>("forge_ci_statuses", { repoPath, shas, credentials: creds(call) });
+}
+
+export async function forgePullRequestDetail(repoPath: string, number: number, call: NetworkCall = {}): Promise<PrDetail> {
+  return invoke<PrDetail>("forge_pull_request_detail", { repoPath, number, credentials: creds(call) });
+}
+
+export async function forgeSubmitReview(
+  repoPath: string,
+  number: number,
+  event: ReviewEvent,
+  body: string,
+  call: NetworkCall = {},
+): Promise<void> {
+  return invoke("forge_submit_review", { repoPath, number, event, body, credentials: creds(call) });
+}
+
+export async function forgeAddComment(repoPath: string, number: number, body: string, call: NetworkCall = {}): Promise<void> {
+  return invoke("forge_add_comment", { repoPath, number, body, credentials: creds(call) });
+}
+
+export async function forgeIssues(repoPath: string, call: NetworkCall = {}): Promise<Issue[]> {
+  return invoke<Issue[]>("forge_issues", { repoPath, credentials: creds(call) });
+}
+
+export async function checkoutPullRequest(repoPath: string, pr: PullRequest, call: NetworkCall = {}): Promise<string> {
+  return invoke<string>("checkout_pull_request", { repoPath, pullRequest: pr, ...net(call) });
 }
 
 // ─── Identity & signing ───

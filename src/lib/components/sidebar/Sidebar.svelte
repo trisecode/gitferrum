@@ -4,6 +4,7 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { refreshStashes, loadPullRequests } from "$lib/services/repo-actions";
   import PullRequestList from "./PullRequestList.svelte";
+  import IssueList from "./IssueList.svelte";
   import SidebarSection from "./SidebarSection.svelte";
   import BranchList from "./BranchList.svelte";
   import RemoteList from "./RemoteList.svelte";
@@ -38,10 +39,10 @@
     if (_id) loadStashes();
   });
 
-  // Pull requests of the GitHub repository, once per repository opened.
+  // Pull requests and issues of the hosting service, once per repository opened.
   $effect(() => {
     const repo = repoStore.activeRepo;
-    if (repo && repo.pullRequests === null && !repo.githubNeedsAuth) loadPullRequests(repo);
+    if (repo && repo.pullRequests === null && !repo.forgeNeedsAuth) loadPullRequests(repo);
   });
 </script>
 
@@ -85,8 +86,11 @@
         <RemoteList branches={remoteBranches} />
       </SidebarSection>
 
-      {#if repoStore.activeRepo?.github}
-        <SidebarSection title={i18n.t.pullRequests} count={repoStore.activeRepo.pullRequests?.length ?? 0}>
+      {#if repoStore.activeRepo?.forge}
+        <SidebarSection
+          title={repoStore.activeRepo.forge.kind === "gitlab" ? i18n.t.mergeRequests : i18n.t.pullRequests}
+          count={repoStore.activeRepo.pullRequests?.length ?? 0}
+        >
           {#snippet actions()}
             <button
               onclick={() => loadPullRequests(repoStore.activeRepo, { interactive: true })}
@@ -106,6 +110,11 @@
           {/snippet}
           <PullRequestList />
         </SidebarSection>
+        {#if !repoStore.activeRepo.forgeNeedsAuth && (repoStore.activeRepo.issues?.length ?? 0) > 0}
+          <SidebarSection title={i18n.t.issues} count={repoStore.activeRepo.issues?.length ?? 0}>
+            <IssueList />
+          </SidebarSection>
+        {/if}
       {/if}
 
       <SidebarSection title={i18n.t.tags} count={tags.length}>

@@ -2,7 +2,7 @@ pub mod actions;
 pub mod bisect;
 pub mod conflict;
 pub mod diff;
-pub mod github;
+pub mod forge;
 pub mod graph;
 pub mod history;
 pub mod identity;

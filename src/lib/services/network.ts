@@ -67,7 +67,7 @@ export function errorMessage(e: unknown): string {
 
 export function networkLabel(kind: NetworkKind): string {
   const t = i18n.t;
-  return { fetch: t.opFetch, pull: t.opPull, push: t.opPush, clone: t.opClone, remote: t.opRemoteUpdate, github: t.opGithub }[kind];
+  return { fetch: t.opFetch, pull: t.opPull, push: t.opPush, clone: t.opClone, remote: t.opRemoteUpdate, forge: t.opForge }[kind];
 }
 
 /** Returned by `withNetwork` when the user cancelled. */

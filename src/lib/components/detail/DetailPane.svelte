@@ -7,6 +7,7 @@
   import ConflictEditor from "./ConflictEditor.svelte";
   import FileHistoryView from "../history/FileHistoryView.svelte";
   import BlameView from "../history/BlameView.svelte";
+  import PullRequestView from "./PullRequestView.svelte";
   import { X } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 </script>
@@ -18,7 +19,9 @@
         ? i18n.t.resolveConflict
         : repoStore.activeRepo?.fileView
           ? repoStore.activeRepo.fileView.mode === "blame" ? i18n.t.blame : i18n.t.fileHistory
-          : i18n.t.details}
+          : repoStore.activeRepo?.prView
+            ? repoStore.activeRepo.forge?.kind === "gitlab" ? i18n.t.mergeRequests : i18n.t.pullRequests
+            : i18n.t.details}
     </span>
     <button
       onclick={() => {
@@ -29,6 +32,7 @@
           repoStore.activeRepo.diffContext = null;
           repoStore.activeRepo.conflictPath = null;
           repoStore.activeRepo.fileView = null;
+          repoStore.activeRepo.prView = null;
         }
       }}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
@@ -45,6 +49,10 @@
       {:else}
         <FileHistoryView path={view.path} />
       {/if}
+    </div>
+  {:else if repoStore.activeRepo?.prView && !repoStore.activeRepo.conflictPath}
+    <div class="flex-1 overflow-y-auto">
+      <PullRequestView number={repoStore.activeRepo.prView} />
     </div>
   {:else}
   <div class="flex-1 overflow-y-auto">
