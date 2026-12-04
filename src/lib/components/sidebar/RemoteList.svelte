@@ -6,7 +6,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { Globe, GitBranchPlus, GitFork, Eye, Trash2 } from "lucide-svelte";
+  import { Globe, GitBranchPlus, GitFork, Eye, Trash2, GitPullRequestArrow } from "lucide-svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
 
@@ -64,6 +64,13 @@
     }
   }
 
+  function handleRebaseOnto() {
+    if (!menu) return;
+    const target = menu.branch;
+    closeMenu();
+    uiStore.rebaseOntoConfirm = { target };
+  }
+
   function handleDeleteRemoteBranch() {
     if (!menu) return;
     const fullName = menu.branch;
@@ -111,6 +118,7 @@
       <ContextMenuItem label={i18n.t.createLocalBranch} icon={GitBranchPlus} onclick={handleCheckoutLocal} />
       <ContextMenuItem label={i18n.t.createCustomName} icon={GitFork} onclick={handleNewBranch} />
       <ContextMenuItem label={i18n.t.browseDetached} icon={Eye} onclick={handleBrowse} />
+      <ContextMenuItem label={i18n.t.rebaseOnto(menu.branch)} icon={GitPullRequestArrow} onclick={handleRebaseOnto} />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.deleteRemoteBranch} icon={Trash2} onclick={handleDeleteRemoteBranch} danger />
     {:else}

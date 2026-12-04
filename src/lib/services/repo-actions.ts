@@ -1,8 +1,9 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection } from "$lib/services/git";
-import type { HunkAction } from "$lib/types";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState } from "$lib/services/git";
+import type { HunkAction, PullResult } from "$lib/types";
+import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 
 /** Rows loaded when a repository is opened. */
 const INITIAL_ROWS = 200;
@@ -16,14 +17,49 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   if (!repo) return;
   const path = repo.repoPath;
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
-  const [status, graph, branches] = await Promise.all([
+  const [status, graph, branches, operation] = await Promise.all([
     getStatus(path),
     getCommitGraph(path, 0, rows),
     getBranches(path),
+    getRepoState(path),
   ]);
   repo.status = status;
   repo.commitGraph = graph;
   repo.branches = branches;
+  repo.operation = operation;
+  // The file in the conflict editor may have been resolved elsewhere.
+  if (repo.conflictPath && !status.conflicted.includes(repo.conflictPath)) {
+    repo.conflictPath = null;
+  }
+}
+
+/**
+ * Handle the result of a step that can stop on conflicts (merge, rebase,
+ * continue, skip, cherry-pick...): refresh, then either report success or
+ * point the user at the conflicts.
+ */
+export async function handleOperationResult(result: PullResult, successMessage: string): Promise<void> {
+  await refreshRepo();
+  if (result.has_conflicts) {
+    toastStore.error(i18n.t.conflictsFound(result.conflict_files.length));
+    uiStore.detailPaneOpen = false;
+    uiStore.changesPanelOpen = true;
+  } else {
+    toastStore.success(successMessage);
+  }
+}
+
+/** Open a conflicted file in the conflict editor, widening the panel. */
+export function openConflictEditor(path: string): void {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  repo.conflictPath = path;
+  repo.selectedCommit = null;
+  repo.diff = null;
+  repo.diffContext = null;
+  uiStore.openDetailPane();
+  const wide = Math.round(window.innerWidth * 0.6);
+  if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
 }
 
 /** Re-read the working-copy file diff shown in the detail pane, if any. */
@@ -81,16 +117,8 @@ export async function openAndLoadRepo(path: string): Promise<void> {
   repo.isLoading = true;
 
   try {
-    const status = await openRepo(path);
-    repo.status = status;
-
-    const [graph, branches] = await Promise.all([
-      getCommitGraph(path, 0, INITIAL_ROWS),
-      getBranches(path),
-    ]);
-
-    repo.commitGraph = graph;
-    repo.branches = branches;
+    repo.status = await openRepo(path);
+    await refreshRepo(repo);
 
     await watchRepo(path);
     toastStore.success(i18n.t.repoOpened(repo.displayName));
@@ -107,16 +135,8 @@ export async function cloneAndOpenRepo(url: string, dest: string): Promise<void>
   repo.isLoading = true;
 
   try {
-    const status = await cloneRepo(url, dest);
-    repo.status = status;
-
-    const [graph, branches] = await Promise.all([
-      getCommitGraph(dest, 0, INITIAL_ROWS),
-      getBranches(dest),
-    ]);
-
-    repo.commitGraph = graph;
-    repo.branches = branches;
+    repo.status = await cloneRepo(url, dest);
+    await refreshRepo(repo);
 
     await watchRepo(dest);
     toastStore.success(i18n.t.repoCloned(repo.displayName));
@@ -150,14 +170,8 @@ export async function restoreSession(): Promise<void> {
     try {
       const repo = repoStore.addRepo(path);
       repo.isLoading = true;
-      const status = await openRepo(path);
-      repo.status = status;
-      const [graph, branches] = await Promise.all([
-        getCommitGraph(path, 0, INITIAL_ROWS),
-        getBranches(path),
-      ]);
-      repo.commitGraph = graph;
-      repo.branches = branches;
+      repo.status = await openRepo(path);
+      await refreshRepo(repo);
       await watchRepo(path);
       repo.isLoading = false;
     } catch {

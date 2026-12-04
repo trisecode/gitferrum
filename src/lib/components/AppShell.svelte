@@ -2,8 +2,8 @@
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus } from "$lib/services/git";
-  import { executePush, refreshRepo } from "$lib/services/repo-actions";
+  import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus, rebaseOnto } from "$lib/services/git";
+  import { executePush, refreshRepo, handleOperationResult } from "$lib/services/repo-actions";
   import { toastStore } from "$lib/stores/toast.svelte";
   import Sidebar from "./sidebar/Sidebar.svelte";
   import CenterPane from "./graph/CenterPane.svelte";
@@ -18,6 +18,7 @@
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
   import CreateTagDialog from "./CreateTagDialog.svelte";
   import MergeDialog from "./MergeDialog.svelte";
+  import RebaseDialog from "./RebaseDialog.svelte";
 
   let rightPanelOpen = $derived(uiStore.detailPaneOpen || uiStore.changesPanelOpen);
   let gridColumns = $derived(
@@ -116,6 +117,20 @@
     }
   }
 
+  async function handleRebaseOntoConfirm() {
+    const info = uiStore.rebaseOntoConfirm;
+    const repo = repoStore.activeRepo;
+    uiStore.rebaseOntoConfirm = null;
+    if (!info || !repo) return;
+    try {
+      const result = await rebaseOnto(repo.repoPath, info.target);
+      await handleOperationResult(result, i18n.t.rebaseCompleted);
+    } catch (e) {
+      toastStore.error(String(e));
+      await refreshRepo();
+    }
+  }
+
   async function handleDiscardAllConfirm() {
     const repo = repoStore.activeRepo;
     if (!repo) return;
@@ -203,6 +218,20 @@
 
 {#if uiStore.mergeDialogOpen}
   <MergeDialog />
+{/if}
+
+{#if uiStore.rebaseDialog}
+  <RebaseDialog />
+{/if}
+
+{#if uiStore.rebaseOntoConfirm}
+  <ConfirmDialog
+    title={i18n.t.rebaseOntoTitle}
+    message={i18n.t.rebaseOntoMessage(repoStore.currentBranch ?? "HEAD", uiStore.rebaseOntoConfirm.target)}
+    confirmLabel={i18n.t.rebaseOntoTitle}
+    onconfirm={handleRebaseOntoConfirm}
+    oncancel={() => (uiStore.rebaseOntoConfirm = null)}
+  />
 {/if}
 
 {#if uiStore.deleteBranchConfirm}

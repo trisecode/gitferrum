@@ -8,11 +8,12 @@
   import CommitRow from "./CommitRow.svelte";
   import GraphLanes from "./GraphLanes.svelte";
   import LoadingState from "../LoadingState.svelte";
+  import OperationBanner from "../OperationBanner.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
   import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
-  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X } from "lucide-svelte";
+  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
@@ -93,6 +94,12 @@
     } catch (e) {
       toastStore.error(String(e));
     }
+  }
+
+  function handleInteractiveRebase() {
+    if (!commitMenu) return;
+    uiStore.rebaseDialog = { base: commitMenu.commit.oid, shortBase: commitMenu.commit.short_oid };
+    closeCommitMenu();
   }
 
   function handleCreateTag() {
@@ -208,6 +215,7 @@
     if (!repo) return;
     repo.selectedCommit = commit;
     repo.diffContext = null;
+    repo.conflictPath = null;
     uiStore.openDetailPane();
 
     try {
@@ -386,6 +394,8 @@
     </div>
   </div>
 
+  <OperationBanner />
+
   {#if uiStore.searchOpen}
     <div class="flex items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1">
       <Search size={13} class="shrink-0 text-text-muted" />
@@ -469,6 +479,7 @@
       <ContextMenuItem label={i18n.t.createTagLabel} icon={Tag} onclick={handleCreateTag} />
       <ContextMenuItem label={i18n.t.cherryPickCommit} icon={Cherry} onclick={handleCherryPick} />
       <ContextMenuItem label={i18n.t.revertCommitLabel} icon={Undo2} onclick={handleRevert} />
+      <ContextMenuItem label={i18n.t.interactiveRebaseFromHere} icon={ListOrdered} onclick={handleInteractiveRebase} />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.resetSoft} icon={RotateCcw} onclick={() => handleReset("soft")} />
       <ContextMenuItem label={i18n.t.resetMixed} icon={RotateCcw} onclick={() => handleReset("mixed")} />

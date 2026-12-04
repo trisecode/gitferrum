@@ -31,6 +31,10 @@ class UIStore {
   discardFileConfirm = $state<{ paths: string[]; untrackedPaths: string[] } | null>(null);
   discardAllConfirm = $state(false);
   searchOpen = $state(false);
+  /** Interactive rebase dialog: rewrite the commits after `base`. */
+  rebaseDialog = $state<{ base: string; shortBase: string } | null>(null);
+  /** Confirmation for rebasing the current branch onto `target`. */
+  rebaseOntoConfirm = $state<{ target: string } | null>(null);
   /** Bumped to ask the search box to take focus again. */
   searchFocusRequest = $state(0);
 

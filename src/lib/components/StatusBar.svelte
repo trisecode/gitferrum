@@ -2,12 +2,9 @@
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { getRepoState, abortMerge } from "$lib/services/git";
-  import { refreshRepo } from "$lib/services/repo-actions";
-  import { toastStore } from "$lib/stores/toast.svelte";
-  import { GitBranch, PanelRight, X } from "lucide-svelte";
+  import { GitBranch, PanelRight } from "lucide-svelte";
 
-  let repoState = $state("normal");
+  let repoState = $derived(repoStore.activeRepo?.operation ?? "normal");
   let changeCount = $derived(
     (repoStore.status?.staged.length ?? 0) +
       (repoStore.status?.unstaged.length ?? 0) +
@@ -15,34 +12,12 @@
       (repoStore.status?.conflicted.length ?? 0),
   );
 
-  // Poll repo state when status changes
-  $effect(() => {
-    const repo = repoStore.activeRepo;
-    if (!repo?.repoPath) {
-      repoState = "normal";
-      return;
-    }
-    getRepoState(repo.repoPath).then((s) => (repoState = s)).catch(() => {});
-  });
-
   const stateLabels: Record<string, string> = {
     merge: "repoStateMerging",
     rebase: "repoStateRebasing",
     "cherry-pick": "repoStateCherryPick",
     revert: "repoStateReverting",
   };
-
-  async function handleAbortMerge() {
-    const repo = repoStore.activeRepo;
-    if (!repo) return;
-    try {
-      await abortMerge(repo.repoPath);
-      repoState = "normal";
-      await refreshRepo(repo);
-    } catch (e) {
-      toastStore.error(String(e));
-    }
-  }
 </script>
 
 <footer class="col-span-full flex items-center justify-between border-t border-border bg-bg-secondary px-3 py-1 text-xs text-text-secondary">
@@ -57,9 +32,6 @@
     {#if repoState !== "normal"}
       <span class="flex items-center gap-1 rounded bg-yellow-400/20 px-2 py-0.5 text-[10px] font-bold text-yellow-400">
         {i18n.t[stateLabels[repoState] as keyof typeof i18n.t] ?? repoState.toUpperCase()}
-        <button onclick={handleAbortMerge} class="ml-1 rounded hover:bg-yellow-400/30" title="Abort">
-          <X size={10} />
-        </button>
       </span>
     {/if}
 

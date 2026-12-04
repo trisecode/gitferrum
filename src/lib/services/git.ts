@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
+  ConflictFile,
+  RebaseCommit,
+  RebaseStep,
+  RepoOperation,
   HunkAction,
   CommitGraph,
   DiffResult,
@@ -104,8 +108,50 @@ export async function pullRepo(repoPath: string): Promise<PullResult> {
   return invoke<PullResult>("pull_repo", { repoPath });
 }
 
-export async function getRepoState(repoPath: string): Promise<string> {
-  return invoke<string>("get_repo_state", { repoPath });
+export async function getRepoState(repoPath: string): Promise<RepoOperation> {
+  return invoke<RepoOperation>("get_repo_state", { repoPath });
+}
+
+// ─── Operations in progress, rebase, conflicts ───
+
+export async function continueOperation(repoPath: string): Promise<PullResult> {
+  return invoke<PullResult>("continue_operation", { repoPath });
+}
+
+export async function skipOperation(repoPath: string): Promise<PullResult> {
+  return invoke<PullResult>("skip_operation", { repoPath });
+}
+
+export async function abortOperation(repoPath: string): Promise<void> {
+  return invoke("abort_operation", { repoPath });
+}
+
+export async function rebaseOnto(repoPath: string, upstream: string): Promise<PullResult> {
+  return invoke<PullResult>("rebase_onto", { repoPath, upstream });
+}
+
+export async function getRebasePlan(repoPath: string, base: string): Promise<RebaseCommit[]> {
+  return invoke<RebaseCommit[]>("get_rebase_plan", { repoPath, base });
+}
+
+export async function interactiveRebase(repoPath: string, base: string, steps: RebaseStep[]): Promise<PullResult> {
+  return invoke<PullResult>("interactive_rebase", { repoPath, base, steps });
+}
+
+export async function getConflict(repoPath: string, path: string): Promise<ConflictFile> {
+  return invoke<ConflictFile>("get_conflict", { repoPath, path });
+}
+
+export async function saveConflictResolution(repoPath: string, path: string, content: string): Promise<void> {
+  return invoke("save_conflict_resolution", { repoPath, path, content });
+}
+
+export async function resolveConflictWith(repoPath: string, path: string, side: "ours" | "theirs"): Promise<void> {
+  return invoke("resolve_conflict_with", { repoPath, path, side });
+}
+
+export async function markConflictResolved(repoPath: string, path: string): Promise<void> {
+  return invoke("mark_conflict_resolved", { repoPath, path });
 }
 
 export async function abortMerge(repoPath: string): Promise<void> {

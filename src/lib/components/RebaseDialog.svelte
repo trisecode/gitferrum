@@ -1,0 +1,188 @@
+<script lang="ts">
+  import type { RebaseAction, RebaseCommit, RebaseStep } from "$lib/types";
+  import { repoStore } from "$lib/stores/repo.svelte";
+  import { uiStore } from "$lib/stores/ui.svelte";
+  import { i18n } from "$lib/stores/i18n.svelte";
+  import { toastStore } from "$lib/stores/toast.svelte";
+  import { getRebasePlan, interactiveRebase } from "$lib/services/git";
+  import { handleOperationResult, refreshRepo } from "$lib/services/repo-actions";
+  import { validateRebase, moveItem } from "$lib/utils/conflict";
+  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical } from "lucide-svelte";
+
+  interface Row extends RebaseStep {
+    commit: RebaseCommit;
+  }
+
+  let base = $derived(uiStore.rebaseDialog);
+  let rows = $state<Row[]>([]);
+  let loading = $state(true);
+  let loadError = $state<string | null>(null);
+  let running = $state(false);
+  let dragFrom = $state<number | null>(null);
+  let dragOver = $state<number | null>(null);
+
+  $effect(() => {
+    const b = base;
+    const repo = repoStore.activeRepo;
+    if (!b || !repo) return;
+    loading = true;
+    loadError = null;
+    getRebasePlan(repo.repoPath, b.base)
+      .then((plan) => {
+        rows = plan.map((commit) => ({ commit, oid: commit.oid, action: "pick", message: commit.subject }));
+      })
+      .catch((e) => (loadError = String(e)))
+      .finally(() => (loading = false));
+  });
+
+  const actions: { value: RebaseAction; label: () => string }[] = [
+    { value: "pick", label: () => i18n.t.actionPick },
+    { value: "reword", label: () => i18n.t.actionReword },
+    { value: "squash", label: () => i18n.t.actionSquash },
+    { value: "fixup", label: () => i18n.t.actionFixup },
+    { value: "drop", label: () => i18n.t.actionDrop },
+  ];
+
+  let problem = $derived(validateRebase(rows));
+  let problemText = $derived(
+    problem === "first-squash" ? i18n.t.rebaseFirstSquash : problem === "needs-message" ? i18n.t.rebaseNeedsMessage : null,
+  );
+
+  function close() {
+    uiStore.rebaseDialog = null;
+  }
+
+  function move(from: number, to: number) {
+    rows = moveItem(rows, from, to);
+  }
+
+  function onDrop(to: number) {
+    if (dragFrom !== null) move(dragFrom, to);
+    dragFrom = null;
+    dragOver = null;
+  }
+
+  async function start() {
+    const repo = repoStore.activeRepo;
+    if (!repo || !base || problem || running) return;
+    running = true;
+    try {
+      const steps: RebaseStep[] = rows.map((r) => ({
+        oid: r.oid,
+        action: r.action,
+        message: r.action === "reword" ? r.message : null,
+      }));
+      const result = await interactiveRebase(repo.repoPath, base.base, steps);
+      close();
+      await handleOperationResult(result, i18n.t.rebaseCompleted);
+    } catch (e) {
+      toastStore.error(String(e));
+      await refreshRepo();
+    } finally {
+      running = false;
+    }
+  }
+
+  const actionColor: Record<RebaseAction, string> = {
+    pick: "text-text-primary",
+    reword: "text-sky-300",
+    squash: "text-violet-300",
+    fixup: "text-violet-300",
+    drop: "text-diff-remove",
+  };
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+  onkeydown={(e) => e.key === "Escape" && close()}
+>
+  <div class="flex max-h-[80vh] w-[720px] max-w-[95vw] flex-col rounded-lg border border-border bg-bg-secondary shadow-2xl">
+    <div class="flex items-center gap-2 border-b border-border px-4 py-3">
+      <GitCommitVertical size={16} class="text-accent" />
+      <span class="text-sm font-semibold text-text-primary">{i18n.t.interactiveRebase}</span>
+      {#if base}
+        <span class="font-mono text-xs text-text-muted">{base.shortBase}..{repoStore.currentBranch ?? "HEAD"}</span>
+      {/if}
+      <div class="flex-1"></div>
+      <button onclick={close} class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+        <X size={14} />
+      </button>
+    </div>
+
+    <div class="px-4 pt-3 text-xs text-text-muted">{i18n.t.rebaseHint}</div>
+
+    <div class="min-h-[120px] flex-1 overflow-y-auto px-4 py-3">
+      {#if loading}
+        <div class="py-6 text-center text-xs text-text-muted">{i18n.t.loading}</div>
+      {:else if loadError}
+        <div class="rounded border border-diff-remove/40 bg-diff-remove-bg px-3 py-2 text-xs text-diff-remove">{loadError}</div>
+      {:else if rows.length === 0}
+        <div class="py-6 text-center text-xs text-text-muted">{i18n.t.rebaseNothingToDo}</div>
+      {:else}
+        <div class="overflow-hidden rounded border border-border">
+          {#each rows as row, i (row.oid)}
+            <div
+              draggable="true"
+              ondragstart={() => (dragFrom = i)}
+              ondragover={(e) => { e.preventDefault(); dragOver = i; }}
+              ondragleave={() => dragOver === i && (dragOver = null)}
+              ondrop={() => onDrop(i)}
+              ondragend={() => { dragFrom = null; dragOver = null; }}
+              class="flex items-center gap-2 border-b border-border bg-bg-primary px-2 py-1.5 last:border-b-0"
+              class:opacity-50={row.action === "drop" || dragFrom === i}
+              class:drop-target={dragOver === i && dragFrom !== i}
+            >
+              <GripVertical size={14} class="shrink-0 cursor-grab text-text-muted" />
+              <select
+                bind:value={row.action}
+                class="w-[96px] shrink-0 rounded border border-border bg-bg-secondary px-1 py-0.5 text-xs {actionColor[row.action]} focus:border-accent focus:outline-none"
+              >
+                {#each actions as a}
+                  <option value={a.value}>{a.label()}</option>
+                {/each}
+              </select>
+              <span class="shrink-0 font-mono text-xs text-accent">{row.commit.short_oid}</span>
+              {#if row.action === "reword"}
+                <input
+                  bind:value={row.message}
+                  class="min-w-0 flex-1 rounded border border-border bg-bg-secondary px-2 py-0.5 text-xs text-text-primary focus:border-accent focus:outline-none"
+                />
+              {:else}
+                <span class="min-w-0 flex-1 truncate text-xs text-text-primary" class:line-through={row.action === "drop"}>
+                  {row.commit.subject}
+                </span>
+              {/if}
+              <span class="hidden w-[100px] shrink-0 truncate text-right text-[11px] text-text-muted sm:inline">{row.commit.author_name}</span>
+              <div class="flex shrink-0 flex-col">
+                <button disabled={i === 0} onclick={() => move(i, i - 1)} title={i18n.t.moveUp} class="text-text-muted hover:text-text-primary disabled:opacity-20"><ChevronUp size={12} /></button>
+                <button disabled={i === rows.length - 1} onclick={() => move(i, i + 1)} title={i18n.t.moveDown} class="text-text-muted hover:text-text-primary disabled:opacity-20"><ChevronDown size={12} /></button>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
+    <div class="flex items-center gap-2 border-t border-border px-4 py-2">
+      {#if problemText}
+        <span class="text-xs text-yellow-400">{problemText}</span>
+      {/if}
+      <div class="flex-1"></div>
+      <button onclick={close} class="rounded px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover">{i18n.t.cancel}</button>
+      <button
+        onclick={start}
+        disabled={running || loading || !!loadError || rows.length === 0 || !!problem}
+        class="rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40"
+      >
+        {running ? i18n.t.rebasing : i18n.t.startRebase}
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .drop-target {
+    box-shadow: inset 0 2px 0 var(--color-accent);
+  }
+</style>

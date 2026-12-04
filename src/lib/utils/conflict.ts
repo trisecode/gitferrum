@@ -1,0 +1,71 @@
+import type { ConflictChoice, ConflictSegment, RebaseStep } from "$lib/types";
+
+/** Lines a block contributes to the result for a given choice. */
+export function linesForChoice(
+  seg: Extract<ConflictSegment, { type: "conflict" }>,
+  choice: ConflictChoice,
+): string[] {
+  switch (choice) {
+    case "ours":
+      return seg.ours;
+    case "theirs":
+      return seg.theirs;
+    case "both":
+      return [...seg.ours, ...seg.theirs];
+    case "both-reversed":
+      return [...seg.theirs, ...seg.ours];
+  }
+}
+
+/**
+ * Build the resolved file from the segments and one choice per conflict
+ * block (in order). Returns null while any block is still undecided.
+ */
+export function composeResolution(
+  segments: ConflictSegment[],
+  choices: (ConflictChoice | null)[],
+  endsWithNewline: boolean,
+): string | null {
+  const out: string[] = [];
+  let block = 0;
+  for (const seg of segments) {
+    if (seg.type === "common") {
+      out.push(...seg.lines);
+    } else {
+      const choice = choices[block++];
+      if (!choice) return null;
+      out.push(...linesForChoice(seg, choice));
+    }
+  }
+  if (out.length === 0) return "";
+  return out.join("\n") + (endsWithNewline ? "\n" : "");
+}
+
+/** Number of conflict blocks in a file. */
+export function conflictCount(segments: ConflictSegment[]): number {
+  return segments.filter((s) => s.type === "conflict").length;
+}
+
+/** Whether text still contains conflict markers. */
+export function hasConflictMarkers(text: string): boolean {
+  return /^(<{7}|>{7})( |$)/m.test(text);
+}
+
+export type RebaseProblem = "first-squash" | "needs-message" | null;
+
+/** Validate an interactive rebase plan before sending it to git. */
+export function validateRebase(steps: RebaseStep[]): RebaseProblem {
+  const first = steps.find((s) => s.action !== "drop");
+  if (first && (first.action === "squash" || first.action === "fixup")) return "first-squash";
+  if (steps.some((s) => s.action === "reword" && !s.message?.trim())) return "needs-message";
+  return null;
+}
+
+/** Move the item at `from` to position `to`, returning a new array. */
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
+  const copy = items.slice();
+  const [item] = copy.splice(from, 1);
+  copy.splice(to, 0, item);
+  return copy;
+}

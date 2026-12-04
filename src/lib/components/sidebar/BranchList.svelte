@@ -6,7 +6,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { GitBranch, Pencil, GitMerge, Trash2 } from "lucide-svelte";
+  import { GitBranch, Pencil, GitMerge, Trash2, GitPullRequestArrow } from "lucide-svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
 
@@ -75,6 +75,13 @@
     }
   }
 
+  function handleRebaseOnto() {
+    if (!menu) return;
+    const target = menu.branch.name;
+    closeMenu();
+    uiStore.rebaseOntoConfirm = { target };
+  }
+
   function handleMerge() {
     if (!menu) return;
     const name = menu.branch.name;
@@ -110,6 +117,7 @@
       <ContextMenuItem label={i18n.t.renameBranch} icon={Pencil} onclick={handleStartRename} />
       {#if !menu.branch.is_head}
         <ContextMenuItem label={i18n.t.mergeBranchInto} icon={GitMerge} onclick={handleMerge} />
+        <ContextMenuItem label={i18n.t.rebaseOnto(menu.branch.name)} icon={GitPullRequestArrow} onclick={handleRebaseOnto} />
         <div class="my-1 border-t border-border"></div>
         <ContextMenuItem label={i18n.t.deleteBranch} icon={Trash2} onclick={() => handleDelete(false)} danger />
         <ContextMenuItem label={i18n.t.forceDeleteBranch} icon={Trash2} onclick={() => handleDelete(true)} danger />

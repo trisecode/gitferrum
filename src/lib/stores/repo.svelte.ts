@@ -1,4 +1,4 @@
-import type { CommitGraph, CommitNode, DiffContext, DiffResult, RefLabel, RepoStatus } from "$lib/types";
+import type { CommitGraph, CommitNode, DiffContext, DiffResult, RefLabel, RepoOperation, RepoStatus } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -10,6 +10,10 @@ export class RepoState {
   diff = $state<DiffResult | null>(null);
   /** Set when `diff` shows a working-copy file (enables hunk actions). */
   diffContext = $state<DiffContext | null>(null);
+  /** Conflicted file open in the conflict editor (detail pane). */
+  conflictPath = $state<string | null>(null);
+  /** Merge / rebase / cherry-pick / revert in progress, if any. */
+  operation = $state<RepoOperation>("normal");
   status = $state<RepoStatus | null>(null);
   isLoading = $state(false);
   error = $state<string | null>(null);

@@ -123,3 +123,38 @@ export interface PullResult {
   has_conflicts: boolean;
   conflict_files: string[];
 }
+
+// ─── Operations, conflicts, rebase ───
+
+export type RepoOperation = "normal" | "merge" | "rebase" | "cherry-pick" | "revert";
+
+export type ConflictKind = "text" | "binary" | "deleted-by-us" | "deleted-by-them";
+
+export type ConflictSegment =
+  | { type: "common"; lines: string[] }
+  | { type: "conflict"; ours: string[]; base: string[]; theirs: string[] };
+
+export interface ConflictFile {
+  path: string;
+  kind: ConflictKind;
+  segments: ConflictSegment[];
+  ends_with_newline: boolean;
+}
+
+/** How a conflict block is resolved. */
+export type ConflictChoice = "ours" | "theirs" | "both" | "both-reversed";
+
+export interface RebaseCommit {
+  oid: string;
+  short_oid: string;
+  author_name: string;
+  subject: string;
+}
+
+export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
+
+export interface RebaseStep {
+  oid: string;
+  action: RebaseAction;
+  message: string | null;
+}

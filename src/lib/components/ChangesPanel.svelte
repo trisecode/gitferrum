@@ -4,7 +4,7 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
-  import { refreshRepo } from "$lib/services/repo-actions";
+  import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
   import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2 } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import ContextMenu from "./ContextMenu.svelte";
@@ -166,6 +166,7 @@
     try {
       repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath);
       repo.diffContext = { kind, path, oldPath };
+      repo.conflictPath = null;
       repo.selectedCommit = null;
       uiStore.openDetailPane();
     } catch (e) {
@@ -206,9 +207,10 @@
         {#if conflictedExpanded}
           {#each conflicted as path}
             <button
-              onclick={() => handleFileClick(path, "unstaged")}
+              onclick={() => { selectedFilePath = path; openConflictEditor(path); }}
               class="flex w-full items-center gap-2 px-4 py-1 text-xs transition-colors hover:bg-bg-hover"
-              class:bg-bg-tertiary={selectedFilePath === path}
+              class:bg-bg-tertiary={repoStore.activeRepo?.conflictPath === path}
+              title={i18n.t.resolveConflict}
             >
               <FileWarning size={12} class="shrink-0 text-diff-remove" />
               <span class="flex-1 truncate text-left text-text-primary">{path}</span>

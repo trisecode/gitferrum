@@ -1,8 +1,8 @@
 <script lang="ts">
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { abortMerge } from "$lib/services/git";
-  import { refreshRepo } from "$lib/services/repo-actions";
+  import { abortOperation } from "$lib/services/git";
+  import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { X, AlertTriangle, FileWarning } from "lucide-svelte";
@@ -12,18 +12,23 @@
   async function handleAbort() {
     if (!conflict) return;
     try {
-      await abortMerge(conflict.repoPath);
+      await abortOperation(conflict.repoPath);
       uiStore.mergeConflict = null;
       await refreshRepo(repoStore.repos.get(conflict.repoPath) ?? null);
-      toastStore.success(i18n.t.abortMerge + " — OK");
+      toastStore.success(i18n.t.operationAborted);
     } catch (e) {
       toastStore.error(String(e));
     }
   }
 
   function handleResolve() {
+    const first = conflict?.files[0];
     uiStore.mergeConflict = null;
-    // User resolves manually, stages files, and commits
+    if (first) openConflictEditor(first);
+  }
+
+  function handleClose() {
+    uiStore.mergeConflict = null;
   }
 </script>
 
@@ -40,7 +45,7 @@
         <span class="text-sm font-semibold text-text-primary">{i18n.t.mergeConflictsTitle}</span>
         <div class="flex-1"></div>
         <button
-          onclick={handleResolve}
+          onclick={handleClose}
           class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary"
         >
           <X size={14} />
@@ -70,7 +75,7 @@
           onclick={handleAbort}
           class="rounded border border-diff-remove px-3 py-1.5 text-xs font-medium text-diff-remove hover:bg-diff-remove-bg"
         >
-          {i18n.t.abortMerge}
+          {i18n.t.abortOp}
         </button>
         <button
           onclick={handleResolve}
