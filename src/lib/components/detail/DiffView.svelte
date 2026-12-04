@@ -1,12 +1,178 @@
 <script lang="ts">
-  import type { FileDiff } from "$lib/types";
+  import type { DiffContext, DiffLine, FileDiff, HunkAction } from "$lib/types";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { uiStore } from "$lib/stores/ui.svelte";
+  import { applyHunk } from "$lib/services/repo-actions";
+  import {
+    toSplitRows,
+    changedLinesBetween,
+    supportsPartialStaging,
+    displayContent,
+    countLines,
+  } from "$lib/utils/diff-view";
+  import { highlightFile, type HighlightedFile, type Token } from "$lib/utils/highlight";
+  import ConfirmDialog from "../ConfirmDialog.svelte";
+  import { Plus, Minus, Trash2, X } from "lucide-svelte";
 
-  let { files }: { files: FileDiff[] } = $props();
+  let { files, context = null }: { files: FileDiff[]; context?: DiffContext | null } = $props();
+
+  /** Lines rendered before the user asks for the rest. */
+  const LINE_BUDGET = 2000;
+
+  let highlights = $state<(HighlightedFile | null)[]>([]);
+  let selection = $state<{ file: number; hunk: number; lines: number[] } | null>(null);
+  let anchor: number | null = null;
+  let showAll = $state(false);
+  let busy = $state(false);
+  let confirmDiscard = $state<{ header: string; lines: number[] | null } | null>(null);
+
+  let totalLines = $derived(countLines(files));
+  let truncated = $derived(!showAll && totalLines > LINE_BUDGET);
+
+  // New diff → reset selection and recompute colors.
+  $effect(() => {
+    const current = files;
+    selection = null;
+    anchor = null;
+    showAll = false;
+    highlights = [];
+    current.forEach((file, i) => {
+      highlightFile(file).then((h) => {
+        if (files === current) highlights[i] = h;
+      });
+    });
+  });
+
+  /** Hunks to render per file, honoring the line budget. */
+  let visibleHunks = $derived.by(() => {
+    let budget = truncated ? LINE_BUDGET : Infinity;
+    return files.map((file) => {
+      const out: number[] = [];
+      file.hunks.forEach((h, i) => {
+        if (budget <= 0) return;
+        out.push(i);
+        budget -= h.lines.length;
+      });
+      return out;
+    });
+  });
+
+  function actionsFor(file: FileDiff): HunkAction[] {
+    if (!context || !supportsPartialStaging(file)) return [];
+    if (context.kind === "unstaged") return ["stage", "discard"];
+    if (context.kind === "staged") return ["unstage"];
+    return [];
+  }
+
+  function toggleLine(fileIdx: number, hunkIdx: number, lineIdx: number, lines: DiffLine[], shift: boolean) {
+    if (lines[lineIdx].kind === "context") return;
+    const same = selection && selection.file === fileIdx && selection.hunk === hunkIdx;
+    let picked = same ? [...selection!.lines] : [];
+
+    if (shift && same && anchor !== null) {
+      for (const i of changedLinesBetween(lines, anchor, lineIdx)) {
+        if (!picked.includes(i)) picked.push(i);
+      }
+    } else if (picked.includes(lineIdx)) {
+      picked = picked.filter((i) => i !== lineIdx);
+    } else {
+      picked.push(lineIdx);
+    }
+    anchor = lineIdx;
+    selection = picked.length ? { file: fileIdx, hunk: hunkIdx, lines: picked.sort((a, b) => a - b) } : null;
+  }
+
+  function isSelected(fileIdx: number, hunkIdx: number, lineIdx: number): boolean {
+    return !!selection && selection.file === fileIdx && selection.hunk === hunkIdx && selection.lines.includes(lineIdx);
+  }
+
+  function selectedIn(fileIdx: number, hunkIdx: number): number[] | null {
+    return selection && selection.file === fileIdx && selection.hunk === hunkIdx ? selection.lines : null;
+  }
+
+  async function run(action: HunkAction, header: string, lines: number[] | null) {
+    if (action === "discard") {
+      confirmDiscard = { header, lines };
+      return;
+    }
+    await execute(action, header, lines);
+  }
+
+  async function execute(action: HunkAction, header: string, lines: number[] | null) {
+    if (busy) return;
+    busy = true;
+    try {
+      await applyHunk(action, header, lines);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function label(action: HunkAction, n: number | null): string {
+    if (n !== null) {
+      return action === "stage" ? i18n.t.stageLines(n) : action === "unstage" ? i18n.t.unstageLines(n) : i18n.t.discardLines(n);
+    }
+    return action === "stage" ? i18n.t.stageHunk : action === "unstage" ? i18n.t.unstageHunk : i18n.t.discardHunk;
+  }
+
+  const actionIcon = { stage: Plus, unstage: Minus, discard: Trash2 };
+
+  function tokensFor(fileIdx: number, hunkIdx: number, lineIdx: number): Token[] | null {
+    return highlights[fileIdx]?.[hunkIdx]?.[lineIdx] ?? null;
+  }
 </script>
 
+{#snippet code(fileIdx: number, hunkIdx: number, lineIdx: number, line: DiffLine)}
+  {@const tokens = tokensFor(fileIdx, hunkIdx, lineIdx)}
+  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">{#if tokens}{#each tokens as t}<span style:color={t.color}>{t.content}</span>{/each}{:else}{displayContent(line.content)}{/if}{#if line.no_eol}<span class="ml-1 select-none text-text-muted" title="No newline at end of file">⏎̸</span>{/if}</span>
+{/snippet}
+
+{#snippet gutter(fileIdx: number, hunkIdx: number, lineIdx: number, lines: DiffLine[], selectable: boolean, numbers: (number | null)[])}
+  {@const line = lines[lineIdx]}
+  {#if selectable && line.kind !== "context"}
+    <button
+      class="flex shrink-0 select-none text-text-muted hover:bg-accent/30 hover:text-text-primary"
+      onclick={(e) => toggleLine(fileIdx, hunkIdx, lineIdx, lines, e.shiftKey)}
+      title={i18n.t.selectLinesHint}
+    >
+      {#each numbers as n}<span class="w-[40px] pr-2 text-right">{n ?? ""}</span>{/each}
+    </button>
+  {:else}
+    <span class="flex shrink-0 select-none text-text-muted">
+      {#each numbers as n}<span class="w-[40px] pr-2 text-right">{n ?? ""}</span>{/each}
+    </span>
+  {/if}
+{/snippet}
+
 <div class="p-3">
-  {#each files as file}
+  <!-- View mode -->
+  {#if files.some((f) => f.hunks.length > 0)}
+    <div class="mb-2 flex items-center justify-end gap-1 text-[11px]">
+      <div class="flex overflow-hidden rounded border border-border">
+        <button
+          class="px-2 py-0.5 transition-colors hover:bg-bg-hover"
+          class:bg-bg-tertiary={uiStore.diffMode === "unified"}
+          class:text-text-primary={uiStore.diffMode === "unified"}
+          class:text-text-muted={uiStore.diffMode !== "unified"}
+          onclick={() => uiStore.setDiffMode("unified")}
+        >{i18n.t.unifiedView}</button>
+        <button
+          class="border-l border-border px-2 py-0.5 transition-colors hover:bg-bg-hover"
+          class:bg-bg-tertiary={uiStore.diffMode === "split"}
+          class:text-text-primary={uiStore.diffMode === "split"}
+          class:text-text-muted={uiStore.diffMode !== "split"}
+          onclick={() => uiStore.setDiffMode("split")}
+        >{i18n.t.splitView}</button>
+      </div>
+    </div>
+  {/if}
+
+  {#if context && files.length === 0}
+    <div class="py-6 text-center text-xs text-text-muted">{i18n.t.noChangesInFile}</div>
+  {/if}
+
+  {#each files as file, fileIdx}
+    {@const actions = actionsFor(file)}
     {#if file.is_binary}
       <div class="mb-4 rounded bg-bg-tertiary px-3 py-2 text-xs text-text-muted">
         {file.path} — {i18n.t.binary}
@@ -14,43 +180,110 @@
     {:else if file.hunks.length > 0}
       <div class="mb-4">
         <div class="mb-1 rounded-t bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">
-          {file.path}
+          {#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}
         </div>
 
-        {#each file.hunks as hunk}
-          <div class="border border-border rounded-b overflow-hidden mb-2">
-            <div class="bg-bg-tertiary px-3 py-0.5 text-[10px] font-mono text-text-muted">
-              {hunk.header}
+        {#each visibleHunks[fileIdx] ?? [] as hunkIdx (file.hunks[hunkIdx].header)}
+          {@const hunk = file.hunks[hunkIdx]}
+          {@const picked = selectedIn(fileIdx, hunkIdx)}
+          <div class="mb-2 overflow-hidden rounded-b border border-border">
+            <div class="flex items-center gap-1 bg-bg-tertiary px-3 py-0.5">
+              <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-text-muted">{hunk.header}</span>
+              {#if picked}
+                <button
+                  class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+                  title={i18n.t.clearSelection}
+                  onclick={() => (selection = null)}
+                ><X size={11} /></button>
+              {/if}
+              {#each actions as action}
+                {@const Icon = actionIcon[action]}
+                <button
+                  disabled={busy}
+                  onclick={() => run(action, hunk.header, picked)}
+                  class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition-colors hover:bg-bg-hover disabled:opacity-40
+                    {action === 'discard' ? 'text-text-muted hover:text-diff-remove' : 'text-text-secondary hover:text-text-primary'}"
+                >
+                  <Icon size={11} />
+                  {label(action, picked ? picked.length : null)}
+                </button>
+              {/each}
             </div>
 
             <div class="font-mono text-xs leading-5">
-              {#each hunk.lines as line}
-                <div
-                  class="flex px-1"
-                  class:bg-diff-add-bg={line.kind === "add"}
-                  class:bg-diff-remove-bg={line.kind === "remove"}
-                >
-                  <span class="w-[40px] shrink-0 select-none text-right pr-2 text-text-muted">
-                    {line.old_line_no ?? ""}
-                  </span>
-                  <span class="w-[40px] shrink-0 select-none text-right pr-2 text-text-muted">
-                    {line.new_line_no ?? ""}
-                  </span>
-                  <span class="w-4 shrink-0 select-none text-center"
-                    class:text-diff-add={line.kind === "add"}
-                    class:text-diff-remove={line.kind === "remove"}
+              {#if uiStore.diffMode === "split"}
+                {#each toSplitRows(hunk.lines) as row}
+                  <div class="grid grid-cols-2">
+                    {#each [row.left, row.right] as cell, side}
+                      {#if cell}
+                        {@const changed = cell.line.kind !== "context"}
+                        <div
+                          class="flex min-w-0 pr-1 {side === 0 ? 'border-r border-border' : ''}"
+                          class:bg-diff-remove-bg={changed && side === 0}
+                          class:bg-diff-add-bg={changed && side === 1}
+                          class:selected-line={changed && isSelected(fileIdx, hunkIdx, cell.index)}
+                        >
+                          {@render gutter(fileIdx, hunkIdx, cell.index, hunk.lines, actions.length > 0, [side === 0 ? cell.line.old_line_no : cell.line.new_line_no])}
+                          {@render code(fileIdx, hunkIdx, cell.index, cell.line)}
+                        </div>
+                      {:else}
+                        <div class="bg-bg-secondary/60 {side === 0 ? 'border-r border-border' : ''}"></div>
+                      {/if}
+                    {/each}
+                  </div>
+                {/each}
+              {:else}
+                {#each hunk.lines as line, lineIdx}
+                  <div
+                    class="flex px-1"
+                    class:bg-diff-add-bg={line.kind === "add"}
+                    class:bg-diff-remove-bg={line.kind === "remove"}
+                    class:selected-line={isSelected(fileIdx, hunkIdx, lineIdx)}
                   >
-                    {line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}
-                  </span>
-                  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">
-                    {line.content}
-                  </span>
-                </div>
-              {/each}
+                    {@render gutter(fileIdx, hunkIdx, lineIdx, hunk.lines, actions.length > 0, [line.old_line_no, line.new_line_no])}
+                    <span
+                      class="w-4 shrink-0 select-none text-center"
+                      class:text-diff-add={line.kind === "add"}
+                      class:text-diff-remove={line.kind === "remove"}
+                    >{line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}</span>
+                    {@render code(fileIdx, hunkIdx, lineIdx, line)}
+                  </div>
+                {/each}
+              {/if}
             </div>
           </div>
         {/each}
       </div>
     {/if}
   {/each}
+
+  {#if truncated}
+    <button
+      onclick={() => (showAll = true)}
+      class="w-full rounded border border-border py-1.5 text-xs text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+    >
+      {i18n.t.showFullDiff(totalLines)}
+    </button>
+  {/if}
 </div>
+
+{#if confirmDiscard}
+  <ConfirmDialog
+    title={i18n.t.discardHunkTitle}
+    message={i18n.t.discardHunkMessage}
+    confirmLabel={i18n.t.discardChanges}
+    onconfirm={() => {
+      const c = confirmDiscard!;
+      confirmDiscard = null;
+      execute("discard", c.header, c.lines);
+    }}
+    oncancel={() => (confirmDiscard = null)}
+  />
+{/if}
+
+<style>
+  .selected-line {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+    background-color: rgba(249, 115, 22, 0.18) !important;
+  }
+</style>

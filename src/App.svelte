@@ -7,7 +7,7 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { setupWatcher } from "$lib/services/watcher";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openAndLoadRepo, refreshRepo, restoreSession } from "$lib/services/repo-actions";
+  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession } from "$lib/services/repo-actions";
 
   // Restore previous session on startup (once)
   let sessionRestored = false;
@@ -29,6 +29,8 @@
         // Also picks up commits/branches made outside the app (e.g. terminal).
         // Cheap when refs are unchanged: the backend serves the cached graph.
         await refreshRepo(repo);
+        // Keep an open working-copy diff in sync with edits made elsewhere.
+        await reloadFileDiff(repo);
       } catch {
         // Silently ignore watcher refresh errors
       }
@@ -77,6 +79,7 @@
         if (repoStore.activeRepo) {
           repoStore.activeRepo.selectedCommit = null;
           repoStore.activeRepo.diff = null;
+          repoStore.activeRepo.diffContext = null;
         }
       }
       return;

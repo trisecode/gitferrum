@@ -49,9 +49,9 @@ describe("TypeScript types", () => {
             {
               header: "@@ -1,3 +1,3 @@",
               lines: [
-                { kind: "context", content: "line 1", old_line_no: 1, new_line_no: 1 },
-                { kind: "remove", content: "old", old_line_no: 2, new_line_no: null },
-                { kind: "add", content: "new", old_line_no: null, new_line_no: 2 },
+                { kind: "context", content: "line 1", old_line_no: 1, new_line_no: 1, no_eol: false },
+                { kind: "remove", content: "old", old_line_no: 2, new_line_no: null, no_eol: false },
+                { kind: "add", content: "new", old_line_no: null, new_line_no: 2, no_eol: false },
               ],
             },
           ],

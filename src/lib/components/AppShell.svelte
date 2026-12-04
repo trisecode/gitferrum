@@ -20,6 +20,31 @@
   import MergeDialog from "./MergeDialog.svelte";
 
   let rightPanelOpen = $derived(uiStore.detailPaneOpen || uiStore.changesPanelOpen);
+  let gridColumns = $derived(
+    `${uiStore.sidebarCollapsed ? 48 : 240}px 1fr ${rightPanelOpen ? uiStore.rightPanelWidth : 0}px`,
+  );
+  let resizing = $state(false);
+
+  function startResize(e: PointerEvent) {
+    e.preventDefault();
+    resizing = true;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function onResize(e: PointerEvent) {
+    if (resizing) uiStore.setRightPanelWidth(window.innerWidth - e.clientX);
+  }
+
+  function stopResize(e: PointerEvent) {
+    resizing = false;
+    (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+  }
+
+  /** Double-click: toggle between the default width and a wide diff view. */
+  function toggleWide() {
+    const wide = Math.round(window.innerWidth * 0.6);
+    uiStore.setRightPanelWidth(uiStore.rightPanelWidth < wide - 40 ? wide : 320);
+  }
 
   async function handlePushConfirm() {
     const confirm = uiStore.pushConfirm;
@@ -108,11 +133,7 @@
 {#if !repoStore.isRepoOpen}
   <WelcomeScreen />
 {:else}
-  <div
-    class="app-shell"
-    class:sidebar-collapsed={uiStore.sidebarCollapsed}
-    class:right-open={rightPanelOpen}
-  >
+  <div class="app-shell" class:no-transition={resizing} style:grid-template-columns={gridColumns}>
     <Sidebar />
     <CenterPane />
 
@@ -123,6 +144,20 @@
     {/if}
 
     <StatusBar />
+
+    {#if rightPanelOpen}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="resize-handle"
+        class:active={resizing}
+        style:right="{uiStore.rightPanelWidth - 3}px"
+        title={i18n.t.resizePanel}
+        onpointerdown={startResize}
+        onpointermove={onResize}
+        onpointerup={stopResize}
+        ondblclick={toggleWide}
+      ></div>
+    {/if}
   </div>
 
   {#if uiStore.commitDialogOpen}
@@ -214,23 +249,32 @@
 
 <style>
   .app-shell {
+    position: relative;
     display: grid;
-    grid-template-columns: 240px 1fr 0px;
     grid-template-rows: 1fr auto;
     height: 100vh;
     overflow: hidden;
     transition: grid-template-columns 0.2s ease;
   }
 
-  .app-shell.sidebar-collapsed {
-    grid-template-columns: 48px 1fr 0px;
+  .app-shell.no-transition {
+    transition: none;
+    cursor: col-resize;
+    user-select: none;
   }
 
-  .app-shell.right-open {
-    grid-template-columns: 240px 1fr 320px;
+  .resize-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    z-index: 20;
   }
 
-  .app-shell.sidebar-collapsed.right-open {
-    grid-template-columns: 48px 1fr 320px;
+  .resize-handle:hover,
+  .resize-handle.active {
+    background: var(--color-accent);
+    opacity: 0.5;
   }
 </style>

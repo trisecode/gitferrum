@@ -1,7 +1,8 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection } from "$lib/services/git";
+import type { HunkAction } from "$lib/types";
 
 /** Rows loaded when a repository is opened. */
 const INITIAL_ROWS = 200;
@@ -23,6 +24,45 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   repo.status = status;
   repo.commitGraph = graph;
   repo.branches = branches;
+}
+
+/** Re-read the working-copy file diff shown in the detail pane, if any. */
+export async function reloadFileDiff(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
+  const ctx = repo?.diffContext;
+  if (!repo || !ctx) return;
+  repo.diff = await getFileDiff(repo.repoPath, ctx.path, ctx.kind, ctx.oldPath);
+}
+
+/**
+ * Apply a hunk/line action to the file shown in the detail pane, then refresh
+ * status and that diff. Returns false (after a toast) on failure.
+ */
+export async function applyHunk(
+  action: HunkAction,
+  hunkHeader: string,
+  lines: number[] | null,
+): Promise<boolean> {
+  const repo = repoStore.activeRepo;
+  const ctx = repo?.diffContext;
+  if (!repo || !ctx) return false;
+  try {
+    await applyHunkSelection(repo.repoPath, ctx.path, hunkHeader, action, lines);
+    toastStore.success(
+      action === "stage" ? i18n.t.hunkStaged : action === "unstage" ? i18n.t.hunkUnstaged : i18n.t.changesDiscarded,
+    );
+    return true;
+  } catch (e) {
+    toastStore.error(String(e));
+    return false;
+  } finally {
+    // Refresh even on failure: the error usually means the diff was stale.
+    try {
+      repo.status = await getStatus(repo.repoPath);
+      await reloadFileDiff(repo);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 /** Load stash list for the active repo */

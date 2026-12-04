@@ -237,4 +237,34 @@ export default {
   discardAllMessage: "Discard all unstaged changes and remove all untracked files? This cannot be undone.",
   changesDiscarded: "Changes discarded",
   allChangesDiscarded: "All changes discarded",
+
+  // Partial staging
+  stageHunk: "Stage hunk",
+  unstageHunk: "Unstage hunk",
+  discardHunk: "Discard hunk",
+  stageLines: (n: number) => `Stage ${n} line${n !== 1 ? "s" : ""}`,
+  unstageLines: (n: number) => `Unstage ${n} line${n !== 1 ? "s" : ""}`,
+  discardLines: (n: number) => `Discard ${n} line${n !== 1 ? "s" : ""}`,
+  clearSelection: "Clear selection",
+  selectLinesHint: "Click line numbers to select lines (Shift for a range)",
+  discardHunkTitle: "Discard Changes",
+  discardHunkMessage: "Discard the selected changes from the working copy? This cannot be undone.",
+  hunkStaged: "Changes staged",
+  hunkUnstaged: "Changes unstaged",
+  noChangesInFile: "No changes left in this file",
+
+  // Diff view
+  unifiedView: "Unified",
+  splitView: "Side by side",
+  showFullDiff: (n: number) => `Show all ${n} lines`,
+  resizePanel: "Drag to resize",
+
+  // Search
+  searchCommits: "Search commits",
+  searchPlaceholder: "Message, author, SHA — or path:src/file.ts",
+  searchResults: (current: number, total: number) => `${current} of ${total}`,
+  noSearchResults: "No matches",
+  searching: "Searching...",
+  previousMatch: "Previous match (Shift+Enter)",
+  nextMatch: "Next match (Enter)",
 };

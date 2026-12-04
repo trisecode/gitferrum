@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
+  HunkAction,
   CommitGraph,
   DiffResult,
   PullResult,
@@ -53,6 +54,17 @@ export async function getFileDiff(
   oldPath: string | null = null,
 ): Promise<DiffResult> {
   return invoke<DiffResult>("get_file_diff", { repoPath, path, oldPath, kind });
+}
+
+/** Stage/unstage/discard a hunk, or only `lines` (indices into the hunk). */
+export async function applyHunkSelection(
+  repoPath: string,
+  path: string,
+  hunkHeader: string,
+  action: HunkAction,
+  lines: number[] | null = null,
+): Promise<void> {
+  return invoke("apply_hunk_selection", { repoPath, path, hunkHeader, lines, action });
 }
 
 export async function getStagedDiff(repoPath: string): Promise<DiffResult> {

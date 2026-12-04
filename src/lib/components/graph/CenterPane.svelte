@@ -201,6 +201,7 @@
     }
 
     repo.selectedCommit = commit;
+    repo.diffContext = null;
     uiStore.openDetailPane();
 
     try {

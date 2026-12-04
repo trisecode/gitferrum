@@ -165,6 +165,7 @@
     selectedFilePath = path;
     try {
       repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath);
+      repo.diffContext = { kind, path, oldPath };
       repo.selectedCommit = null;
       uiStore.openDetailPane();
     } catch (e) {

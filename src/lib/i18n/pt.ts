@@ -237,4 +237,34 @@ export default {
   discardAllMessage: "Descartar todas as alterações não preparadas e remover todos os arquivos não rastreados? Esta ação não pode ser desfeita.",
   changesDiscarded: "Alterações descartadas",
   allChangesDiscarded: "Todas as alterações descartadas",
+
+  // Staging parcial
+  stageHunk: "Preparar bloco",
+  unstageHunk: "Remover bloco",
+  discardHunk: "Descartar bloco",
+  stageLines: (n: number) => `Preparar ${n} linha${n !== 1 ? "s" : ""}`,
+  unstageLines: (n: number) => `Remover ${n} linha${n !== 1 ? "s" : ""}`,
+  discardLines: (n: number) => `Descartar ${n} linha${n !== 1 ? "s" : ""}`,
+  clearSelection: "Limpar seleção",
+  selectLinesHint: "Clique nos números de linha para selecionar (Shift para um intervalo)",
+  discardHunkTitle: "Descartar Alterações",
+  discardHunkMessage: "Descartar as alterações selecionadas da cópia de trabalho? Esta ação não pode ser desfeita.",
+  hunkStaged: "Alterações preparadas",
+  hunkUnstaged: "Alterações removidas da área de preparação",
+  noChangesInFile: "Não há mais alterações neste arquivo",
+
+  // Visualização de diff
+  unifiedView: "Unificada",
+  splitView: "Lado a lado",
+  showFullDiff: (n: number) => `Mostrar todas as ${n} linhas`,
+  resizePanel: "Arraste para redimensionar",
+
+  // Busca
+  searchCommits: "Buscar commits",
+  searchPlaceholder: "Mensagem, autor, SHA — ou path:src/arquivo.ts",
+  searchResults: (current: number, total: number) => `${current} de ${total}`,
+  noSearchResults: "Nenhum resultado",
+  searching: "Buscando...",
+  previousMatch: "Resultado anterior (Shift+Enter)",
+  nextMatch: "Próximo resultado (Enter)",
 };

@@ -1,4 +1,4 @@
-import type { CommitGraph, CommitNode, DiffResult, RefLabel, RepoStatus } from "$lib/types";
+import type { CommitGraph, CommitNode, DiffContext, DiffResult, RefLabel, RepoStatus } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -8,6 +8,8 @@ export class RepoState {
   commitGraph = $state.raw<CommitGraph | null>(null);
   selectedCommit = $state<CommitNode | null>(null);
   diff = $state<DiffResult | null>(null);
+  /** Set when `diff` shows a working-copy file (enables hunk actions). */
+  diffContext = $state<DiffContext | null>(null);
   status = $state<RepoStatus | null>(null);
   isLoading = $state(false);
   error = $state<string | null>(null);

@@ -1,4 +1,20 @@
+export type DiffMode = "unified" | "split";
+
+const DEFAULT_RIGHT_WIDTH = 320;
+export const MIN_RIGHT_WIDTH = 280;
+
+function savedNumber(key: string, fallback: number): number {
+  const v = Number(localStorage.getItem(key));
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
 class UIStore {
+  /** Width of the right-hand panel (changes / details), in px. */
+  rightPanelWidth = $state(savedNumber("gitferrum-right-width", DEFAULT_RIGHT_WIDTH));
+  diffMode = $state<DiffMode>(
+    localStorage.getItem("gitferrum-diff-mode") === "split" ? "split" : "unified",
+  );
+
   sidebarCollapsed = $state(false);
   detailPaneOpen = $state(false);
   changesPanelOpen = $state(true);
@@ -14,6 +30,17 @@ class UIStore {
   deleteRemoteBranchConfirm = $state<{ fullName: string; remote: string; branch: string } | null>(null);
   discardFileConfirm = $state<{ paths: string[]; untrackedPaths: string[] } | null>(null);
   discardAllConfirm = $state(false);
+
+  setRightPanelWidth(px: number) {
+    const max = Math.max(MIN_RIGHT_WIDTH, window.innerWidth * 0.7);
+    this.rightPanelWidth = Math.round(Math.min(max, Math.max(MIN_RIGHT_WIDTH, px)));
+    localStorage.setItem("gitferrum-right-width", String(this.rightPanelWidth));
+  }
+
+  setDiffMode(mode: DiffMode) {
+    this.diffMode = mode;
+    localStorage.setItem("gitferrum-diff-mode", mode);
+  }
 
   toggleSidebar() {
     this.sidebarCollapsed = !this.sidebarCollapsed;

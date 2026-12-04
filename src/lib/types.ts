@@ -69,7 +69,18 @@ export interface DiffLine {
   content: string;
   old_line_no: number | null;
   new_line_no: number | null;
+  /** The line has no trailing newline. */
+  no_eol: boolean;
 }
+
+/** What the detail pane's diff belongs to when it shows a working-copy file. */
+export interface DiffContext {
+  kind: ChangeKind;
+  path: string;
+  oldPath: string | null;
+}
+
+export type HunkAction = "stage" | "unstage" | "discard";
 
 export type LineKind = "add" | "remove" | "context";
 

@@ -17,6 +17,7 @@
         if (repoStore.activeRepo) {
           repoStore.activeRepo.selectedCommit = null;
           repoStore.activeRepo.diff = null;
+          repoStore.activeRepo.diffContext = null;
         }
       }}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
@@ -32,7 +33,7 @@
 
     {#if repoStore.diff}
       <FileList files={repoStore.diff.files} stats={repoStore.diff.stats} />
-      <DiffView files={repoStore.diff.files} />
+      <DiffView files={repoStore.diff.files} context={repoStore.activeRepo?.diffContext ?? null} />
     {/if}
   </div>
 </aside>
