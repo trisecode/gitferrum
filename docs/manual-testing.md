@@ -1,0 +1,53 @@
+# Manual test checklist: real servers and accounts
+
+The automated suites (`cargo test`, `pnpm test`, `pnpm test:e2e`) use local
+repositories only. These checks need real remotes and credentials, so they are
+run by hand before merging `develop` into `main`.
+
+Run the app with `pnpm tauri dev`. Use throwaway repositories and tokens with
+the smallest scopes that work; revoke the tokens afterwards.
+
+## HTTPS sign-in
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 1 | Clone a **private** GitHub repo over HTTPS with no saved credentials. | The sign-in dialog opens. With username + a fine-grained token (Contents: read) the clone finishes. |
+| 2 | Same, but type a wrong token first. | The dialog opens again; the right token then works. |
+| 3 | Sign in with "Remember" ticked, restart the app, fetch. | No dialog: the system credential helper supplies it (Keychain on macOS). |
+| 4 | Sign in with "Remember" off, restart, fetch. | The dialog asks again. Nothing was saved (`git credential fill` finds nothing). |
+| 5 | Cancel the sign-in dialog. | The operation stops quietly, no error toast, no stuck spinner. |
+| 6 | Push a new branch over HTTPS with a token that has Contents: read only. | Git reports 403, which the app treats as a refused sign-in: the dialog opens again. Check the message makes clear the token lacks permission (today it is the same as a wrong token; note it if that is confusing). |
+| 7 | Repeat 1 and 3 against GitLab (`https://gitlab.com/...`, personal access token with `read_repository`/`write_repository`). | Same behaviour as GitHub. |
+| 8 | Repeat 1 against a self-hosted server (Gitea, GitLab CE or Bitbucket Server), if one is available. | Same behaviour. |
+
+## SSH
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 9 | Fetch and push a repo whose remote uses an SSH host alias from `~/.ssh/config` (e.g. `git@github.com-work:org/repo.git`). | Works with the key from the agent; no sign-in dialog. |
+| 10 | Remove the key from the agent (`ssh-add -D`), fetch. | An SSH authentication error (no sign-in dialog, since SSH keys are not entered in the app). |
+
+## Network progress, cancel and timeouts
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 11 | Clone a large repository (e.g. `https://github.com/rust-lang/rust`). | Progress shows phase and percentage, and moves. |
+| 12 | Cancel that clone half-way. | Stops within a couple of seconds; the half-cloned folder is removed. |
+| 13 | Fetch with the network off (Wi-Fi disabled). | A "could not reach the server" error, not a hang. |
+| 14 | Push, pull with each pull mode (merge, rebase, ff-only) on a branch that is behind and ahead. | Each mode does what Settings describes; ff-only explains why it refuses. |
+
+## GitHub pull requests
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 15 | Open a clone of a GitHub repo with open PRs, no token saved. | The PR section asks for a token (the API is only called with one); after signing in the list loads. |
+| 16 | Same for a private repo with credentials saved (test 3). | The PR list loads using the saved token. |
+| 17 | Create a PR from a pushed branch (draft and non-draft). | The PR appears on GitHub with the title, body, base and draft state chosen. |
+| 18 | Check out a PR from a fork. | A local branch with the PR's commits; graph shows it. |
+| 19 | Open a PR in the browser from the list. | The PR page opens in the default browser. |
+
+## Before merging into `main`
+
+- [ ] All of the above pass, or failures have an issue.
+- [ ] CI is green on `develop` (frontend, Rust on Linux and macOS, end-to-end).
+- [ ] `pnpm tauri build` produces a working app on macOS (open it, open a repo, commit).

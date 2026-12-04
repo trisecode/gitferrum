@@ -102,7 +102,8 @@ pnpm tauri dev
 
 # Run tests
 pnpm test                                   # Frontend (Vitest)
-cd src-tauri && cargo test                  # Backend (Rust)
+pnpm test:rust                              # Backend (Rust)
+pnpm test:e2e                               # End-to-end (Playwright)
 
 # Type checking and lint
 pnpm check                                  # Svelte
@@ -157,7 +158,11 @@ gitferrum/
 │       │   └── github.rs         # GitHub pull requests
 │       ├── state.rs              # Multi-repo state management
 │       ├── watcher.rs            # File system watcher
+│       ├── e2e.rs                # HTTP bridge for end-to-end tests (feature "e2e")
 │       └── test_support.rs       # Builds the test fixture repository
+│
+├── e2e/                          # Playwright end-to-end tests
+├── docs/manual-testing.md        # Checks that need real servers and accounts
 │
 └── .github/workflows/            # CI (lint + tests) and release builds
 ```
@@ -201,9 +206,13 @@ Frontend (pnpm test):
   - time, types    — relative time formatting, TS interfaces match Rust structs
 ```
 
+End-to-end tests (`e2e/*.e2e.ts`, `pnpm test:e2e`) drive the real interface in Chromium against the real Rust commands, on throwaway repositories: commit, undo/redo, hunk and line staging, branches, merge conflicts and interactive rebase. The app is not installed or bundled: Vite serves the frontend with `VITE_E2E=1`, and `src-tauri/src/e2e.rs` (built with `--features e2e`) runs the backend's commands on Tauri's mock runtime behind a small HTTP bridge. Run `pnpm exec playwright install chromium` once first.
+
+Checks that need real servers and accounts (HTTPS sign-in, SSH, GitHub pull requests) are listed in [docs/manual-testing.md](docs/manual-testing.md).
+
 The Rust tests build their fixture repository (branches, a merge, a tag, local changes) in a temporary directory on first use, so there is nothing to set up beyond having `git` installed.
 
-CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main` and `develop`: `pnpm check`, `pnpm test` and `pnpm build` for the frontend, and `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux and macOS.
+CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main` and `develop`: `pnpm check`, `pnpm test` and `pnpm build` for the frontend, and `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux and macOS, and the end-to-end suite on Linux.
 
 ## Design
 

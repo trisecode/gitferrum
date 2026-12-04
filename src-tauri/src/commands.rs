@@ -4,12 +4,12 @@ use crate::git::remote::RemoteInfo;
 use crate::state::AppState;
 use crate::types::{CommitGraph, DiffResult, RefLabel, RepoStatus};
 use std::path::PathBuf;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Runtime, State};
 
 /// Options for a network command: its id (for cancel) and a sink that
 /// forwards progress to the window as "network-progress" events.
-fn net_options(
-    app: &tauri::AppHandle,
+fn net_options<R: Runtime>(
+    app: &tauri::AppHandle<R>,
     op_id: Option<String>,
     credentials: Option<Credentials>,
 ) -> NetOptions {
@@ -66,8 +66,8 @@ pub async fn get_open_repos(state: State<'_, AppState>) -> Result<Vec<String>, A
 }
 
 #[tauri::command]
-pub async fn clone_repo(
-    app: tauri::AppHandle,
+pub async fn clone_repo<R: Runtime>(
+    app: tauri::AppHandle<R>,
     url: String,
     dest: String,
     op_id: Option<String>,
@@ -172,8 +172,8 @@ pub async fn check_push_status(repo_path: String) -> Result<crate::types::PushSt
 }
 
 #[tauri::command]
-pub async fn fetch_repo(
-    app: tauri::AppHandle,
+pub async fn fetch_repo<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     remote: Option<String>,
     op_id: Option<String>,
@@ -185,8 +185,8 @@ pub async fn fetch_repo(
 }
 
 #[tauri::command]
-pub async fn pull_repo(
-    app: tauri::AppHandle,
+pub async fn pull_repo<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     mode: Option<PullMode>,
     op_id: Option<String>,
@@ -213,8 +213,8 @@ pub async fn abort_merge(repo_path: String) -> Result<(), AppError> {
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn push_branch(
-    app: tauri::AppHandle,
+pub async fn push_branch<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     remote: String,
     branch: String,
@@ -259,8 +259,8 @@ pub async fn rename_branch(
 }
 
 #[tauri::command]
-pub async fn delete_remote_branch(
-    app: tauri::AppHandle,
+pub async fn delete_remote_branch<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     remote: String,
     branch: String,
@@ -296,8 +296,8 @@ pub async fn delete_tag(repo_path: String, name: String) -> Result<(), AppError>
 }
 
 #[tauri::command]
-pub async fn delete_remote_tag(
-    app: tauri::AppHandle,
+pub async fn delete_remote_tag<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     remote: String,
     tag: String,
@@ -435,6 +435,22 @@ pub async fn git_action(
             crate::git::actions::checkout_detached(&repo, ref_name)?;
             Ok(serde_json::json!({"success": true}))
         }
+        "create_branch" => {
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| AppError::Other("Missing branch name".into()))?;
+            let start = args
+                .get("startPoint")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let checkout = args
+                .get("checkout")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            crate::git::actions::create_branch(&repo, name, start, checkout)?;
+            Ok(serde_json::json!({"success": true}))
+        }
         "create_branch_from_remote" => {
             let new_name = args
                 .get("newName")
@@ -481,8 +497,8 @@ pub async fn set_git_config(name: String, email: String) -> Result<(), AppError>
 }
 
 #[tauri::command]
-pub async fn watch_repo(
-    app: tauri::AppHandle,
+pub async fn watch_repo<R: Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppState>,
     repo_path: String,
 ) -> Result<(), AppError> {
@@ -722,8 +738,8 @@ pub async fn github_create_pull_request(
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn checkout_pull_request(
-    app: tauri::AppHandle,
+pub async fn checkout_pull_request<R: Runtime>(
+    app: tauri::AppHandle<R>,
     repo_path: String,
     remote: String,
     number: u64,

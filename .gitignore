@@ -28,3 +28,7 @@ CLAUDE.md
 
 # Internal specs
 spec.md
+
+# Playwright
+test-results/
+playwright-report/

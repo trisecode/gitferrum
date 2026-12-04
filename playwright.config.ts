@@ -1,0 +1,49 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * End-to-end tests: the real frontend (Vite, VITE_E2E=1) in Chromium, with
+ * Tauri's IPC sent to the real Rust commands through the e2e bridge
+ * (src-tauri/src/e2e.rs). Ports differ from `pnpm tauri dev` (1420) so both
+ * can run at once.
+ */
+const BRIDGE_PORT = 1431;
+const APP_PORT = 1430;
+export const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`;
+
+export default defineConfig({
+  testDir: "e2e",
+  testMatch: "**/*.e2e.ts",
+  // Tests share one backend (open repositories): run them one at a time.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  timeout: 30_000,
+  expect: { timeout: 10_000 },
+  use: {
+    baseURL: `http://localhost:${APP_PORT}`,
+    locale: "en-US",
+    viewport: { width: 1400, height: 900 },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
+  webServer: [
+    {
+      command: `cargo run --manifest-path src-tauri/Cargo.toml --features e2e --bin e2e_bridge -- 127.0.0.1:${BRIDGE_PORT}`,
+      url: `${BRIDGE_URL}/health`,
+      // The first build compiles the whole backend.
+      timeout: 15 * 60_000,
+      reuseExistingServer: !process.env.CI,
+      stdout: "ignore",
+    },
+    {
+      command: `pnpm exec vite --port ${APP_PORT}`,
+      url: `http://localhost:${APP_PORT}`,
+      env: { VITE_E2E: "1", E2E_BRIDGE: BRIDGE_URL },
+      timeout: 60_000,
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
+});

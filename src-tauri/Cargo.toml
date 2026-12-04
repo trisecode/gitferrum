@@ -5,6 +5,7 @@ description = "A high-performance Git client"
 authors = ["Trisecode"]
 license = "MIT"
 edition = "2021"
+default-run = "gitferrum-app"
 
 [lib]
 name = "gitferrum_app_lib"
@@ -34,6 +35,15 @@ tauri-plugin-process = "2.3.1"
 # the crypto provider (installed at first use, like the updater does).
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# End-to-end test bridge only.
+tiny_http = { version = "0.12", optional = true }
+
+[features]
+e2e = ["tauri/test", "dep:tiny_http"]
+
+[[bin]]
+name = "e2e_bridge"
+required-features = ["e2e"]
 
 [dev-dependencies]
 tempfile = "3"

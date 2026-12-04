@@ -15,6 +15,10 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    // End-to-end tests: forward IPC to the Rust bridge (see src/e2e/bridge.ts).
+    proxy: process.env.E2E_BRIDGE
+      ? { "/__e2e": { target: process.env.E2E_BRIDGE, rewrite: (p) => p.replace(/^\/__e2e/, "") } }
+      : undefined,
     watch: {
       ignored: ["**/src-tauri/**"],
     },

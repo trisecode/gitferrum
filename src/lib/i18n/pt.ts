@@ -170,6 +170,11 @@ export default {
 
   // Tag operations
   createTagLabel: "Criar tag...",
+  createBranchLabel: "Criar branch aqui...",
+  newBranchAction: "Branch",
+  newBranchTooltip: "Criar uma branch no HEAD",
+  createBranchTitle: "Criar branch",
+  checkoutAfterCreate: "Fazer checkout ao criar",
   deleteTagLabel: "Excluir tag",
   deleteRemoteTagLabel: "Excluir tag do remoto",
   tagName: "Nome da tag",

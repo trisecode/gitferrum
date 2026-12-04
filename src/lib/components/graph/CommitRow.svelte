@@ -23,9 +23,10 @@
 </script>
 
 <button
+  data-commit-row={commit.oid}
   {onclick}
   {oncontextmenu}
-  class="absolute left-0 flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
+  class="@container absolute left-0 flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
   class:bg-bg-tertiary={selected}
   class:search-match={matched}
   style="top: {commit.row * ROW_HEIGHT}px; height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
@@ -44,8 +45,9 @@
     {/each}
   </span>
 
-  <span class="shrink-0 w-[120px] truncate px-2 text-xs text-text-secondary">{commit.author_name}</span>
-  <span class="shrink-0 w-[80px] text-right pr-3 text-xs text-text-muted">{relativeTime(commit.author_timestamp, i18n.t)}</span>
+  <!-- Narrow pane: drop author, then date, so the message stays readable. -->
+  <span class="hidden w-[120px] shrink-0 truncate px-2 text-xs text-text-secondary @[30rem]:block">{commit.author_name}</span>
+  <span class="hidden w-[80px] shrink-0 pr-3 text-right text-xs text-text-muted @[20rem]:block">{relativeTime(commit.author_timestamp, i18n.t)}</span>
 </button>
 
 <style>

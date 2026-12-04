@@ -18,6 +18,7 @@
   import SettingsDialog from "./SettingsDialog.svelte";
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
   import CreateTagDialog from "./CreateTagDialog.svelte";
+  import CreateBranchDialog from "./CreateBranchDialog.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import RebaseDialog from "./RebaseDialog.svelte";
   import CredentialsDialog from "./CredentialsDialog.svelte";
@@ -264,6 +265,9 @@
   <MergeConflictDialog />
 {/if}
 
+{#if uiStore.createBranch}
+  <CreateBranchDialog />
+{/if}
 {#if uiStore.createTag}
   <CreateTagDialog />
 {/if}

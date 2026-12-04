@@ -15,7 +15,7 @@
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
   import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
-  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered, Undo, Redo } from "lucide-svelte";
+  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered, Undo, Redo, GitBranchPlus } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
@@ -103,6 +103,12 @@
   function handleInteractiveRebase() {
     if (!commitMenu) return;
     uiStore.rebaseDialog = { base: commitMenu.commit.oid, shortBase: commitMenu.commit.short_oid };
+    closeCommitMenu();
+  }
+
+  function handleCreateBranch() {
+    if (!commitMenu) return;
+    uiStore.createBranch = { startPoint: commitMenu.commit.oid, label: commitMenu.commit.short_oid };
     closeCommitMenu();
   }
 
@@ -313,9 +319,9 @@
   });
 </script>
 
-<main class="relative flex flex-col overflow-hidden bg-bg-primary">
-  <div class="flex items-center justify-between border-b border-border px-3 py-1.5">
-    <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">
+<main class="@container relative flex flex-col overflow-hidden bg-bg-primary">
+  <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+    <span class="min-w-0 truncate text-xs font-semibold uppercase tracking-wider text-text-muted">
       {i18n.t.commits}
       {#if repoStore.commitGraph}
         <span class="font-normal">({repoStore.commitGraph.total_count})</span>
@@ -351,25 +357,29 @@
         </button>
       {/if}
       <div class="mx-0.5 h-4 w-px bg-border"></div>
+      <button onclick={() => (uiStore.createBranch = { startPoint: "", label: "HEAD" })} class="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary" title={i18n.t.newBranchTooltip}>
+        <GitBranchPlus size={13} />
+        <span class="hidden @[30rem]:inline">{i18n.t.newBranchAction}</span>
+      </button>
       <button onclick={() => (uiStore.mergeDialogOpen = {})} class="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary" title={i18n.t.mergeBranches}>
         <GitMerge size={13} />
-        {i18n.t.mergeAction}
+        <span class="hidden @[30rem]:inline">{i18n.t.mergeAction}</span>
       </button>
       <div class="mx-0.5 h-4 w-px bg-border"></div>
       <button onclick={handleFetch} disabled={!!actionInProgress} class="relative flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-40" title={i18n.t.fetchTooltip}>
         <RefreshCw size={13} class={actionInProgress === "fetch" ? "animate-spin" : ""} />
-        <span class="hidden sm:inline">{i18n.t.fetch}</span>
+        <span class="hidden @[36rem]:inline">{i18n.t.fetch}</span>
       </button>
       <button onclick={handlePull} disabled={!!actionInProgress} class="relative flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-40" title={i18n.t.pullTooltip(behind)}>
         <ArrowDownToLine size={13} class={actionInProgress === "pull" ? "animate-pulse" : ""} />
-        <span class="hidden sm:inline">{i18n.t.pull}</span>
+        <span class="hidden @[36rem]:inline">{i18n.t.pull}</span>
         {#if behind > 0}
           <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-diff-remove px-1 text-[9px] font-bold text-white">{behind}</span>
         {/if}
       </button>
       <button onclick={handlePush} disabled={!!actionInProgress} class="relative flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-40" title={i18n.t.pushTooltip(ahead)}>
         <ArrowUpFromLine size={13} class={actionInProgress === "push" ? "animate-pulse" : ""} />
-        <span class="hidden sm:inline">{i18n.t.push}</span>
+        <span class="hidden @[36rem]:inline">{i18n.t.push}</span>
         {#if ahead > 0}
           <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">{ahead}</span>
         {/if}
@@ -460,6 +470,7 @@
     <ContextMenu x={commitMenu.x} y={commitMenu.y} onclose={closeCommitMenu}>
       <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{commitMenu.commit.short_oid}</div>
       <div class="my-1 border-t border-border"></div>
+      <ContextMenuItem label={i18n.t.createBranchLabel} icon={GitBranchPlus} onclick={handleCreateBranch} />
       <ContextMenuItem label={i18n.t.createTagLabel} icon={Tag} onclick={handleCreateTag} />
       <ContextMenuItem label={i18n.t.cherryPickCommit} icon={Cherry} onclick={handleCherryPick} />
       <ContextMenuItem label={i18n.t.revertCommitLabel} icon={Undo2} onclick={handleRevert} />

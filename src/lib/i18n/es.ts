@@ -170,6 +170,11 @@ export default {
 
   // Tag operations
   createTagLabel: "Crear etiqueta...",
+  createBranchLabel: "Crear rama aquí...",
+  newBranchAction: "Rama",
+  newBranchTooltip: "Crear una rama en HEAD",
+  createBranchTitle: "Crear rama",
+  checkoutAfterCreate: "Cambiar a la rama al crearla",
   deleteTagLabel: "Eliminar etiqueta",
   deleteRemoteTagLabel: "Eliminar etiqueta del remoto",
   tagName: "Nombre de la etiqueta",

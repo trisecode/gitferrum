@@ -4,10 +4,12 @@
 </script>
 
 {#if toastStore.items.length > 0}
-  <div class="fixed bottom-12 right-4 z-[100] flex flex-col gap-2">
+  <!-- Bottom centre: the right edge holds the commit button, which toasts
+       used to cover right after opening a repository or committing. -->
+  <div class="pointer-events-none fixed bottom-10 left-1/2 z-[100] flex -translate-x-1/2 flex-col items-center gap-2">
     {#each toastStore.items as toast (toast.id)}
       <div
-        class="flex items-start gap-2 rounded-lg border px-4 py-3 shadow-lg max-w-[400px] animate-slide-in"
+        class="pointer-events-auto flex items-start gap-2 rounded-lg border px-4 py-3 shadow-lg max-w-[400px] animate-slide-in"
         class:border-diff-remove={toast.type === "error"}
         class:bg-diff-remove-bg={toast.type === "error"}
         class:border-diff-add={toast.type === "success"}
@@ -37,11 +39,11 @@
 <style>
   @keyframes slide-in {
     from {
-      transform: translateX(100%);
+      transform: translateY(100%);
       opacity: 0;
     }
     to {
-      transform: translateX(0);
+      transform: translateY(0);
       opacity: 1;
     }
   }

@@ -1,4 +1,6 @@
 mod commands;
+#[cfg(feature = "e2e")]
+pub mod e2e;
 mod error;
 mod git;
 mod state;
@@ -9,6 +11,80 @@ mod watcher;
 
 use state::AppState;
 
+/// Every command the frontend can call. A macro so the e2e bridge can
+/// register the same list on its mock runtime.
+macro_rules! app_commands {
+    () => {
+        tauri::generate_handler![
+            crate::commands::open_repo,
+            crate::commands::clone_repo,
+            crate::commands::close_repo,
+            crate::commands::switch_repo,
+            crate::commands::get_open_repos,
+            crate::commands::get_commit_graph,
+            crate::commands::search_commits,
+            crate::commands::get_diff,
+            crate::commands::get_staged_diff,
+            crate::commands::get_file_diff,
+            crate::commands::apply_hunk_selection,
+            crate::commands::get_branches,
+            crate::commands::get_status,
+            crate::commands::git_action,
+            crate::commands::fetch_repo,
+            crate::commands::pull_repo,
+            crate::commands::check_push_status,
+            crate::commands::push_branch,
+            crate::commands::cancel_network_op,
+            crate::commands::list_remotes,
+            crate::commands::add_remote,
+            crate::commands::remove_remote,
+            crate::commands::rename_remote,
+            crate::commands::set_remote_url,
+            crate::commands::get_undo_state,
+            crate::commands::apply_undo_step,
+            crate::commands::get_file_history,
+            crate::commands::blame_file,
+            crate::commands::get_commit_file_diff,
+            crate::commands::github_repo,
+            crate::commands::github_pull_requests,
+            crate::commands::github_default_branch,
+            crate::commands::github_create_pull_request,
+            crate::commands::checkout_pull_request,
+            crate::commands::get_repo_state,
+            crate::commands::abort_merge,
+            crate::commands::continue_operation,
+            crate::commands::skip_operation,
+            crate::commands::abort_operation,
+            crate::commands::rebase_onto,
+            crate::commands::get_rebase_plan,
+            crate::commands::interactive_rebase,
+            crate::commands::get_conflict,
+            crate::commands::save_conflict_resolution,
+            crate::commands::resolve_conflict_with,
+            crate::commands::mark_conflict_resolved,
+            crate::commands::delete_branch,
+            crate::commands::rename_branch,
+            crate::commands::delete_remote_branch,
+            crate::commands::create_tag,
+            crate::commands::delete_tag,
+            crate::commands::delete_remote_tag,
+            crate::commands::amend_commit,
+            crate::commands::reset_to_commit,
+            crate::commands::stash_list,
+            crate::commands::stash_apply,
+            crate::commands::stash_drop,
+            crate::commands::merge_branch,
+            crate::commands::cherry_pick,
+            crate::commands::revert_commit,
+            crate::commands::watch_repo,
+            crate::commands::get_git_config,
+            crate::commands::set_git_config,
+        ]
+    };
+}
+#[cfg(feature = "e2e")]
+pub(crate) use app_commands;
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -16,71 +92,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState::new())
-        .invoke_handler(tauri::generate_handler![
-            commands::open_repo,
-            commands::clone_repo,
-            commands::close_repo,
-            commands::switch_repo,
-            commands::get_open_repos,
-            commands::get_commit_graph,
-            commands::search_commits,
-            commands::get_diff,
-            commands::get_staged_diff,
-            commands::get_file_diff,
-            commands::apply_hunk_selection,
-            commands::get_branches,
-            commands::get_status,
-            commands::git_action,
-            commands::fetch_repo,
-            commands::pull_repo,
-            commands::check_push_status,
-            commands::push_branch,
-            commands::cancel_network_op,
-            commands::list_remotes,
-            commands::add_remote,
-            commands::remove_remote,
-            commands::rename_remote,
-            commands::set_remote_url,
-            commands::get_undo_state,
-            commands::apply_undo_step,
-            commands::get_file_history,
-            commands::blame_file,
-            commands::get_commit_file_diff,
-            commands::github_repo,
-            commands::github_pull_requests,
-            commands::github_default_branch,
-            commands::github_create_pull_request,
-            commands::checkout_pull_request,
-            commands::get_repo_state,
-            commands::abort_merge,
-            commands::continue_operation,
-            commands::skip_operation,
-            commands::abort_operation,
-            commands::rebase_onto,
-            commands::get_rebase_plan,
-            commands::interactive_rebase,
-            commands::get_conflict,
-            commands::save_conflict_resolution,
-            commands::resolve_conflict_with,
-            commands::mark_conflict_resolved,
-            commands::delete_branch,
-            commands::rename_branch,
-            commands::delete_remote_branch,
-            commands::create_tag,
-            commands::delete_tag,
-            commands::delete_remote_tag,
-            commands::amend_commit,
-            commands::reset_to_commit,
-            commands::stash_list,
-            commands::stash_apply,
-            commands::stash_drop,
-            commands::merge_branch,
-            commands::cherry_pick,
-            commands::revert_commit,
-            commands::watch_repo,
-            commands::get_git_config,
-            commands::set_git_config,
-        ])
+        .invoke_handler(app_commands!())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

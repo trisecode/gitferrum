@@ -107,6 +107,47 @@ pub fn create_branch_from_remote(
     Ok(())
 }
 
+/// Create branch `name` at `start_point` (HEAD when empty), optionally
+/// checking it out. The name is validated by git itself.
+pub fn create_branch(
+    repo_path: &Path,
+    name: &str,
+    start_point: &str,
+    checkout: bool,
+) -> Result<(), AppError> {
+    let name = name.trim();
+    if name.is_empty() || name.starts_with('-') {
+        return Err(AppError::Other(format!("Invalid branch name: {name}")));
+    }
+    let valid = Command::new("git")
+        .current_dir(repo_path)
+        .args(["check-ref-format", "--branch", name])
+        .output()?;
+    if !valid.status.success() {
+        return Err(AppError::Other(format!("Invalid branch name: {name}")));
+    }
+    let start = if start_point.trim().is_empty() {
+        "HEAD"
+    } else {
+        start_point.trim()
+    };
+    let args: Vec<&str> = if checkout {
+        vec!["switch", "-c", name, start]
+    } else {
+        vec!["branch", "--", name, start]
+    };
+    let output = Command::new("git")
+        .current_dir(repo_path)
+        .args(&args)
+        .output()?;
+    if !output.status.success() {
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Get list of files with merge conflicts.
 fn get_conflict_files(repo_path: &Path) -> Vec<String> {
     super::operation::conflict_files(repo_path)
@@ -747,5 +788,27 @@ mod tests {
 
         // File should be back
         assert!(repo_path.join("stash_test.txt").exists());
+    }
+
+    #[test]
+    fn create_branch_at_commit_with_and_without_checkout() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "one");
+        commit_file(r, "a.txt", "2\n", "two");
+        let head = |r: &Path| run(r, &["rev-parse", "--abbrev-ref", "HEAD"]);
+
+        create_branch(r, "side", "HEAD~1", false).unwrap();
+        assert_eq!(head(r).trim(), "main");
+        assert_eq!(run(r, &["log", "-1", "--format=%s", "side"]).trim(), "one");
+
+        create_branch(r, " feature/x ", "", true).unwrap();
+        assert_eq!(head(r).trim(), "feature/x");
+
+        assert!(create_branch(r, "side", "", false).is_err());
+        assert!(create_branch(r, "bad..name", "", false).is_err());
+        assert!(create_branch(r, "-x", "", false).is_err());
+        assert!(create_branch(r, "  ", "", false).is_err());
     }
 }

@@ -57,6 +57,17 @@ export async function handleOperationResult(result: PullResult, successMessage: 
 }
 
 /** Open a conflicted file in the conflict editor, widening the panel. */
+/** Space the commit list keeps when the detail pane widens itself. */
+const MIN_CENTER_WIDTH = 420;
+
+/** Widen the detail pane to `share` of the window, leaving the commit list usable. */
+function widenDetailPane(share: number): void {
+  const sidebar = uiStore.sidebarCollapsed ? 48 : 240;
+  const room = window.innerWidth - sidebar - MIN_CENTER_WIDTH;
+  const wide = Math.round(Math.min(window.innerWidth * share, room));
+  if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
+}
+
 export function openConflictEditor(path: string): void {
   const repo = repoStore.activeRepo;
   if (!repo) return;
@@ -66,8 +77,7 @@ export function openConflictEditor(path: string): void {
   repo.diff = null;
   repo.diffContext = null;
   uiStore.openDetailPane();
-  const wide = Math.round(window.innerWidth * 0.6);
-  if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
+  widenDetailPane(0.6);
 }
 
 /** Re-read the working-copy file diff shown in the detail pane, if any. */
@@ -340,8 +350,7 @@ export function openFileView(view: FileView): void {
   repo.fileView = view;
   repo.conflictPath = null;
   uiStore.openDetailPane();
-  const wide = Math.round(window.innerWidth * 0.55);
-  if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
+  widenDetailPane(0.55);
 }
 
 // ─── GitHub ───

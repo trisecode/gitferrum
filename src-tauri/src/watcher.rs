@@ -110,7 +110,10 @@ fn is_meaningful(repo: &Path, paths: &[PathBuf]) -> bool {
     work_tree.iter().any(|p| !skip.contains(p))
 }
 
-pub fn start_watcher(app_handle: tauri::AppHandle, repo_path: PathBuf) -> WatcherHandle {
+pub fn start_watcher<R: tauri::Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    repo_path: PathBuf,
+) -> WatcherHandle {
     let (stop_tx, stop_rx) = mpsc::channel();
     let path_payload = repo_path.to_string_lossy().to_string();
     // Events arrive with canonical paths (e.g. /private/var on macOS).

@@ -186,7 +186,7 @@
         {#each visibleHunks[fileIdx] ?? [] as hunkIdx (file.hunks[hunkIdx].header)}
           {@const hunk = file.hunks[hunkIdx]}
           {@const picked = selectedIn(fileIdx, hunkIdx)}
-          <div class="mb-2 overflow-hidden rounded-b border border-border">
+          <div data-hunk={hunk.header} class="mb-2 overflow-hidden rounded-b border border-border">
             <div class="flex items-center gap-1 bg-bg-tertiary px-3 py-0.5">
               <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-text-muted">{hunk.header}</span>
               {#if picked}
