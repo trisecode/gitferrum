@@ -13,7 +13,16 @@
   import { fullRefName } from "$lib/utils/graph-filter";
   import { setGraphFilter } from "$lib/services/repo-actions";
   import { toggleHidden, toggleSolo } from "$lib/utils/graph-filter";
-  import { Eye, EyeOff, Crosshair } from "lucide-svelte";
+  import { Eye, EyeOff, Crosshair, FolderTree } from "lucide-svelte";
+
+  /** Branch → path of the other worktree it is checked out in. */
+  let elsewhere = $derived(
+    new Map(
+      (repoStore.activeRepo?.worktrees ?? [])
+        .filter((w) => !w.is_current && w.branch)
+        .map((w) => [w.branch as string, w.path]),
+    ),
+  );
 
   /** Branch a drag is hovering, for the drop highlight. */
   let dropOver = $state<string | null>(null);
@@ -137,6 +146,11 @@
   >
     <GitBranch size={14} class={branch.is_head ? "text-accent" : "text-text-muted"} />
     <span class="truncate">{branch.name}</span>
+    {#if elsewhere.has(branch.name)}
+      <span data-in-worktree title={i18n.t.branchInWorktree(elsewhere.get(branch.name) ?? "")} class="shrink-0 text-text-muted">
+        <FolderTree size={11} />
+      </span>
+    {/if}
     {#if branch.is_head}
       <span class="ml-auto text-[10px] text-accent">{i18n.t.head}</span>
     {/if}

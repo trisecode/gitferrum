@@ -44,7 +44,17 @@ pub(crate) fn git(repo_path: &Path, args: &[&str]) -> Result<Output, AppError> {
         .output()?)
 }
 
-fn stderr_or(out: &Output, fallback: &str) -> String {
+/// Run git and return its stdout, or its error message when it fails.
+pub(crate) fn git_ok(repo_path: &Path, args: &[&str]) -> Result<String, AppError> {
+    let out = git(repo_path, args)?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(AppError::Git(stderr_or(&out, "git failed")))
+    }
+}
+
+pub(crate) fn stderr_or(out: &Output, fallback: &str) -> String {
     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
     if !err.is_empty() {
         return err;

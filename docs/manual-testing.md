@@ -59,6 +59,20 @@ The e2e suite covers SSH signing with a throw-away key. These need your own keys
 | 24 | Create a signed tag. | `git tag -v <tag>` verifies it. |
 | 25 | Two profiles with different remote patterns; open repos from each host. | Each repo suggests the matching profile; "Dismiss" keeps it from asking again for that repo. |
 
+## Worktrees, submodules, LFS
+
+The e2e suite covers worktrees, the reflog, bisect and local submodules. These need real remotes or tools.
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 26 | Clone a repo with submodules hosted on GitHub over SSH (e.g. with a private submodule). | Sidebar shows them as "not cloned"; Update clones them with your agent's key. |
+| 27 | Change a submodule's URL in .gitmodules, Sync URLs, Update. | The new URL is used. |
+| 28 | With `git-lfs` installed, open a repo that uses LFS. | LFS section lists patterns and files; files not downloaded are counted; Download fetches them. |
+| 29 | Track `*.psd` in a repo, add a .psd, commit, push. | `.gitattributes` staged; the file is stored as a pointer; push uploads the object. |
+| 30 | Without `git-lfs` installed, open an LFS repo. | The LFS section warns that it is not installed; nothing breaks. |
+| 31 | Bisect a real bug across ~100 commits, using Skip on one that does not build. | The banner counts down; the culprit is found and shown; Stop bisect returns to the branch. |
+| 32 | Open a worktree, commit in it, switch back with the repo switcher. | Both repositories stay open; the graph in each shows the new commit on that branch. |
+
 ## Before merging into `main`
 
 - [ ] All of the above pass, or failures have an issue.

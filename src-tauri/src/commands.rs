@@ -837,3 +837,159 @@ pub async fn clear_profile(repo_path: String) -> Result<(), AppError> {
 pub async fn verify_commit(repo_path: String, oid: String) -> Result<SignatureInfo, AppError> {
     blocking(move || crate::git::identity::verify_commit(&PathBuf::from(&repo_path), &oid)).await
 }
+
+// ─── Worktrees, submodules, LFS, bisect, reflog ───
+
+fn path(repo_path: &str) -> PathBuf {
+    PathBuf::from(repo_path)
+}
+
+#[tauri::command]
+pub async fn list_worktrees(
+    repo_path: String,
+) -> Result<Vec<crate::git::worktree::Worktree>, AppError> {
+    blocking(move || crate::git::worktree::list(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn add_worktree(
+    repo_path: String,
+    worktree_path: String,
+    new_branch: Option<String>,
+    start: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::worktree::add(
+            &path(&repo_path),
+            &worktree_path,
+            new_branch.as_deref(),
+            start.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_worktree(
+    repo_path: String,
+    worktree_path: String,
+    force: bool,
+) -> Result<(), AppError> {
+    blocking(move || crate::git::worktree::remove(&path(&repo_path), &worktree_path, force)).await
+}
+
+#[tauri::command]
+pub async fn prune_worktrees(repo_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::worktree::prune(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn lock_worktree(
+    repo_path: String,
+    worktree_path: String,
+    locked: bool,
+) -> Result<(), AppError> {
+    blocking(move || crate::git::worktree::set_locked(&path(&repo_path), &worktree_path, locked))
+        .await
+}
+
+#[tauri::command]
+pub async fn list_submodules(
+    repo_path: String,
+) -> Result<Vec<crate::git::submodule::Submodule>, AppError> {
+    blocking(move || crate::git::submodule::list(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn update_submodules(repo_path: String, paths: Vec<String>) -> Result<(), AppError> {
+    blocking(move || crate::git::submodule::update(&path(&repo_path), &paths)).await
+}
+
+#[tauri::command]
+pub async fn sync_submodules(repo_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::submodule::sync(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn add_submodule(
+    repo_path: String,
+    url: String,
+    sub_path: String,
+    branch: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::submodule::add(&path(&repo_path), &url, &sub_path, branch.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_submodule(repo_path: String, sub_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::submodule::remove(&path(&repo_path), &sub_path)).await
+}
+
+#[tauri::command]
+pub async fn lfs_status(repo_path: String) -> Result<crate::git::lfs::LfsStatus, AppError> {
+    blocking(move || crate::git::lfs::status(&path(&repo_path))).await
+}
+
+/// install | track | untrack | pull
+#[tauri::command]
+pub async fn lfs_action(
+    repo_path: String,
+    action: String,
+    pattern: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        let r = path(&repo_path);
+        let pattern = pattern.unwrap_or_default();
+        match action.as_str() {
+            "install" => crate::git::lfs::install(&r),
+            "track" => crate::git::lfs::track(&r, &pattern),
+            "untrack" => crate::git::lfs::untrack(&r, &pattern),
+            "pull" => crate::git::lfs::pull(&r),
+            other => Err(AppError::Other(format!("Unknown LFS action: {other}"))),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn bisect_state(repo_path: String) -> Result<crate::git::bisect::BisectState, AppError> {
+    blocking(move || crate::git::bisect::state(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn bisect_start(
+    repo_path: String,
+    bad: Option<String>,
+    good: Vec<String>,
+) -> Result<crate::git::bisect::BisectState, AppError> {
+    blocking(move || crate::git::bisect::start(&path(&repo_path), bad.as_deref(), &good)).await
+}
+
+#[tauri::command]
+pub async fn bisect_mark(
+    repo_path: String,
+    term: String,
+    rev: Option<String>,
+) -> Result<crate::git::bisect::BisectState, AppError> {
+    blocking(move || crate::git::bisect::mark(&path(&repo_path), &term, rev.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn bisect_reset(repo_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::bisect::reset(&path(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn get_reflog(
+    repo_path: String,
+    refname: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<crate::git::reflog::ReflogEntry>, AppError> {
+    blocking(move || {
+        crate::git::reflog::reflog(&path(&repo_path), refname.as_deref(), limit.unwrap_or(500))
+    })
+    .await
+}

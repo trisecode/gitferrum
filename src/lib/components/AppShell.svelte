@@ -25,7 +25,26 @@
   import CredentialsDialog from "./CredentialsDialog.svelte";
   import RemotesDialog from "./RemotesDialog.svelte";
   import CreatePullRequestDialog from "./CreatePullRequestDialog.svelte";
+  import AddWorktreeDialog from "./AddWorktreeDialog.svelte";
+  import ReflogDialog from "./ReflogDialog.svelte";
+  import InputDialog from "./InputDialog.svelte";
+  import { addSubmodule } from "$lib/services/git";
+  import { lfsActionWithToast } from "$lib/services/repo-tools";
   import { X } from "lucide-svelte";
+
+  async function handleAddSubmodule(v: Record<string, string>): Promise<boolean> {
+    const repo = repoStore.activeRepo;
+    if (!repo) return false;
+    try {
+      await addSubmodule(repo.repoPath, v.url, v.path, v.branch || null);
+      toastStore.success(i18n.t.submoduleAdded(v.path));
+      await refreshRepo(repo);
+      return true;
+    } catch (e) {
+      toastStore.error(String(e));
+      return false;
+    }
+  }
 
   let rightPanelOpen = $derived(uiStore.detailPaneOpen || uiStore.changesPanelOpen);
   let gridColumns = $derived(
@@ -264,6 +283,50 @@
 
 {#if uiStore.mergeConflict}
   <MergeConflictDialog />
+{/if}
+
+{#if uiStore.reflogOpen}
+  <ReflogDialog />
+{/if}
+{#if uiStore.addWorktree}
+  <AddWorktreeDialog />
+{/if}
+{#if uiStore.addSubmoduleOpen}
+  <InputDialog
+    title={i18n.t.addSubmodule}
+    submitLabel={i18n.t.addSubmodule}
+    fields={[
+      { id: "url", label: i18n.t.submoduleUrl, placeholder: "https://github.com/org/lib.git", required: true, mono: true },
+      { id: "path", label: i18n.t.submodulePath, placeholder: "vendor/lib", required: true, mono: true },
+      { id: "branch", label: i18n.t.submoduleBranch, placeholder: "main" },
+    ]}
+    onsubmit={handleAddSubmodule}
+    oncancel={() => (uiStore.addSubmoduleOpen = false)}
+  />
+{/if}
+{#if uiStore.lfsTrackOpen}
+  <InputDialog
+    title={i18n.t.lfsTrackTitle}
+    submitLabel={i18n.t.lfsTrackTitle}
+    fields={[{ id: "pattern", label: i18n.t.lfsPattern, placeholder: "*.psd", hint: i18n.t.lfsPatternHint, required: true, mono: true }]}
+    onsubmit={async (v) => { await lfsActionWithToast("track", v.pattern); return true; }}
+    oncancel={() => (uiStore.lfsTrackOpen = false)}
+  />
+{/if}
+{#if uiStore.confirmAction}
+  {@const action = uiStore.confirmAction}
+  <ConfirmDialog
+    title={action.title}
+    message={action.message}
+    confirmLabel={action.confirmLabel}
+    onconfirm={() => {
+      // Read before clearing: `action` follows uiStore.confirmAction.
+      const run = uiStore.confirmAction?.run;
+      uiStore.confirmAction = null;
+      run?.();
+    }}
+    oncancel={() => (uiStore.confirmAction = null)}
+  />
 {/if}
 
 <BranchDropMenu />

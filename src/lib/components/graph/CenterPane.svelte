@@ -11,6 +11,8 @@
   import GraphLanes from "./GraphLanes.svelte";
   import LoadingState from "../LoadingState.svelte";
   import OperationBanner from "../OperationBanner.svelte";
+  import BisectBanner from "../BisectBanner.svelte";
+  import { markBisect, startBisect, bisectMarkOf } from "$lib/services/repo-tools";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
@@ -20,7 +22,7 @@
   import { toggleSelected, rangeSelect, selectedNodes, pickOrder, revertOrder, squashPlan } from "$lib/utils/selection";
   import { isFiltered } from "$lib/utils/graph-filter";
   import GraphFilterBar from "./GraphFilterBar.svelte";
-  import { Filter, Layers } from "lucide-svelte";
+  import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree } from "lucide-svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
   const PAGE_SIZE = 500;
@@ -98,6 +100,12 @@
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [role=dialog]")) return;
     clearSelection();
+  }
+
+  /** Close the commit menu, then run `fn` (which may read the menu's commit first). */
+  function commitAction(fn: () => unknown) {
+    fn();
+    closeCommitMenu();
   }
 
   function closeCommitMenu() {
@@ -439,6 +447,14 @@
         {/if}
       </button>
       <button
+        onclick={() => (uiStore.reflogOpen = true)}
+        class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+        title={i18n.t.reflog}
+        aria-label={i18n.t.reflog}
+      >
+        <History size={13} />
+      </button>
+      <button
         onclick={() => undoAction()}
         disabled={!repoStore.activeRepo?.undo || !!actionInProgress}
         class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
@@ -489,6 +505,7 @@
 
   <NetworkActivity />
   <OperationBanner />
+  <BisectBanner />
 
   {#if uiStore.searchOpen}
     <div class="flex items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1">
@@ -573,6 +590,7 @@
             {commit}
             selected={repoStore.selectedCommit?.oid === commit.oid}
             multiSelected={multiSet.has(commit.oid)}
+            bisect={bisectMarkOf(repoStore.activeRepo?.bisect ?? null, commit.oid)}
             matched={matchSet.has(commit.row)}
             graphWidth={width}
             onclick={(e) => handleSelectCommit(commit, e)}
@@ -615,6 +633,14 @@
       <ContextMenuItem label={i18n.t.cherryPickCommit} icon={Cherry} onclick={handleCherryPick} />
       <ContextMenuItem label={i18n.t.revertCommitLabel} icon={Undo2} onclick={handleRevert} />
       <ContextMenuItem label={i18n.t.interactiveRebaseFromHere} icon={ListOrdered} onclick={handleInteractiveRebase} />
+      <ContextMenuItem label={i18n.t.paletteAddWorktree} icon={FolderTree} onclick={() => commitAction(() => (uiStore.addWorktree = { start: commitMenu!.commit.oid }))} />
+      <div class="my-1 border-t border-border"></div>
+      {#if repoStore.activeRepo?.bisect}
+        <ContextMenuItem label={i18n.t.bisectMarkGood} icon={ThumbsUp} onclick={() => commitAction(() => markBisect("good", commitMenu!.commit.oid))} />
+        <ContextMenuItem label={i18n.t.bisectMarkBad} icon={ThumbsDown} onclick={() => commitAction(() => markBisect("bad", commitMenu!.commit.oid))} />
+      {:else if commitMenu.commit.oid !== repoStore.activeRepo?.head}
+        <ContextMenuItem label={i18n.t.bisectStartHere} icon={Crosshair} onclick={() => commitAction(() => startBisect(commitMenu!.commit.oid))} />
+      {/if}
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.resetSoft} icon={RotateCcw} onclick={() => handleReset("soft")} />
       <ContextMenuItem label={i18n.t.resetMixed} icon={RotateCcw} onclick={() => handleReset("mixed")} />

@@ -358,3 +358,76 @@ export interface SignatureInfo {
   fingerprint: string;
   detail: string;
 }
+
+// ─── Worktrees, submodules, LFS, bisect, reflog ───
+
+export interface Worktree {
+  path: string;
+  head: string | null;
+  /** Short branch name; null when detached. */
+  branch: string | null;
+  is_main: boolean;
+  /** The worktree open in the app. */
+  is_current: boolean;
+  bare: boolean;
+  locked: boolean;
+  /** Its folder is gone. */
+  prunable: boolean;
+}
+
+export type SubmoduleStatus = "ok" | "uninitialized" | "modified" | "conflict";
+
+export interface Submodule {
+  name: string;
+  path: string;
+  url: string;
+  branch: string | null;
+  head: string | null;
+  status: SubmoduleStatus;
+  /** Uncommitted changes inside it. */
+  dirty: boolean;
+}
+
+export interface LfsFile {
+  path: string;
+  oid: string;
+  downloaded: boolean;
+}
+
+export interface LfsStatus {
+  installed: boolean;
+  version: string | null;
+  enabled: boolean;
+  patterns: string[];
+  files: LfsFile[];
+}
+
+export type LfsAction = "install" | "track" | "untrack" | "pull";
+
+export interface BisectState {
+  active: boolean;
+  bad: string | null;
+  good: string[];
+  skipped: string[];
+  /** Commit checked out for testing. */
+  current: string | null;
+  remaining: number | null;
+  steps: number | null;
+  /** First bad commit, once found. */
+  culprit: string | null;
+  only_skipped_left: boolean;
+}
+
+export type BisectTerm = "good" | "bad" | "skip";
+
+export interface ReflogEntry {
+  oid: string;
+  short_oid: string;
+  selector: string;
+  action: string;
+  message: string;
+  timestamp: number;
+  subject: string;
+  /** No branch or tag reaches it any more. */
+  unreachable: boolean;
+}

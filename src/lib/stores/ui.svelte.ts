@@ -42,6 +42,13 @@ class UIStore {
   cloneDialogOpen = $state(false);
   pushConfirm = $state<{ branch: string; remote: string } | null>(null);
   settingsOpen = $state(false);
+  /** Generic confirmation (worktree / submodule removal…). */
+  confirmAction = $state<{ title: string; message: string; confirmLabel: string; run: () => Promise<void> } | null>(null);
+  /** New-worktree dialog; `start` pre-fills the branch or commit. */
+  addWorktree = $state<{ start: string } | null>(null);
+  addSubmoduleOpen = $state(false);
+  lfsTrackOpen = $state(false);
+  reflogOpen = $state(false);
   /** Tab the settings dialog opens on, then cleared. */
   settingsTab = $state<"general" | "git" | "profiles" | "about" | null>(null);
   mergeConflict = $state<{ files: string[]; repoPath: string } | null>(null);

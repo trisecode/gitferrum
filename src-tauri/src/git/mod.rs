@@ -1,17 +1,22 @@
 pub mod actions;
+pub mod bisect;
 pub mod conflict;
 pub mod diff;
 pub mod github;
 pub mod graph;
 pub mod history;
 pub mod identity;
+pub mod lfs;
 pub mod network;
 pub mod operation;
 pub mod patch;
+pub mod reflog;
 pub mod refs;
 pub mod remote;
 pub mod status;
+pub mod submodule;
 pub mod undo;
+pub mod worktree;
 
 use crate::error::AppError;
 use std::path::Path;

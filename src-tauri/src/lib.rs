@@ -83,6 +83,23 @@ macro_rules! app_commands {
             crate::commands::apply_profile,
             crate::commands::clear_profile,
             crate::commands::verify_commit,
+            crate::commands::list_worktrees,
+            crate::commands::add_worktree,
+            crate::commands::remove_worktree,
+            crate::commands::prune_worktrees,
+            crate::commands::lock_worktree,
+            crate::commands::list_submodules,
+            crate::commands::update_submodules,
+            crate::commands::sync_submodules,
+            crate::commands::add_submodule,
+            crate::commands::remove_submodule,
+            crate::commands::lfs_status,
+            crate::commands::lfs_action,
+            crate::commands::bisect_state,
+            crate::commands::bisect_start,
+            crate::commands::bisect_mark,
+            crate::commands::bisect_reset,
+            crate::commands::get_reflog,
         ]
     };
 }

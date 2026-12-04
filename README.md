@@ -53,6 +53,11 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Fetch / Pull / Push** - Toolbar buttons with badge indicators showing commits ahead/behind
 - **Git Configuration** - Configure global Git identity (user.name and user.email) from the Settings dialog
 - **Commit Signing** - Sign commits and tags with GPG, SSH or X.509 keys (per-commit toggle), a lock on signed commits in the graph, and signature verification in the commit details
+- **Worktrees** - Create (new or existing branch), open, lock and remove linked worktrees; branches checked out elsewhere are marked
+- **Submodules** - See each submodule's state (not cloned, different commit, uncommitted changes), update / sync / add / remove, and open one as its own repository
+- **Git LFS** - Tracked patterns and files (with ones not downloaded yet), track / untrack patterns, download LFS content
+- **Bisect** - Start from the graph (a good commit, HEAD bad), mark good / bad / skip from a banner, good and bad commits labelled in the graph, the first bad commit highlighted
+- **Reflog** - Every position of HEAD or a branch, with lost commits flagged; recover one by creating a branch or checking it out
 - **Identity Profiles** - Saved identities (name, e-mail, signing key, SSH key) applied per repository or globally from the status bar; the app suggests a profile when a repository's remote matches its patterns
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
 - **File Watcher** - Automatic status refresh when files change externally (500ms debounce)

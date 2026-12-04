@@ -10,7 +10,11 @@
   import TagList from "./TagList.svelte";
   import StashList from "./StashList.svelte";
   import RepoSwitcher from "./RepoSwitcher.svelte";
-  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus } from "lucide-svelte";
+  import WorktreeList from "./WorktreeList.svelte";
+  import SubmoduleList from "./SubmoduleList.svelte";
+  import LfsSection from "./LfsSection.svelte";
+  import { updateSubmodulesAction, syncSubmodulesAction, lfsActionWithToast } from "$lib/services/repo-tools";
+  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus, Download, Link2 } from "lucide-svelte";
 
   let localBranches = $derived(
     repoStore.branches.filter((b) => b.kind === "localbranch"),
@@ -111,6 +115,80 @@
       <SidebarSection title={i18n.t.stashes} count={stashes.length}>
         <StashList {stashes} onrefresh={loadStashes} />
       </SidebarSection>
+
+      {#if repoStore.activeRepo && repoStore.activeRepo.worktrees.length > 0}
+        <SidebarSection title={i18n.t.worktrees} count={repoStore.activeRepo.worktrees.length}>
+          {#snippet actions()}
+            <button
+              onclick={() => (uiStore.addWorktree = { start: "" })}
+              title={i18n.t.addWorktree}
+              aria-label={i18n.t.addWorktree}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            >
+              <Plus size={12} />
+            </button>
+          {/snippet}
+          <WorktreeList />
+        </SidebarSection>
+      {/if}
+
+      {#if repoStore.activeRepo && repoStore.activeRepo.submodules.length > 0}
+        <SidebarSection title={i18n.t.submodules} count={repoStore.activeRepo.submodules.length}>
+          {#snippet actions()}
+            <button
+              onclick={() => updateSubmodulesAction()}
+              title={i18n.t.updateAllSubmodules}
+              aria-label={i18n.t.updateAllSubmodules}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            >
+              <Download size={12} />
+            </button>
+            <button
+              onclick={() => syncSubmodulesAction()}
+              title={i18n.t.syncSubmodules}
+              aria-label={i18n.t.syncSubmodules}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            >
+              <Link2 size={12} />
+            </button>
+            <button
+              onclick={() => (uiStore.addSubmoduleOpen = true)}
+              title={i18n.t.addSubmodule}
+              aria-label={i18n.t.addSubmodule}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            >
+              <Plus size={12} />
+            </button>
+          {/snippet}
+          <SubmoduleList />
+        </SidebarSection>
+      {/if}
+
+      {#if repoStore.activeRepo?.lfs?.enabled}
+        <SidebarSection title={i18n.t.lfs} count={repoStore.activeRepo.lfs.files.length}>
+          {#snippet actions()}
+            {#if repoStore.activeRepo?.lfs?.installed}
+              <button
+                onclick={() => lfsActionWithToast("pull")}
+                title={i18n.t.lfsPull}
+                aria-label={i18n.t.lfsPull}
+                class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+              >
+                <Download size={12} />
+              </button>
+              <button
+                onclick={() => (uiStore.lfsTrackOpen = true)}
+                title={i18n.t.lfsTrack}
+                aria-label={i18n.t.lfsTrack}
+                class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+              >
+                <Plus size={12} />
+              </button>
+            {/if}
+          {/snippet}
+          <LfsSection />
+        </SidebarSection>
+      {/if}
     </div>
   {/if}
 

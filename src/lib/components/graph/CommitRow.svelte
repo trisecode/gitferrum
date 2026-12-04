@@ -16,6 +16,7 @@
     selected = false,
     multiSelected = false,
     matched = false,
+    bisect = null,
     graphWidth,
     onclick,
     oncontextmenu,
@@ -26,6 +27,8 @@
     multiSelected?: boolean;
     /** Matches the current search. */
     matched?: boolean;
+    /** How bisect has marked this commit. */
+    bisect?: "good" | "bad" | "skip" | null;
     graphWidth: number;
     onclick: (e: MouseEvent) => void;
     oncontextmenu?: (e: MouseEvent) => void;
@@ -53,6 +56,19 @@
 
   <span class="min-w-0 flex-1 truncate px-2 text-sm text-text-primary">
     {commit.message}
+
+    {#if bisect}
+      <span
+        data-bisect-mark={bisect}
+        class="ml-1 inline-block rounded px-1 text-[10px] font-semibold leading-4 {bisect === 'good'
+          ? 'bg-diff-add/20 text-diff-add'
+          : bisect === 'bad'
+            ? 'bg-diff-remove/20 text-diff-remove'
+            : 'bg-bg-hover text-text-muted'}"
+      >
+        {bisect === "good" ? i18n.t.bisectChipGood : bisect === "bad" ? i18n.t.bisectChipBad : i18n.t.bisectChipSkip}
+      </span>
+    {/if}
 
     {#each commit.refs as ref}
       <!-- svelte-ignore a11y_no_static_element_interactions -->

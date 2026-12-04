@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, githubRepo, githubPullRequests, checkoutPullRequest } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, githubRepo, githubPullRequests, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -20,13 +20,17 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   if (!repo) return;
   const path = repo.repoPath;
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
-  const [status, graph, branches, operation, undo] = await Promise.all([
+  const [status, graph, branches, operation, undo, bisect] = await Promise.all([
     getStatus(path),
     getCommitGraph(path, 0, rows, repo.graphFilter),
     getBranches(path),
     getRepoState(path),
     getUndoState(path),
+    bisectState(path).catch(() => null),
   ]);
+  repo.bisect = bisect?.active ? bisect : null;
+  // Worktrees, submodules and LFS feed the sidebar: no need to wait.
+  void refreshRepoExtras(repo);
   repo.status = status;
   repo.head = undo.head;
   repo.undo = undo.undo;
@@ -42,6 +46,19 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   if (repo.conflictPath && !status.conflicted.includes(repo.conflictPath)) {
     repo.conflictPath = null;
   }
+}
+
+/** Worktrees, submodules and LFS status (each may fail on its own). */
+export async function refreshRepoExtras(repo: RepoState): Promise<void> {
+  const path = repo.repoPath;
+  const [worktrees, submodules, lfs] = await Promise.all([
+    listWorktrees(path).catch(() => []),
+    listSubmodules(path).catch(() => []),
+    lfsStatus(path).catch(() => null),
+  ]);
+  repo.worktrees = worktrees;
+  repo.submodules = submodules;
+  repo.lfs = lfs;
 }
 
 /** Change what the graph shows, remember it for the repository, and reload. */

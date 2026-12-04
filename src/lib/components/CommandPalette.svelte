@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { updateSubmodulesAction, lfsActionWithToast, stopBisect } from "$lib/services/repo-tools";
   import { identityStore } from "$lib/stores/identity.svelte";
   import { profileProblem } from "$lib/utils/profiles";
   import type { SavedProfile } from "$lib/types";
@@ -110,6 +111,15 @@
       action("only-mine", t.filterMine, () => setGraphFilter(repo, { ...repo.graphFilter, mine: !repo.graphFilter.mine }));
       action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
+      action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
+      action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));
+      action("submodule-add", t.paletteAddSubmodule, () => (uiStore.addSubmoduleOpen = true));
+      if (repo.submodules.length > 0) action("submodule-update", t.paletteUpdateSubmodules, () => updateSubmodulesAction());
+      if (repo.lfs?.installed) {
+        action("lfs-track", t.lfsTrack, () => (uiStore.lfsTrackOpen = true));
+        if (repo.lfs.enabled) action("lfs-pull", t.paletteLfsPull, () => lfsActionWithToast("pull"));
+      }
+      if (repo.bisect) action("bisect-stop", t.bisectStop, () => stopBisect());
       for (const p of identityStore.profiles) {
         if (p.id !== identityStore.current?.id && !profileProblem(p)) {
           action(`profile:${p.id}`, t.paletteProfile(p.label || p.name), () => useProfile(p));

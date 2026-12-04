@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -32,6 +32,12 @@ export class RepoState {
   githubNeedsAuth = $state(false);
   /** Which branches the graph shows and which commits it dims. */
   graphFilter = $state<GraphFilter>(loadFilter(""));
+  /** Linked worktrees (the main one first); empty until loaded. */
+  worktrees = $state<Worktree[]>([]);
+  submodules = $state<Submodule[]>([]);
+  lfs = $state<LfsStatus | null>(null);
+  /** `git bisect` in progress, if any. */
+  bisect = $state<BisectState | null>(null);
   /** Commits picked with Cmd/Shift-click, in click order. */
   multiSelect = $state<string[]>([]);
   isLoading = $state(false);

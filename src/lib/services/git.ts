@@ -26,6 +26,13 @@ import type {
   Identity,
   Profile,
   SignatureInfo,
+  Worktree,
+  Submodule,
+  LfsStatus,
+  LfsAction,
+  BisectState,
+  BisectTerm,
+  ReflogEntry,
 } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
@@ -392,4 +399,91 @@ export async function clearProfile(repoPath: string): Promise<void> {
 
 export async function verifyCommit(repoPath: string, oid: string): Promise<SignatureInfo> {
   return invoke<SignatureInfo>("verify_commit", { repoPath, oid });
+}
+
+// ─── Worktrees ───
+
+export async function listWorktrees(repoPath: string): Promise<Worktree[]> {
+  return invoke<Worktree[]>("list_worktrees", { repoPath });
+}
+
+/** With `newBranch`, creates it at `start` (HEAD if empty); otherwise checks out `start`. */
+export async function addWorktree(
+  repoPath: string,
+  worktreePath: string,
+  newBranch: string | null,
+  start: string | null,
+): Promise<void> {
+  return invoke("add_worktree", { repoPath, worktreePath, newBranch, start });
+}
+
+export async function removeWorktree(repoPath: string, worktreePath: string, force: boolean): Promise<void> {
+  return invoke("remove_worktree", { repoPath, worktreePath, force });
+}
+
+export async function pruneWorktrees(repoPath: string): Promise<void> {
+  return invoke("prune_worktrees", { repoPath });
+}
+
+export async function lockWorktree(repoPath: string, worktreePath: string, locked: boolean): Promise<void> {
+  return invoke("lock_worktree", { repoPath, worktreePath, locked });
+}
+
+// ─── Submodules ───
+
+export async function listSubmodules(repoPath: string): Promise<Submodule[]> {
+  return invoke<Submodule[]>("list_submodules", { repoPath });
+}
+
+/** Init + update (recursive); all submodules when `paths` is empty. */
+export async function updateSubmodules(repoPath: string, paths: string[] = []): Promise<void> {
+  return invoke("update_submodules", { repoPath, paths });
+}
+
+export async function syncSubmodules(repoPath: string): Promise<void> {
+  return invoke("sync_submodules", { repoPath });
+}
+
+export async function addSubmodule(repoPath: string, url: string, subPath: string, branch: string | null): Promise<void> {
+  return invoke("add_submodule", { repoPath, url, subPath, branch });
+}
+
+export async function removeSubmodule(repoPath: string, subPath: string): Promise<void> {
+  return invoke("remove_submodule", { repoPath, subPath });
+}
+
+// ─── Git LFS ───
+
+export async function lfsStatus(repoPath: string): Promise<LfsStatus> {
+  return invoke<LfsStatus>("lfs_status", { repoPath });
+}
+
+export async function lfsAction(repoPath: string, action: LfsAction, pattern?: string): Promise<void> {
+  return invoke("lfs_action", { repoPath, action, pattern: pattern ?? null });
+}
+
+// ─── Bisect ───
+
+export async function bisectState(repoPath: string): Promise<BisectState> {
+  return invoke<BisectState>("bisect_state", { repoPath });
+}
+
+/** `bad` defaults to HEAD. */
+export async function bisectStart(repoPath: string, bad: string | null, good: string[]): Promise<BisectState> {
+  return invoke<BisectState>("bisect_start", { repoPath, bad, good });
+}
+
+/** Marks `rev`, or the commit checked out when omitted. */
+export async function bisectMark(repoPath: string, term: BisectTerm, rev?: string): Promise<BisectState> {
+  return invoke<BisectState>("bisect_mark", { repoPath, term, rev: rev ?? null });
+}
+
+export async function bisectReset(repoPath: string): Promise<void> {
+  return invoke("bisect_reset", { repoPath });
+}
+
+// ─── Reflog ───
+
+export async function getReflog(repoPath: string, refname?: string, limit?: number): Promise<ReflogEntry[]> {
+  return invoke<ReflogEntry[]>("get_reflog", { repoPath, refname: refname ?? null, limit: limit ?? null });
 }

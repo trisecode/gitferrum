@@ -37,6 +37,9 @@ export default defineConfig({
       timeout: 15 * 60_000,
       reuseExistingServer: !process.env.CI,
       stdout: "ignore",
+      // Test repositories use local paths as submodule URLs, which git
+      // refuses by default since 2.38.1.
+      env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "protocol.file.allow", GIT_CONFIG_VALUE_0: "always" },
     },
     {
       command: `pnpm exec vite --port ${APP_PORT}`,
