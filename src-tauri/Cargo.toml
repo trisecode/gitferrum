@@ -20,7 +20,10 @@ tauri-plugin-shell = "2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-gix = { version = "0.70", default-features = false, features = ["max-performance", "revision", "status"] }
+# "max-performance" minus "fast-sha1": its sha1-asm crate crashes Apple clang 21's
+# integrated assembler. Reads (graph walk, refs) don't hash objects, so the
+# pure-Rust SHA-1 has no measurable cost here; zlib-ng keeps pack decoding fast.
+gix = { version = "0.70", default-features = false, features = ["max-performance-safe", "zlib-ng", "revision", "status"] }
 notify = "8"
 notify-debouncer-mini = "0.6"
 rayon = "1.10"
