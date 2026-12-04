@@ -107,6 +107,24 @@ pub async fn get_file_diff(
     crate::git::diff::get_file_diff(&PathBuf::from(&repo_path), &path, old_path.as_deref(), kind)
 }
 
+/// Stage, unstage or discard one hunk, or only some of its lines.
+#[tauri::command]
+pub async fn apply_hunk_selection(
+    repo_path: String,
+    path: String,
+    hunk_header: String,
+    lines: Option<Vec<usize>>,
+    action: crate::git::patch::PatchAction,
+) -> Result<(), AppError> {
+    crate::git::patch::apply_selection(
+        &PathBuf::from(&repo_path),
+        &path,
+        &hunk_header,
+        lines.as_deref(),
+        action,
+    )
+}
+
 #[tauri::command]
 pub async fn get_staged_diff(repo_path: String) -> Result<DiffResult, AppError> {
     crate::git::diff::get_staged_diff(&PathBuf::from(&repo_path))

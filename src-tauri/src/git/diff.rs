@@ -106,7 +106,13 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
         }
     }
 
-    for line in diff_text.lines() {
+    // Split on '\n' only: `lines()` would also eat the '\r' of CRLF files,
+    // and patches built from this diff must reproduce lines byte for byte.
+    let body = diff_text.strip_suffix('\n').unwrap_or(diff_text);
+    for line in body.split('\n') {
+        if body.is_empty() {
+            break;
+        }
         // Hunk lines always start with ' ', '+', '-' or '\', so these two
         // headers can never be confused with file content.
         if line.starts_with("diff --git ") || line.starts_with("diff --cc ") {
@@ -159,6 +165,8 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
                 } else if line.starts_with("Binary files") || line.starts_with("GIT binary patch") {
                     file.is_binary = true;
                 } else if let Some(p) = line.strip_prefix("+++ ") {
+                    // git appends a tab to names containing spaces.
+                    let p = p.strip_suffix('\t').unwrap_or(p);
                     if p != "/dev/null" {
                         file.path = strip_side_prefix(&unquote_path(p));
                     }
@@ -172,6 +180,7 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
                         content: content.to_string(),
                         old_line_no: None,
                         new_line_no: Some(new_line),
+                        no_eol: false,
                     });
                     new_line += 1;
                 } else if let Some(content) = line.strip_prefix('-') {
@@ -181,10 +190,14 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
                         content: content.to_string(),
                         old_line_no: Some(old_line),
                         new_line_no: None,
+                        no_eol: false,
                     });
                     old_line += 1;
                 } else if line.starts_with('\\') {
-                    // "\ No newline at end of file": not a line of the file.
+                    // "\ No newline at end of file" qualifies the previous line.
+                    if let Some(last) = h.lines.last_mut() {
+                        last.no_eol = true;
+                    }
                 } else {
                     let content = line.strip_prefix(' ').unwrap_or(line);
                     h.lines.push(DiffLine {
@@ -192,6 +205,7 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
                         content: content.to_string(),
                         old_line_no: Some(old_line),
                         new_line_no: Some(new_line),
+                        no_eol: false,
                     });
                     old_line += 1;
                     new_line += 1;

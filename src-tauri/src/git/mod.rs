@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod diff;
 pub mod graph;
+pub mod patch;
 pub mod refs;
 pub mod status;
 

@@ -24,6 +24,7 @@ pub fn run() {
             commands::get_diff,
             commands::get_staged_diff,
             commands::get_file_diff,
+            commands::apply_hunk_selection,
             commands::get_branches,
             commands::get_status,
             commands::git_action,

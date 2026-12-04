@@ -93,6 +93,9 @@ pub struct DiffLine {
     pub content: String,
     pub old_line_no: Option<u32>,
     pub new_line_no: Option<u32>,
+    /// The line has no trailing newline ("\\ No newline at end of file").
+    #[serde(default)]
+    pub no_eol: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
