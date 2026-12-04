@@ -2,7 +2,8 @@
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { GitBranch, PanelRight } from "lucide-svelte";
+  import { GitBranch, PanelRight, SquareTerminal } from "lucide-svelte";
+  import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
   import IdentityMenu from "./IdentityMenu.svelte";
 
   let repoState = $derived(repoStore.activeRepo?.operation ?? "normal");
@@ -48,6 +49,17 @@
 
   <div class="flex items-center gap-3">
     <IdentityMenu />
+    <button
+      data-terminal-toggle
+      onclick={() => (uiStore.terminalOpen = !uiStore.terminalOpen)}
+      title={`${i18n.t.terminal}${shortcutsStore.label("toggleTerminal") ? ` (${shortcutsStore.label("toggleTerminal")})` : ""}`}
+      aria-label={i18n.t.terminal}
+      class="flex items-center gap-1 rounded px-2 py-0.5 transition-colors hover:bg-bg-hover"
+      class:text-accent={uiStore.terminalOpen}
+    >
+      <SquareTerminal size={12} />
+      <span>{i18n.t.terminal}</span>
+    </button>
     {#if repoStore.status}
       <button
         onclick={() => { uiStore.detailPaneOpen = false; uiStore.changesPanelOpen = !uiStore.changesPanelOpen; }}

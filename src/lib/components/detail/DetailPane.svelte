@@ -65,7 +65,15 @@
 
     {#if repoStore.diff}
       <FileList files={repoStore.diff.files} stats={repoStore.diff.stats} />
-      <DiffView files={repoStore.diff.files} context={repoStore.activeRepo?.diffContext ?? null} />
+      <DiffView
+        files={repoStore.diff.files}
+        context={repoStore.activeRepo?.diffContext ?? null}
+        source={repoStore.activeRepo?.selectedCommit
+          ? { kind: "commit", commit: repoStore.activeRepo.selectedCommit.oid }
+          : repoStore.activeRepo?.diffContext
+            ? { kind: repoStore.activeRepo.diffContext.kind }
+            : null}
+      />
     {/if}
     {/if}
   </div>

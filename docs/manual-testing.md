@@ -81,6 +81,24 @@ The e2e suite covers worktrees, the reflog, bisect and local submodules. These n
 | 31 | Bisect a real bug across ~100 commits, using Skip on one that does not build. | The banner counts down; the culprit is found and shown; Stop bisect returns to the branch. |
 | 32 | Open a worktree, commit in it, switch back with the repo switcher. | Both repositories stay open; the graph in each shows the new commit on that branch. |
 
+## Diff, tools, terminal, theme
+
+The e2e suite covers word diff, ignore whitespace, image diff, tools defined in `git config`, the terminal, the light theme and rebinding a shortcut.
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 33 | Settings → Tools → VS Code; open a modified file's diff and click the external-diff button. | VS Code opens a diff of the two versions (needs the `code` command installed). |
+| 34 | Same with FileMerge (macOS) and one more installed tool (Beyond Compare, Meld…). | The tool opens with both sides. |
+| 35 | In a merge conflict, Merge tool with VS Code; resolve and close the editor tab. | The file is marked resolved; the next conflict (or "All conflicts resolved") shows. Closing without resolving leaves it conflicted with a notice. |
+| 36 | No tool chosen and none in git config: click the external-diff button. | A message says to choose one, and Settings → Tools opens. |
+| 37 | Launch the built app from Finder (not a terminal) and repeat 33. | Same result: the tool is found even with Finder's short PATH. |
+| 38 | Open the terminal, run `vim`, `htop` or `less` on a long file; resize the panel and the window. | Full-screen programs draw correctly and follow the size; Escape goes to the program, not the app. |
+| 39 | Terminal with two repositories open: switch repository. | Each repository shows its own shells, still running. |
+| 40 | Settings → Tools → External terminal: iTerm / Warp / Ghostty (whatever is installed); palette → Open in external terminal. | That app opens in the repository folder. |
+| 41 | Theme: System, then change the OS appearance. | The app follows it live, graph and syntax colors included. |
+| 42 | Light theme: go through graph, diff (with word diff), blame, conflict editor, dialogs. | Everything is readable; no dark-only colors left. |
+| 43 | Rebind Push to a shortcut, use it; Reset all. | Push runs from the keys; after Reset all, defaults are back and Push has none. |
+
 ## Before merging into `main`
 
 - [ ] All of the above pass, or failures have an issue.

@@ -41,7 +41,7 @@
     if (!repo) return;
     selected = c;
     try {
-      const d = await getCommitFileDiff(repo.repoPath, c.oid, c.path, c.old_path);
+      const d = await getCommitFileDiff(repo.repoPath, c.oid, c.path, c.old_path, uiStore.ignoreWhitespace);
       if (selected === c) diff = d;
     } catch (e) {
       error = errorMessage(e);
@@ -115,7 +115,7 @@
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         {#if diff}
-          <DiffView files={diff.files} context={null} />
+          <DiffView files={diff.files} context={null} source={selected ? { kind: "commit", commit: selected.oid } : null} onoptions={() => selected && select(selected)} />
         {/if}
       </div>
     {/if}

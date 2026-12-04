@@ -13,7 +13,8 @@
   import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
   import { composeResolution, conflictCount, hasConflictMarkers } from "$lib/utils/conflict";
   import { displayContent } from "$lib/utils/diff-view";
-  import { AlertTriangle, Check, RotateCcw, FileWarning } from "lucide-svelte";
+  import { resolveInMergeTool } from "$lib/services/tools";
+  import { AlertTriangle, Check, RotateCcw, FileWarning, SquareArrowOutUpRight, Loader2 } from "lucide-svelte";
 
   type Block = Extract<ConflictSegment, { type: "conflict" }>;
 
@@ -29,8 +30,13 @@
   let manual = $state<string | null>(null);
   let baseOpen = $state<Set<number>>(new Set());
   let busy = $state(false);
+  /** The external merge tool is open on this file. */
+  let inTool = $state(false);
+  /** Bumped to read the file again (after the merge tool left it conflicted). */
+  let reload = $state(0);
 
   $effect(() => {
+    void reload;
     const p = path;
     const r = repo;
     file = null;
@@ -133,6 +139,18 @@
     }
   }
 
+  async function mergeTool() {
+    if (!repo || !path || busy) return;
+    const p = path;
+    busy = inTool = true;
+    try {
+      if (await resolveInMergeTool(p)) await afterResolved(p);
+      else reload++;
+    } finally {
+      busy = inTool = false;
+    }
+  }
+
   const save = () => act(() => saveConflictResolution(repo!.repoPath, path!, result));
   const takeSide = (side: "ours" | "theirs") => act(() => resolveConflictWith(repo!.repoPath, path!, side));
   const markAsIs = () => act(() => markConflictResolved(repo!.repoPath, path!));
@@ -159,6 +177,15 @@
         <div class="mt-1 text-[11px] text-text-muted">{i18n.t.rebaseSidesHint}</div>
       {/if}
     </div>
+    <button
+      onclick={mergeTool}
+      disabled={busy}
+      title={i18n.t.openMergeTool}
+      class="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-0.5 text-[11px] text-text-secondary hover:bg-bg-hover hover:text-text-primary disabled:opacity-40"
+    >
+      {#if inTool}<Loader2 size={11} class="animate-spin" />{:else}<SquareArrowOutUpRight size={11} />{/if}
+      {inTool ? i18n.t.mergeToolWaiting : i18n.t.openMergeTool}
+    </button>
   </div>
 
   {#if loadError}

@@ -10,7 +10,9 @@ export interface Token {
 /** Tokens per hunk, per line — parallel to `file.hunks[h].lines[l]`. */
 export type HighlightedFile = Token[][][];
 
-const THEME = "github-dark-default";
+/** Shiki theme per app theme. */
+const THEMES = { dark: "github-dark-default", light: "github-light-default" } as const;
+export type HighlightTheme = keyof typeof THEMES;
 /** Lines longer than this (minified code) are not tokenized. */
 const MAX_LINE_LENGTH = 1000;
 /** Files with more diff lines than this are shown without colors. */
@@ -79,7 +81,7 @@ function getHighlighter(): Promise<HighlighterCore> {
       import("shiki/engine/javascript"),
     ]);
     return createHighlighterCore({
-      themes: [import("shiki/themes/github-dark-default.mjs")],
+      themes: [import("shiki/themes/github-dark-default.mjs"), import("shiki/themes/github-light-default.mjs")],
       langs: [],
       // Pure-JS regex engine: no WebAssembly, which the app's CSP forbids.
       engine: createJavaScriptRegexEngine({ forgiving: true }),
@@ -101,7 +103,10 @@ export function languageFor(path: string, available: Record<string, unknown>): s
   return ext in available ? ext : null;
 }
 
-const cache = new WeakMap<FileDiff, Promise<HighlightedFile | null>>();
+const caches: Record<HighlightTheme, WeakMap<FileDiff, Promise<HighlightedFile | null>>> = {
+  dark: new WeakMap(),
+  light: new WeakMap(),
+};
 
 /**
  * Syntax-highlight a file diff. Each hunk's old side (context + removals) and
@@ -109,16 +114,17 @@ const cache = new WeakMap<FileDiff, Promise<HighlightedFile | null>>();
  * strings and comments inside a hunk get the right colors. Returns null when
  * the file is not highlightable (unknown language, too large, binary).
  */
-export function highlightFile(file: FileDiff): Promise<HighlightedFile | null> {
+export function highlightFile(file: FileDiff, theme: HighlightTheme = "dark"): Promise<HighlightedFile | null> {
+  const cache = caches[theme];
   let result = cache.get(file);
   if (!result) {
-    result = doHighlight(file).catch(() => null);
+    result = doHighlight(file, theme).catch(() => null);
     cache.set(file, result);
   }
   return result;
 }
 
-async function doHighlight(file: FileDiff): Promise<HighlightedFile | null> {
+async function doHighlight(file: FileDiff, theme: HighlightTheme): Promise<HighlightedFile | null> {
   if (file.is_binary || file.hunks.length === 0) return null;
   let total = 0;
   for (const h of file.hunks) total += h.lines.length;
@@ -137,7 +143,7 @@ async function doHighlight(file: FileDiff): Promise<HighlightedFile | null> {
     hl
       .codeToTokensBase(lines.join("\n"), {
         lang,
-        theme: THEME,
+        theme: THEMES[theme],
         tokenizeMaxLineLength: MAX_LINE_LENGTH,
       })
       .map((line) => line.map((t) => ({ content: t.content, color: t.color })));

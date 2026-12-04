@@ -16,6 +16,10 @@
   } from "$lib/services/repo-actions";
   import { EMPTY_FILTER, isFiltered } from "$lib/utils/graph-filter";
   import { fuzzyFilter } from "$lib/utils/fuzzy";
+  import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
+  import { themeStore } from "$lib/stores/theme.svelte";
+  import { openRepoInTerminal } from "$lib/services/tools";
+  import type { ShortcutId } from "$lib/utils/keymap";
   import { issueBranchName } from "$lib/utils/forge";
   import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
 
@@ -30,8 +34,8 @@
 
   const RECENT_KEY = "gitferrum-palette-recent";
   const MAX_RECENT = 5;
-  const isMac = navigator.platform.toLowerCase().includes("mac");
-  const mod = isMac ? "⌘" : "Ctrl+";
+  /** Shortcut shown next to an action (undefined when it has none). */
+  const key = (id: ShortcutId) => shortcutsStore.label(id) || undefined;
 
   let query = $state("");
   let active = $state(0);
@@ -96,21 +100,23 @@
       out.push({ id, label, group: "action", run, hint });
 
     if (repo) {
-      action("fetch", t.fetch, () => fetchAction());
-      action("pull", t.pull, () => pullAction());
-      action("push", t.push, () => pushAction());
-      action("commit", t.paletteCommit, () => (uiStore.commitDialogOpen = true), `${mod}↵`);
-      action("new-branch", t.createBranchTitle, () => (uiStore.createBranch = { startPoint: "", label: "HEAD" }));
+      action("fetch", t.fetch, () => fetchAction(), key("fetch"));
+      action("pull", t.pull, () => pullAction(), key("pull"));
+      action("push", t.push, () => pushAction(), key("push"));
+      action("commit", t.paletteCommit, () => (uiStore.commitDialogOpen = true), key("commit"));
+      action("new-branch", t.createBranchTitle, () => (uiStore.createBranch = { startPoint: "", label: "HEAD" }), key("newBranch"));
       action("merge", t.mergeBranches, () => (uiStore.mergeDialogOpen = {}));
-      if (repo.undo) action("undo", t.undoTooltip(describeUndo(repo.undo)), () => undoAction(), `${mod}Z`);
-      if (repo.redo) action("redo", t.redoTooltip(describeUndo(repo.redo)), () => redoAction());
+      if (repo.undo) action("undo", t.undoTooltip(describeUndo(repo.undo)), () => undoAction(), key("undo"));
+      if (repo.redo) action("redo", t.redoTooltip(describeUndo(repo.redo)), () => redoAction(), key("redo"));
       action("stash", t.paletteStash, () => stash(true));
       action("stash-pop", t.palettePopStash, () => stash(false));
-      action("search", t.searchCommits, () => uiStore.openSearch(), `${mod}F`);
-      action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true));
+      action("search", t.searchCommits, () => uiStore.openSearch(), key("search"));
+      action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true), key("filter"));
       if (isFiltered(repo.graphFilter)) action("clear-filters", t.clearFilters, () => setGraphFilter(repo, { ...EMPTY_FILTER }));
       action("only-mine", t.filterMine, () => setGraphFilter(repo, { ...repo.graphFilter, mine: !repo.graphFilter.mine }));
-      action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true));
+      action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true), key("showChanges"));
+      action("terminal", t.paletteToggleTerminal, () => (uiStore.terminalOpen = !uiStore.terminalOpen), key("toggleTerminal"));
+      action("external-terminal", t.openExternalTerminal, () => openRepoInTerminal());
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
       action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
       action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));
@@ -144,10 +150,17 @@
         }
       }
     }
-    action("open-repo", t.openRepository, openRepository, `${mod}O`);
+    action("open-repo", t.openRepository, openRepository, key("openRepo"));
     action("clone", t.cloneRepository, () => (uiStore.cloneDialogOpen = true));
-    action("sidebar", t.paletteToggleSidebar, () => uiStore.toggleSidebar());
-    action("settings", t.settings, () => (uiStore.settingsOpen = true));
+    action("sidebar", t.paletteToggleSidebar, () => uiStore.toggleSidebar(), key("toggleSidebar"));
+    action("settings", t.settings, () => (uiStore.settingsOpen = true), key("settings"));
+    action("theme", themeStore.resolved === "dark" ? t.paletteLightTheme : t.paletteDarkTheme, () =>
+      themeStore.set(themeStore.resolved === "dark" ? "light" : "dark"),
+    );
+    action("shortcuts", t.paletteShortcuts, () => {
+      uiStore.settingsTab = "shortcuts";
+      uiStore.settingsOpen = true;
+    });
     action("profiles", t.manageProfiles, () => {
       uiStore.settingsTab = "profiles";
       uiStore.settingsOpen = true;

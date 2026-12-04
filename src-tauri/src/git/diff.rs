@@ -24,12 +24,22 @@ fn run_diff(repo_path: &Path, args: &[&str]) -> Result<DiffResult, AppError> {
 
 const DIFF_FLAGS: [&str; 4] = ["--unified=3", "--no-color", "--no-ext-diff", "-M"];
 
+/// `-w`: compare lines ignoring all whitespace (indentation, trailing
+/// spaces, CRLF). Such a diff cannot be turned back into a patch, so hunk
+/// staging is off while it is shown.
+fn whitespace_flag(args: &mut Vec<&str>, ignore_whitespace: bool) {
+    if ignore_whitespace {
+        args.push("-w");
+    }
+}
+
 /// Get diff between two commits, a commit and its first parent, or the
 /// working directory and a commit.
 pub fn get_diff(
     repo_path: &Path,
     from_hash: Option<&str>,
     to_hash: Option<&str>,
+    ignore_whitespace: bool,
 ) -> Result<DiffResult, AppError> {
     let mut args: Vec<&str> = Vec::new();
     match (from_hash, to_hash) {
@@ -43,6 +53,7 @@ pub fn get_diff(
         (None, None) => args.push("diff"),
     }
     args.extend(DIFF_FLAGS);
+    whitespace_flag(&mut args, ignore_whitespace);
     run_diff(repo_path, &args)
 }
 
@@ -53,9 +64,11 @@ pub fn get_commit_file_diff(
     commit: &str,
     path: &str,
     old_path: Option<&str>,
+    ignore_whitespace: bool,
 ) -> Result<DiffResult, AppError> {
     let mut args = vec!["show", "--format=", "--diff-merges=first-parent"];
     args.extend(DIFF_FLAGS);
+    whitespace_flag(&mut args, ignore_whitespace);
     args.extend([commit, "--"]);
     if let Some(old) = old_path {
         args.push(old);
@@ -88,6 +101,16 @@ pub fn get_file_diff(
     old_path: Option<&str>,
     kind: ChangeKind,
 ) -> Result<DiffResult, AppError> {
+    get_file_diff_with(repo_path, path, old_path, kind, false)
+}
+
+pub fn get_file_diff_with(
+    repo_path: &Path,
+    path: &str,
+    old_path: Option<&str>,
+    kind: ChangeKind,
+    ignore_whitespace: bool,
+) -> Result<DiffResult, AppError> {
     let mut args: Vec<&str> = Vec::new();
     match kind {
         ChangeKind::Staged => args.extend(["diff", "--cached"]),
@@ -95,6 +118,7 @@ pub fn get_file_diff(
         ChangeKind::Untracked => args.extend(["diff", "--no-index"]),
     }
     args.extend(DIFF_FLAGS);
+    whitespace_flag(&mut args, ignore_whitespace);
     args.push("--");
     match kind {
         ChangeKind::Untracked => args.extend(["/dev/null", path]),
@@ -392,7 +416,7 @@ new file mode 100644
     fn test_get_diff_on_fixture() {
         let path = fixture_path();
         // Diff working directory vs HEAD (should have unstaged changes)
-        let result = get_diff(&path, None, None).unwrap();
+        let result = get_diff(&path, None, None, false).unwrap();
         // We have unstaged modifications to file1.txt
         assert!(
             result.files.iter().any(|f| f.path == "file1.txt"),
@@ -416,7 +440,7 @@ new file mode 100644
             .collect();
 
         if hashes.len() == 2 {
-            let result = get_diff(&path, Some(hashes[1]), Some(hashes[0])).unwrap();
+            let result = get_diff(&path, Some(hashes[1]), Some(hashes[0]), false).unwrap();
             assert!(
                 !result.files.is_empty(),
                 "Diff between commits should have files"
@@ -467,8 +491,48 @@ new file mode 100644
             .output()
             .unwrap();
         let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let result = get_diff(&path, Some(&root), None).unwrap();
+        let result = get_diff(&path, Some(&root), None, false).unwrap();
         assert!(result.files.iter().any(|f| f.path == "README.md"));
+    }
+
+    #[test]
+    fn test_ignore_whitespace() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let git = |args: &[&str]| {
+            assert!(Command::new("git")
+                .current_dir(p)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(p.join("a.txt"), "fn x() {\nbody\n}\nkeep\n").unwrap();
+        git(&["add", "."]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "1",
+        ]);
+        // Re-indent one line and really change another.
+        std::fs::write(p.join("a.txt"), "fn x() {\n    body\n}\nchanged\n").unwrap();
+
+        let all = get_file_diff_with(p, "a.txt", None, ChangeKind::Unstaged, false).unwrap();
+        assert_eq!(all.stats.insertions, 2);
+        let ws = get_file_diff_with(p, "a.txt", None, ChangeKind::Unstaged, true).unwrap();
+        assert_eq!(ws.stats.insertions, 1);
+        assert_eq!(ws.stats.deletions, 1);
+
+        // Only whitespace changed: no hunks left.
+        std::fs::write(p.join("a.txt"), "fn x() {\n    body\n}\nkeep\n").unwrap();
+        let only_ws = get_diff(p, None, None, true).unwrap();
+        assert_eq!(only_ws.stats.insertions + only_ws.stats.deletions, 0);
     }
 
     #[test]

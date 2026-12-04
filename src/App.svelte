@@ -8,7 +8,10 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { setupWatcher } from "$lib/services/watcher";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession, fetchAction, undoAction, redoAction } from "$lib/services/repo-actions";
+  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession, fetchAction, pullAction, pushAction, undoAction, redoAction } from "$lib/services/repo-actions";
+  import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
+  import { comboFromEvent, hasCommandModifier, isMac, type ShortcutId } from "$lib/utils/keymap";
+  import "$lib/stores/theme.svelte";
   import { listenNetworkProgress } from "$lib/services/network";
 
   // Restore previous session on startup (once)
@@ -74,53 +77,53 @@
     return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
   }
 
-  // Global keyboard shortcuts
+  async function openRepository() {
+    const selected = await open({ directory: true, multiple: false });
+    if (!selected) return;
+    const path = typeof selected === "string" ? selected : selected[0];
+    if (path) await openAndLoadRepo(path);
+  }
+
+  /** What each configurable shortcut does; false = not available now. */
+  const actions: Record<ShortcutId, () => unknown | false> = {
+    palette: () => (uiStore.paletteOpen = !uiStore.paletteOpen),
+    openRepo: () => openRepository(),
+    commit: () => repoStore.isRepoOpen && (uiStore.commitDialogOpen = true),
+    search: () => repoStore.isRepoOpen && uiStore.openSearch(),
+    undo: () => repoStore.isRepoOpen && undoAction(),
+    redo: () => repoStore.isRepoOpen && redoAction(),
+    fetch: () => repoStore.isRepoOpen && fetchAction(),
+    pull: () => repoStore.isRepoOpen && pullAction(),
+    push: () => repoStore.isRepoOpen && pushAction(),
+    newBranch: () => repoStore.isRepoOpen && (uiStore.createBranch = { startPoint: "", label: "HEAD" }),
+    toggleSidebar: () => repoStore.isRepoOpen && uiStore.toggleSidebar(),
+    toggleTerminal: () => repoStore.isRepoOpen && (uiStore.terminalOpen = !uiStore.terminalOpen),
+    showChanges: () => {
+      if (!repoStore.isRepoOpen) return false;
+      uiStore.detailPaneOpen = false;
+      uiStore.changesPanelOpen = true;
+    },
+    filter: () => repoStore.isRepoOpen && (uiStore.filterBarOpen = !uiStore.filterBarOpen),
+    settings: () => (uiStore.settingsOpen = true),
+  };
+
+  // Global keyboard shortcuts (configurable in Settings → Shortcuts)
   async function handleKeydown(e: KeyboardEvent) {
-    const mod = e.metaKey || e.ctrlKey;
-
-    // Cmd+K or Shift+Cmd+P: command palette
-    if (mod && (e.key.toLowerCase() === "k" || (e.shiftKey && e.key.toLowerCase() === "p"))) {
-      e.preventDefault();
-      uiStore.paletteOpen = !uiStore.paletteOpen;
+    if (shortcutsStore.recording) return;
+    const combo = comboFromEvent(e);
+    const id = combo ? shortcutsStore.match(combo) : null;
+    if (id && combo) {
+      const target = e.target as HTMLElement | null;
+      // Text fields keep their own undo and plain typing.
+      if (isTextInput(target) && (id === "undo" || id === "redo" || !hasCommandModifier(combo))) return;
+      // In the terminal, Ctrl+letter belongs to the shell (off macOS).
+      if (target?.closest("[data-terminal-panel]") && id !== "toggleTerminal" && !isMac()) return;
+      if (actions[id]() !== false) e.preventDefault();
       return;
     }
 
-    // Cmd+O: Open repository (adds, doesn't replace)
-    if (mod && e.key === "o") {
-      e.preventDefault();
-      const selected = await open({ directory: true, multiple: false });
-      if (!selected) return;
-      const path = typeof selected === "string" ? selected : selected[0];
-      if (!path) return;
-      await openAndLoadRepo(path);
-      return;
-    }
-
-    // Cmd+Z / Shift+Cmd+Z: undo / redo the last git action. Text fields
-    // keep their own undo.
-    if (mod && e.key.toLowerCase() === "z" && repoStore.isRepoOpen && !isTextInput(e.target)) {
-      e.preventDefault();
-      if (e.shiftKey) await redoAction();
-      else await undoAction();
-      return;
-    }
-
-    // Cmd+F: Search commits
-    if (mod && e.key === "f" && repoStore.isRepoOpen) {
-      e.preventDefault();
-      uiStore.openSearch();
-      return;
-    }
-
-    // Cmd+Enter: Open commit dialog
-    if (mod && e.key === "Enter" && repoStore.isRepoOpen) {
-      e.preventDefault();
-      uiStore.commitDialogOpen = true;
-      return;
-    }
-
-    // Escape: Close detail pane or commit dialog
-    if (e.key === "Escape") {
+    // Escape: Close detail pane or commit dialog (the terminal keeps its own Escape)
+    if (e.key === "Escape" && !(e.target as HTMLElement | null)?.closest?.("[data-terminal-panel]")) {
       if (uiStore.commitDialogOpen) {
         uiStore.commitDialogOpen = false;
       } else if (uiStore.detailPaneOpen) {

@@ -130,11 +130,13 @@ pub async fn get_diff(
     repo_path: String,
     from_hash: Option<String>,
     to_hash: Option<String>,
+    ignore_whitespace: Option<bool>,
 ) -> Result<DiffResult, AppError> {
     crate::git::diff::get_diff(
         &PathBuf::from(&repo_path),
         from_hash.as_deref(),
         to_hash.as_deref(),
+        ignore_whitespace.unwrap_or(false),
     )
 }
 
@@ -144,8 +146,15 @@ pub async fn get_file_diff(
     path: String,
     old_path: Option<String>,
     kind: crate::git::diff::ChangeKind,
+    ignore_whitespace: Option<bool>,
 ) -> Result<DiffResult, AppError> {
-    crate::git::diff::get_file_diff(&PathBuf::from(&repo_path), &path, old_path.as_deref(), kind)
+    crate::git::diff::get_file_diff_with(
+        &PathBuf::from(&repo_path),
+        &path,
+        old_path.as_deref(),
+        kind,
+        ignore_whitespace.unwrap_or(false),
+    )
 }
 
 /// Stage, unstage or discard one hunk, or only some of its lines.
@@ -728,6 +737,7 @@ pub async fn get_commit_file_diff(
     commit: String,
     path: String,
     old_path: Option<String>,
+    ignore_whitespace: Option<bool>,
 ) -> Result<DiffResult, AppError> {
     blocking(move || {
         crate::git::diff::get_commit_file_diff(
@@ -735,6 +745,7 @@ pub async fn get_commit_file_diff(
             &commit,
             &path,
             old_path.as_deref(),
+            ignore_whitespace.unwrap_or(false),
         )
     })
     .await
@@ -1031,4 +1042,104 @@ pub async fn get_reflog(
         crate::git::reflog::reflog(&path(&repo_path), refname.as_deref(), limit.unwrap_or(500))
     })
     .await
+}
+
+// ─── Image diff, external tools, terminal ───
+
+/// A file's bytes as base64 (working tree when `rev` is None, the index
+/// when it is ""), or None when the file is not there.
+#[tauri::command]
+pub async fn read_file_bytes(
+    repo_path: String,
+    rev: Option<String>,
+    path: String,
+) -> Result<Option<String>, AppError> {
+    use base64::Engine;
+    blocking(move || {
+        let bytes =
+            crate::git::tools::read_file_bytes(&PathBuf::from(repo_path), rev.as_deref(), &path)?;
+        Ok(bytes.map(|b| base64::engine::general_purpose::STANDARD.encode(b)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_difftool(
+    repo_path: String,
+    target: crate::git::tools::DiffTarget,
+    path: String,
+    old_path: Option<String>,
+    tool: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::tools::open_difftool(
+            &PathBuf::from(repo_path),
+            &target,
+            &path,
+            old_path.as_deref(),
+            tool.as_deref(),
+        )
+    })
+    .await
+}
+
+/// Runs until the merge tool is closed; true when the file is resolved.
+#[tauri::command]
+pub async fn run_mergetool(
+    repo_path: String,
+    path: String,
+    tool: Option<String>,
+) -> Result<bool, AppError> {
+    blocking(move || {
+        crate::git::tools::run_mergetool(&PathBuf::from(repo_path), &path, tool.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_external_terminal(path: String, app: Option<String>) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::tools::open_external_terminal(&PathBuf::from(path), app.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn terminal_open<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    terminals: tauri::State<'_, crate::terminal::Terminals>,
+    cwd: String,
+    cols: u16,
+    rows: u16,
+    shell: Option<String>,
+) -> Result<u32, AppError> {
+    terminals.open(app, &PathBuf::from(cwd), cols, rows, shell.as_deref())
+}
+
+#[tauri::command]
+pub async fn terminal_write(
+    terminals: tauri::State<'_, crate::terminal::Terminals>,
+    id: u32,
+    data: String,
+) -> Result<(), AppError> {
+    terminals.write(id, &data)
+}
+
+#[tauri::command]
+pub async fn terminal_resize(
+    terminals: tauri::State<'_, crate::terminal::Terminals>,
+    id: u32,
+    cols: u16,
+    rows: u16,
+) -> Result<(), AppError> {
+    terminals.resize(id, cols, rows)
+}
+
+#[tauri::command]
+pub async fn terminal_close(
+    terminals: tauri::State<'_, crate::terminal::Terminals>,
+    id: u32,
+) -> Result<(), AppError> {
+    terminals.close(id);
+    Ok(())
 }

@@ -83,8 +83,9 @@ export async function getDiff(
   repoPath: string,
   fromHash?: string,
   toHash?: string,
+  ignoreWhitespace = false,
 ): Promise<DiffResult> {
-  return invoke<DiffResult>("get_diff", { repoPath, fromHash, toHash });
+  return invoke<DiffResult>("get_diff", { repoPath, fromHash, toHash, ignoreWhitespace });
 }
 
 /** Diff of one working-copy file; `oldPath` is the source of a rename. */
@@ -93,8 +94,9 @@ export async function getFileDiff(
   path: string,
   kind: ChangeKind,
   oldPath: string | null = null,
+  ignoreWhitespace = false,
 ): Promise<DiffResult> {
-  return invoke<DiffResult>("get_file_diff", { repoPath, path, oldPath, kind });
+  return invoke<DiffResult>("get_file_diff", { repoPath, path, oldPath, kind, ignoreWhitespace });
 }
 
 /** Stage/unstage/discard a hunk, or only `lines` (indices into the hunk). */
@@ -338,8 +340,9 @@ export async function getCommitFileDiff(
   commit: string,
   path: string,
   oldPath: string | null,
+  ignoreWhitespace = false,
 ): Promise<DiffResult> {
-  return invoke<DiffResult>("get_commit_file_diff", { repoPath, commit, path, oldPath });
+  return invoke<DiffResult>("get_commit_file_diff", { repoPath, commit, path, oldPath, ignoreWhitespace });
 }
 
 // ─── Hosting services: GitHub, GitLab, Bitbucket ───
@@ -507,4 +510,49 @@ export async function bisectReset(repoPath: string): Promise<void> {
 
 export async function getReflog(repoPath: string, refname?: string, limit?: number): Promise<ReflogEntry[]> {
   return invoke<ReflogEntry[]>("get_reflog", { repoPath, refname: refname ?? null, limit: limit ?? null });
+}
+
+// ─── Image diff, external tools, terminal ───
+
+/** A file's bytes as base64: working tree (`rev` null), index (""), or a commit. Null if absent. */
+export async function readFileBytes(repoPath: string, rev: string | null, path: string): Promise<string | null> {
+  return invoke<string | null>("read_file_bytes", { repoPath, rev, path });
+}
+
+export type DiffToolTarget = { kind: "commit"; commit: string } | { kind: "staged" } | { kind: "unstaged" };
+
+/** Open one file's change in the external diff tool (`tool` "" = git config). */
+export async function openDifftool(
+  repoPath: string,
+  target: DiffToolTarget,
+  path: string,
+  oldPath: string | null,
+  tool: string,
+): Promise<void> {
+  return invoke("open_difftool", { repoPath, target, path, oldPath, tool: tool || null });
+}
+
+/** Resolve a conflicted file in the external merge tool; true once resolved. */
+export async function runMergetool(repoPath: string, path: string, tool: string): Promise<boolean> {
+  return invoke<boolean>("run_mergetool", { repoPath, path, tool: tool || null });
+}
+
+export async function openExternalTerminal(path: string, app: string): Promise<void> {
+  return invoke("open_external_terminal", { path, app: app || null });
+}
+
+export async function terminalOpen(cwd: string, cols: number, rows: number, shell: string): Promise<number> {
+  return invoke<number>("terminal_open", { cwd, cols, rows, shell: shell || null });
+}
+
+export async function terminalWrite(id: number, data: string): Promise<void> {
+  return invoke("terminal_write", { id, data });
+}
+
+export async function terminalResize(id: number, cols: number, rows: number): Promise<void> {
+  return invoke("terminal_resize", { id, cols, rows });
+}
+
+export async function terminalClose(id: number): Promise<void> {
+  return invoke("terminal_close", { id });
 }

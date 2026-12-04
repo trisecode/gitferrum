@@ -9,12 +9,33 @@
     supportsPartialStaging,
     displayContent,
     countLines,
+    hunkWordDiff,
+    markRanges,
+    imageType,
+    type DiffSource,
+    type Range,
   } from "$lib/utils/diff-view";
+  import { reloadDiff } from "$lib/services/repo-actions";
+  import { canOpenDiffTool, openInDiffTool } from "$lib/services/tools";
+  import ImageDiff from "./ImageDiff.svelte";
+  import { themeStore } from "$lib/stores/theme.svelte";
   import { highlightFile, type HighlightedFile, type Token } from "$lib/utils/highlight";
   import ConfirmDialog from "../ConfirmDialog.svelte";
-  import { Plus, Minus, Trash2, X } from "lucide-svelte";
+  import { Plus, Minus, Trash2, X, SquareArrowOutUpRight } from "lucide-svelte";
 
-  let { files, context = null }: { files: FileDiff[]; context?: DiffContext | null } = $props();
+  let {
+    files,
+    context = null,
+    source = null,
+    onoptions,
+  }: {
+    files: FileDiff[];
+    context?: DiffContext | null;
+    /** Where the files come from: needed for images and external tools. */
+    source?: DiffSource | null;
+    /** Diff options changed; the owner reloads (default: the detail pane's diff). */
+    onoptions?: () => void;
+  } = $props();
 
   /** Lines rendered before the user asks for the rest. */
   const LINE_BUDGET = 2000;
@@ -32,12 +53,13 @@
   // New diff → reset selection and recompute colors.
   $effect(() => {
     const current = files;
+    const theme = themeStore.resolved;
     selection = null;
     anchor = null;
     showAll = false;
     highlights = [];
     current.forEach((file, i) => {
-      highlightFile(file).then((h) => {
+      highlightFile(file, theme).then((h) => {
         if (files === current) highlights[i] = h;
       });
     });
@@ -57,8 +79,24 @@
     });
   });
 
+  /** Changed words per line, per visible hunk ("file:hunk" → line → ranges). */
+  let wordMarks = $derived.by(() => {
+    const out = new Map<string, Map<number, Range[]>>();
+    if (!uiStore.wordDiff) return out;
+    files.forEach((file, f) => {
+      for (const h of visibleHunks[f] ?? []) out.set(`${f}:${h}`, hunkWordDiff(file.hunks[h].lines));
+    });
+    return out;
+  });
+
+  function setOption(apply: () => void, reload: boolean) {
+    apply();
+    if (reload) (onoptions ?? (() => reloadDiff()))();
+  }
+
   function actionsFor(file: FileDiff): HunkAction[] {
-    if (!context || !supportsPartialStaging(file)) return [];
+    // A whitespace-blind diff does not match the file byte for byte.
+    if (!context || !supportsPartialStaging(file) || uiStore.ignoreWhitespace) return [];
     if (context.kind === "unstaged") return ["stage", "discard"];
     if (context.kind === "staged") return ["unstage"];
     return [];
@@ -124,7 +162,8 @@
 
 {#snippet code(fileIdx: number, hunkIdx: number, lineIdx: number, line: DiffLine)}
   {@const tokens = tokensFor(fileIdx, hunkIdx, lineIdx)}
-  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">{#if tokens}{#each tokens as t}<span style:color={t.color}>{t.content}</span>{/each}{:else}{displayContent(line.content)}{/if}{#if line.no_eol}<span class="ml-1 select-none text-text-muted" title="No newline at end of file">⏎̸</span>{/if}</span>
+  {@const marks = line.kind === "context" ? undefined : wordMarks.get(`${fileIdx}:${hunkIdx}`)?.get(lineIdx)}
+  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">{#if marks}{#each markRanges(tokens ?? [{ content: displayContent(line.content) }], marks) as t}<span style:color={t.color} class={t.mark ? (line.kind === "add" ? "word-add" : "word-remove") : undefined}>{t.content}</span>{/each}{:else if tokens}{#each tokens as t}<span style:color={t.color}>{t.content}</span>{/each}{:else}{displayContent(line.content)}{/if}{#if line.no_eol}<span class="ml-1 select-none text-text-muted" title="No newline at end of file">⏎̸</span>{/if}</span>
 {/snippet}
 
 {#snippet gutter(fileIdx: number, hunkIdx: number, lineIdx: number, lines: DiffLine[], selectable: boolean, numbers: (number | null)[])}
@@ -146,8 +185,29 @@
 
 <div class="p-3">
   <!-- View mode -->
-  {#if files.some((f) => f.hunks.length > 0)}
-    <div class="mb-2 flex items-center justify-end gap-1 text-[11px]">
+  <!-- Kept while whitespace is ignored, even with nothing left to show, so it can be turned off. -->
+  {#if files.length > 0 || uiStore.ignoreWhitespace}
+    <div class="mb-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px]">
+      <label class="flex cursor-pointer items-center gap-1 text-text-secondary hover:text-text-primary" title={i18n.t.ignoreWhitespaceHint}>
+        <input
+          type="checkbox"
+          data-diff-option="ignore-whitespace"
+          checked={uiStore.ignoreWhitespace}
+          onchange={(e) => setOption(() => uiStore.setIgnoreWhitespace(e.currentTarget.checked), true)}
+          class="h-3 w-3 accent-accent"
+        />
+        {i18n.t.ignoreWhitespace}
+      </label>
+      <label class="flex cursor-pointer items-center gap-1 text-text-secondary hover:text-text-primary" title={i18n.t.wordDiffHint}>
+        <input
+          type="checkbox"
+          data-diff-option="word-diff"
+          checked={uiStore.wordDiff}
+          onchange={(e) => setOption(() => uiStore.setWordDiff(e.currentTarget.checked), false)}
+          class="h-3 w-3 accent-accent"
+        />
+        {i18n.t.wordDiff}
+      </label>
       <div class="flex overflow-hidden rounded border border-border">
         <button
           class="px-2 py-0.5 transition-colors hover:bg-bg-hover"
@@ -167,20 +227,36 @@
     </div>
   {/if}
 
-  {#if context && files.length === 0}
+  {#if files.length === 0 && uiStore.ignoreWhitespace}
+    <div data-whitespace-only class="py-6 text-center text-xs text-text-muted">{i18n.t.whitespaceOnlyAll}</div>
+  {:else if context && files.length === 0}
     <div class="py-6 text-center text-xs text-text-muted">{i18n.t.noChangesInFile}</div>
   {/if}
 
   {#each files as file, fileIdx}
     {@const actions = actionsFor(file)}
-    {#if file.is_binary}
+    {#if file.is_binary && source && imageType(file.path)}
+      <ImageDiff {file} {source} />
+    {:else if file.is_binary}
       <div class="mb-4 rounded bg-bg-tertiary px-3 py-2 text-xs text-text-muted">
         {file.path} — {i18n.t.binary}
       </div>
+    {:else if file.hunks.length === 0 && uiStore.ignoreWhitespace}
+      <div data-whitespace-only class="mb-4 rounded bg-bg-tertiary px-3 py-2 text-xs text-text-muted">
+        {file.path} — {i18n.t.whitespaceOnly}
+      </div>
     {:else if file.hunks.length > 0}
       <div class="mb-4">
-        <div class="mb-1 rounded-t bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">
-          {#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}
+        <div class="mb-1 flex items-center gap-2 rounded-t bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">
+          <span class="min-w-0 flex-1 truncate">{#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}</span>
+          {#if canOpenDiffTool(source)}
+            <button
+              onclick={() => openInDiffTool(file, source!)}
+              title={i18n.t.openDiffTool}
+              aria-label={i18n.t.openDiffTool}
+              class="shrink-0 rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            ><SquareArrowOutUpRight size={11} /></button>
+          {/if}
         </div>
 
         {#each visibleHunks[fileIdx] ?? [] as hunkIdx (file.hunks[hunkIdx].header)}
@@ -282,8 +358,16 @@
 {/if}
 
 <style>
+  .word-add {
+    background-color: color-mix(in srgb, var(--color-diff-add) 35%, transparent);
+    border-radius: 2px;
+  }
+  .word-remove {
+    background-color: color-mix(in srgb, var(--color-diff-remove) 35%, transparent);
+    border-radius: 2px;
+  }
   .selected-line {
     box-shadow: inset 3px 0 0 var(--color-accent);
-    background-color: rgba(249, 115, 22, 0.18) !important;
+    background-color: color-mix(in srgb, var(--color-accent) 18%, transparent) !important;
   }
 </style>

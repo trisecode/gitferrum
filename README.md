@@ -40,7 +40,11 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Changes Panel** - View staged, modified, and untracked files with one-click staging and inline commit
 - **Discard Changes** - Discard individual file changes via right-click context menu or discard all unstaged/untracked changes at once, with confirmation dialog
 - **Smart Push** - Automatically detects when a branch has no upstream and offers to create it on the remote
-- **Diff Viewer** - Unified diff view with syntax-colored additions/deletions and line numbers
+- **Diff Viewer** - Unified or side-by-side diff with syntax colors, changed words highlighted inside each line, and an "ignore whitespace" option
+- **Image Diff** - Changed images (PNG, JPEG, GIF, WebP, SVG…) side by side, as a swipe or as an onion skin, with size and dimensions
+- **External Tools** - Open any change in your diff tool and resolve conflicts in your merge tool (VS Code, FileMerge, Beyond Compare, KDiff3, Meld, P4Merge, Sublime Merge, or whatever `git config` names)
+- **Integrated Terminal** - Shells in the repository under the graph, several per repository, plus "open in external terminal"
+- **Light & Dark Themes** - Dark, light, or follow the system
 - **Clone Repositories** - Clone from any URL directly from the app
 - **Branch Management** - Create (at HEAD or any commit), rename, delete (local and remote), merge, and checkout branches
 - **Tag Management** - Create (lightweight, annotated and signed), delete (local and remote) tags
@@ -64,7 +68,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
 - **File Watcher** - Automatic status refresh when files change externally (500ms debounce)
 - **Multi-Language** - English, Spanish, and Portuguese with auto-detection
-- **Keyboard Shortcuts** - `Cmd+K` command palette, `Cmd+O` open repo, `Cmd+F` search, `Cmd+Z` / `Shift+Cmd+Z` undo / redo, `Cmd+Enter` commit, `Escape` close panels
+- **Keyboard Shortcuts** - All configurable in Settings → Shortcuts. Defaults: `Cmd+K` command palette, `Cmd+O` open repo, `Cmd+F` search, `Cmd+Z` / `Shift+Cmd+Z` undo / redo, `Cmd+Enter` commit, `Shift+Cmd+F` fetch, `Shift+Cmd+L` pull, `Shift+Cmd+B` new branch, `Cmd+B` sidebar, ``Ctrl+` `` terminal, `Cmd+,` settings, `Escape` close panels (push has none until you choose one)
 
 ## Tech Stack
 

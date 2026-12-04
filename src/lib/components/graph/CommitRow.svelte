@@ -105,19 +105,19 @@
     box-shadow: inset 3px 0 0 var(--color-accent);
   }
   .search-match {
-    box-shadow: inset -3px 0 0 #facc15;
-    background-color: rgba(250, 204, 21, 0.08);
+    box-shadow: inset -3px 0 0 var(--search-match);
+    background-color: color-mix(in srgb, var(--search-match) 8%, transparent);
   }
   :global(.ref-local) {
-    background-color: rgba(249, 115, 22, 0.2);
-    color: #f97316;
+    background-color: color-mix(in srgb, var(--ref-local) 20%, transparent);
+    color: var(--ref-local);
   }
   :global(.ref-remote) {
-    background-color: rgba(59, 130, 246, 0.2);
-    color: #60a5fa;
+    background-color: color-mix(in srgb, var(--ref-remote) 20%, transparent);
+    color: var(--ref-remote);
   }
   :global(.ref-tag) {
-    background-color: rgba(234, 179, 8, 0.2);
-    color: #facc15;
+    background-color: color-mix(in srgb, var(--ref-tag) 20%, transparent);
+    color: var(--ref-tag);
   }
 </style>

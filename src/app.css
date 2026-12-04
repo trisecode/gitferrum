@@ -20,6 +20,49 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+/* Colours that are not part of the Tailwind theme. */
+:root {
+  --ref-local: #f97316;
+  --ref-remote: #60a5fa;
+  --ref-tag: #facc15;
+  --search-match: #facc15;
+  --blame-age: 56 139 253;
+}
+
+/* Light theme: the same names, light values. Tailwind utilities read these
+   variables, so components switch without knowing about themes. */
+:root[data-theme="light"] {
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #f5f6f8;
+  --color-bg-tertiary: #eaecf0;
+  --color-bg-hover: #e1e4ea;
+  --color-accent: #ea580c;
+  --color-accent-hover: #f97316;
+  --color-text-primary: #1e2330;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-border: #d6dae2;
+  --color-border-active: #9aa3b2;
+  --color-diff-add: #15803d;
+  --color-diff-add-bg: rgba(34, 197, 94, 0.13);
+  --color-diff-remove: #b91c1c;
+  --color-diff-remove-bg: rgba(239, 68, 68, 0.11);
+  /* Tailwind palette colours used for status text: darker on white. */
+  --color-yellow-300: #a16207;
+  --color-yellow-400: #a16207;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-blue-400: #2563eb;
+  --color-purple-400: #7e22ce;
+  --ref-local: #c2410c;
+  --ref-remote: #1d4ed8;
+  --ref-tag: #a16207;
+  --search-match: #ca8a04;
+  --blame-age: 37 99 235;
+}
+
 html,
 body,
 #app {

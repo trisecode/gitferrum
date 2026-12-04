@@ -11,6 +11,7 @@
   import DetailPane from "./detail/DetailPane.svelte";
   import ChangesPanel from "./ChangesPanel.svelte";
   import StatusBar from "./StatusBar.svelte";
+  import TerminalPanel from "./TerminalPanel.svelte";
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import CommitDialog from "./CommitDialog.svelte";
   import CloneDialog from "./CloneDialog.svelte";
@@ -184,7 +185,12 @@
 {:else}
   <div class="app-shell" class:no-transition={resizing} style:grid-template-columns={gridColumns}>
     <Sidebar />
-    <CenterPane />
+    <div class="flex min-h-0 min-w-0 flex-col overflow-hidden">
+      <CenterPane />
+      {#if uiStore.terminalOpen}
+        <TerminalPanel />
+      {/if}
+    </div>
 
     {#if uiStore.detailPaneOpen}
       <DetailPane />

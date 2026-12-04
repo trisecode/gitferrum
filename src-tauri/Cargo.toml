@@ -35,6 +35,10 @@ tauri-plugin-process = "2.3.1"
 # the crypto provider (installed at first use, like the updater does).
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# Image diff: file bytes go to the webview as base64.
+base64 = "0.22"
+# Integrated terminal.
+portable-pty = "0.9"
 # End-to-end test bridge only.
 tiny_http = { version = "0.12", optional = true }
 

@@ -63,12 +63,15 @@ export function installE2EBridge() {
     { shouldMockEvents: true },
   );
 
-  // Forward events the backend emitted (file watcher, network progress).
+  // Forward events the backend emitted (file watcher, network progress,
+  // terminal output), in order, each once.
+  let after = 0;
   const poll = async () => {
     try {
-      const res = await fetch("/__e2e/events");
-      const events: { event: string; payload: unknown }[] = await res.json();
-      for (const e of events) {
+      const res = await fetch(`/__e2e/events?after=${after}`);
+      const body: { next: number; events: { event: string; payload: unknown }[] } = await res.json();
+      after = body.next;
+      for (const e of body.events) {
         await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", e);
       }
     } catch {

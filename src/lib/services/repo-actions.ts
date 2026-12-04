@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -125,7 +125,23 @@ export function openConflictEditor(path: string): void {
 export async function reloadFileDiff(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
   const ctx = repo?.diffContext;
   if (!repo || !ctx) return;
-  repo.diff = await getFileDiff(repo.repoPath, ctx.path, ctx.kind, ctx.oldPath);
+  repo.diff = await getFileDiff(repo.repoPath, ctx.path, ctx.kind, ctx.oldPath, uiStore.ignoreWhitespace);
+}
+
+/** Re-read whatever diff the detail pane shows (after a diff option changed). */
+export async function reloadDiff(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
+  if (!repo) return;
+  try {
+    if (repo.selectedCommit) {
+      const oid = repo.selectedCommit.oid;
+      const diff = await getDiff(repo.repoPath, oid, undefined, uiStore.ignoreWhitespace);
+      if (repo.selectedCommit?.oid === oid) repo.diff = diff;
+    } else {
+      await reloadFileDiff(repo);
+    }
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+  }
 }
 
 /**

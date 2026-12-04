@@ -11,6 +11,18 @@ export const LANE_COLORS = [
   "#f472b6", // pink
 ];
 
+/** Same hues, deep enough to read on a white background. */
+export const LANE_COLORS_LIGHT = [
+  "#ea580c",
+  "#0284c7",
+  "#7c3aed",
+  "#16a34a",
+  "#e11d48",
+  "#ca8a04",
+  "#0d9488",
+  "#db2777",
+];
+
 export const ROW_HEIGHT = 32;
 export const LANE_WIDTH = 20;
 export const NODE_RADIUS = 4;
@@ -20,8 +32,9 @@ export const MAX_GRAPH_WIDTH = 320;
 /** Rows rendered above and below the viewport. */
 export const OVERSCAN_ROWS = 15;
 
-export function laneColor(index: number): string {
-  return LANE_COLORS[index % LANE_COLORS.length];
+export function laneColor(index: number, light = false): string {
+  const colors = light ? LANE_COLORS_LIGHT : LANE_COLORS;
+  return colors[index % colors.length];
 }
 
 export function laneX(column: number): number {

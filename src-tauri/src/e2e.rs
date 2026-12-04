@@ -3,7 +3,8 @@
 //! can call them. Only built with the `e2e` feature.
 //!
 //! - `POST /invoke` `{"cmd": "...", "args": {...}}` → `{"ok": value}` or `{"err": value}`
-//! - `GET /events` → events the backend emitted since the last call
+//! - `GET /events?after=N` → `{"next": M, "events": [...]}`: events numbered
+//!   above N (kept for a while, so several readers never take each other's)
 //! - `POST /reset` → close every open repository (between tests)
 
 use crate::state::AppState;
@@ -14,11 +15,17 @@ use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INV
 use tauri::webview::InvokeRequest;
 use tauri::{Listener, Manager, WebviewWindowBuilder};
 
-const EVENTS: &[&str] = &["repo-changed", "network-progress"];
+const EVENTS: &[&str] = &[
+    "repo-changed",
+    "network-progress",
+    "terminal-output",
+    "terminal-exit",
+];
 
 pub fn serve(addr: &str) {
     let app = mock_builder()
         .manage(AppState::new())
+        .manage(crate::terminal::Terminals::default())
         .invoke_handler(crate::app_commands!())
         .build(mock_context(noop_assets()))
         .expect("build mock app");
@@ -26,7 +33,7 @@ pub fn serve(addr: &str) {
         .build()
         .expect("build mock window");
 
-    let queue: Arc<Mutex<Vec<serde_json::Value>>> = Arc::default();
+    let queue: Arc<Mutex<EventLog>> = Arc::default();
     for name in EVENTS {
         let q = queue.clone();
         let name = name.to_string();
@@ -51,7 +58,14 @@ pub fn serve(addr: &str) {
             let _ = req.as_reader().read_to_string(&mut body);
             let reply = match (req.method().as_str(), req.url()) {
                 ("POST", "/invoke") => invoke(&webview, &body),
-                ("GET", "/events") => serde_json::Value::Array(std::mem::take(&mut *queue.lock())),
+                ("GET", url) if url.starts_with("/events") => {
+                    let after = url
+                        .split("after=")
+                        .nth(1)
+                        .and_then(|n| n.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    queue.lock().since(after)
+                }
                 ("POST", "/reset") => {
                     let state = handle.state::<AppState>();
                     for path in state.get_open_repos() {
@@ -70,6 +84,39 @@ pub fn serve(addr: &str) {
             let _ = req
                 .respond(tiny_http::Response::from_string(reply.to_string()).with_header(header));
         });
+    }
+}
+
+/// Emitted events, numbered; the oldest are dropped past `KEEP`.
+#[derive(Default)]
+struct EventLog {
+    next: u64,
+    events: std::collections::VecDeque<(u64, serde_json::Value)>,
+}
+
+impl EventLog {
+    const KEEP: usize = 20_000;
+
+    fn push(&mut self, event: serde_json::Value) {
+        self.next += 1;
+        self.events.push_back((self.next, event));
+        if self.events.len() > Self::KEEP {
+            self.events.pop_front();
+        }
+    }
+
+    fn clear(&mut self) {
+        self.events.clear();
+    }
+
+    fn since(&self, after: u64) -> serde_json::Value {
+        let events: Vec<_> = self
+            .events
+            .iter()
+            .filter(|(n, _)| *n > after)
+            .map(|(_, e)| e.clone())
+            .collect();
+        serde_json::json!({ "next": self.next, "events": events })
     }
 }
 

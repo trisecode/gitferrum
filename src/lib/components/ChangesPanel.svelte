@@ -181,7 +181,7 @@
     if (!repo) return;
     selectedFilePath = path;
     try {
-      repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath);
+      repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath, uiStore.ignoreWhitespace);
       repo.diffContext = { kind, path, oldPath };
       repo.conflictPath = null;
       repo.selectedCommit = null;

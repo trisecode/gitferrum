@@ -8,6 +8,7 @@
   import { errorMessage } from "$lib/services/network";
   import { relativeTime } from "$lib/utils/time";
   import { highlightFile, type Token } from "$lib/utils/highlight";
+  import { themeStore } from "$lib/stores/theme.svelte";
   import { displayContent } from "$lib/utils/diff-view";
   import { ScanEye, History } from "lucide-svelte";
 
@@ -48,7 +49,7 @@
             },
           ],
         };
-        highlightFile(file).then((h) => {
+        highlightFile(file, themeStore.resolved).then((h) => {
           if (blame === b) tokens = h?.[0] ?? null;
         });
       })
@@ -93,7 +94,7 @@
         <div class="flex" class:border-t={first && i > 0} class:border-border={first && i > 0}>
           <div
             class="flex w-[220px] shrink-0 items-center gap-2 overflow-hidden border-r border-border px-2"
-            style:background-color={c.uncommitted ? "transparent" : `rgb(56 139 253 / ${0.18 - ageOf(c.timestamp) * 0.15})`}
+            style:background-color={c.uncommitted ? "transparent" : `rgb(var(--blame-age) / ${0.18 - ageOf(c.timestamp) * 0.15})`}
           >
             {#if first}
               {#if c.uncommitted}

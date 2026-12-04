@@ -20,6 +20,22 @@ class UIStore {
     localStorage.getItem("gitferrum-diff-mode") === "split" ? "split" : "unified",
   );
 
+  /** Diff lines compared ignoring whitespace (`git diff -w`). */
+  ignoreWhitespace = $state(localStorage.getItem("gitferrum-ignore-ws") === "1");
+  /** Highlight the changed words inside changed lines. */
+  wordDiff = $state(localStorage.getItem("gitferrum-word-diff") !== "0");
+
+  /** External diff / merge tool ("" = git's diff.tool / merge.tool). */
+  diffTool = $state(localStorage.getItem("gitferrum-diff-tool") ?? "");
+  mergeTool = $state(localStorage.getItem("gitferrum-merge-tool") ?? "");
+  /** External terminal app ("" = the system's default). */
+  terminalApp = $state(localStorage.getItem("gitferrum-terminal-app") ?? "");
+  /** Shell of the integrated terminal ("" = $SHELL). */
+  terminalShell = $state(localStorage.getItem("gitferrum-terminal-shell") ?? "");
+  /** Integrated terminal panel under the graph. */
+  terminalOpen = $state(false);
+  terminalHeight = $state(savedNumber("gitferrum-terminal-height", 240));
+
   /** How Pull integrates the upstream branch. */
   pullMode = $state<PullMode>(
     PULL_MODES.find((m) => m === localStorage.getItem("gitferrum-pull-mode")) ?? "merge",
@@ -50,7 +66,7 @@ class UIStore {
   lfsTrackOpen = $state(false);
   reflogOpen = $state(false);
   /** Tab the settings dialog opens on, then cleared. */
-  settingsTab = $state<"general" | "git" | "profiles" | "about" | null>(null);
+  settingsTab = $state<"general" | "git" | "tools" | "shortcuts" | "profiles" | "about" | null>(null);
   mergeConflict = $state<{ files: string[]; repoPath: string } | null>(null);
   createTag = $state<{ commit: string; shortOid: string } | null>(null);
   /** Create-branch dialog: start point (commit oid, or "" for HEAD). */
@@ -103,6 +119,29 @@ class UIStore {
   setDiffMode(mode: DiffMode) {
     this.diffMode = mode;
     localStorage.setItem("gitferrum-diff-mode", mode);
+  }
+
+  setIgnoreWhitespace(on: boolean) {
+    this.ignoreWhitespace = on;
+    localStorage.setItem("gitferrum-ignore-ws", on ? "1" : "0");
+  }
+
+  setWordDiff(on: boolean) {
+    this.wordDiff = on;
+    localStorage.setItem("gitferrum-word-diff", on ? "1" : "0");
+  }
+
+  /** Persist one of the tool settings. */
+  setTool(key: "diffTool" | "mergeTool" | "terminalApp" | "terminalShell", value: string) {
+    this[key] = value;
+    const names = { diffTool: "diff-tool", mergeTool: "merge-tool", terminalApp: "terminal-app", terminalShell: "terminal-shell" };
+    localStorage.setItem(`gitferrum-${names[key]}`, value);
+  }
+
+  setTerminalHeight(px: number) {
+    const max = Math.max(120, window.innerHeight * 0.7);
+    this.terminalHeight = Math.round(Math.min(max, Math.max(120, px)));
+    localStorage.setItem("gitferrum-terminal-height", String(this.terminalHeight));
   }
 
   setPullMode(mode: PullMode) {

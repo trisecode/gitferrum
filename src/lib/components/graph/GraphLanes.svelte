@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { themeStore } from "$lib/stores/theme.svelte";
   import type { CommitNode, GraphEdge } from "$lib/types";
   import {
     laneColor,
@@ -34,6 +35,7 @@
 
   let visibleNodes = $derived(nodes.slice(first, last + 1));
   let visibleEdges = $derived(edges.filter((e) => edgeIntersects(e, first, last)));
+  let light = $derived(themeStore.resolved === "light");
 </script>
 
 <svg
@@ -47,7 +49,7 @@
       <path
         d={edgePath(edge)}
         fill="none"
-        stroke={laneColor(edge.color_index)}
+        stroke={laneColor(edge.color_index, light)}
         stroke-width="2"
         stroke-linecap="round"
         opacity="0.75"
@@ -58,13 +60,13 @@
       {@const cx = laneX(node.column)}
       {@const cy = rowY(node.row)}
       {#if node.oid === headOid}
-        <circle {cx} {cy} r={NODE_RADIUS + 3} fill="none" stroke={laneColor(node.color_index)} stroke-width="1.5" />
+        <circle {cx} {cy} r={NODE_RADIUS + 3} fill="none" stroke={laneColor(node.color_index, light)} stroke-width="1.5" />
       {/if}
       <circle
         {cx}
         {cy}
         r={node.parents.length > 1 ? NODE_RADIUS - 1 : NODE_RADIUS}
-        fill={laneColor(node.color_index)}
+        fill={laneColor(node.color_index, light)}
         stroke="var(--color-bg-primary)"
         stroke-width="1.5"
       />

@@ -4,6 +4,7 @@ pub mod e2e;
 mod error;
 mod git;
 mod state;
+mod terminal;
 #[cfg(test)]
 mod test_support;
 mod types;
@@ -105,6 +106,14 @@ macro_rules! app_commands {
             crate::commands::bisect_mark,
             crate::commands::bisect_reset,
             crate::commands::get_reflog,
+            crate::commands::read_file_bytes,
+            crate::commands::open_difftool,
+            crate::commands::run_mergetool,
+            crate::commands::open_external_terminal,
+            crate::commands::terminal_open,
+            crate::commands::terminal_write,
+            crate::commands::terminal_resize,
+            crate::commands::terminal_close,
         ]
     };
 }
@@ -118,6 +127,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState::new())
+        .manage(terminal::Terminals::default())
         .invoke_handler(app_commands!())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

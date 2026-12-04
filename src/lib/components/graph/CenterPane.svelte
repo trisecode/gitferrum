@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
+  import type { ShortcutId } from "$lib/utils/keymap";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { getDiff, getCommitGraph, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
@@ -261,7 +263,7 @@
     uiStore.openDetailPane();
 
     try {
-      const diff = await getDiff(repo.repoPath, commit.oid);
+      const diff = await getDiff(repo.repoPath, commit.oid, undefined, uiStore.ignoreWhitespace);
       repo.diff = diff;
     } catch (e) {
       repo.error = String(e);
@@ -410,11 +412,16 @@
       })
       .catch((e) => toastStore.error(String(e)));
   });
+  /** A tooltip with the action's shortcut, when it has one. */
+  function withKey(text: string, id: ShortcutId): string {
+    const k = shortcutsStore.label(id);
+    return k ? `${text} (${k})` : text;
+  }
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<main class="@container relative flex flex-col overflow-hidden bg-bg-primary">
+<main class="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-bg-primary">
   <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
     <span class="min-w-0 truncate text-xs font-semibold uppercase tracking-wider text-text-muted">
       {i18n.t.commits}
@@ -429,7 +436,7 @@
         class="flex items-center rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-bg-hover hover:text-text-primary"
         class:text-accent={uiStore.searchOpen}
         class:text-text-secondary={!uiStore.searchOpen}
-        title="{i18n.t.searchCommits} (⌘F)"
+        title={withKey(i18n.t.searchCommits, "search")}
       >
         <Search size={13} />
       </button>
@@ -459,7 +466,7 @@
         onclick={() => undoAction()}
         disabled={!repoStore.activeRepo?.undo || !!actionInProgress}
         class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
-        title={repoStore.activeRepo?.undo ? i18n.t.undoTooltip(describeUndo(repoStore.activeRepo.undo)) : i18n.t.nothingToUndo}
+        title={repoStore.activeRepo?.undo ? withKey(i18n.t.undoTooltip(describeUndo(repoStore.activeRepo.undo)), "undo") : i18n.t.nothingToUndo}
       >
         <Undo size={13} />
       </button>
@@ -468,7 +475,7 @@
           onclick={() => redoAction()}
           disabled={!!actionInProgress}
           class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
-          title={i18n.t.redoTooltip(describeUndo(repoStore.activeRepo.redo))}
+          title={withKey(i18n.t.redoTooltip(describeUndo(repoStore.activeRepo.redo)), "redo")}
         >
           <Redo size={13} />
         </button>

@@ -7,13 +7,23 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { availableLocales, localeNames, type Locale } from "$lib/i18n";
-  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi, UsersRound } from "lucide-svelte";
+  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi, UsersRound, Wrench, Keyboard, Palette } from "lucide-svelte";
+  import ToolsSettings from "./settings/ToolsSettings.svelte";
+  import ShortcutsEditor from "./settings/ShortcutsEditor.svelte";
+  import { themeStore, type ThemePref } from "$lib/stores/theme.svelte";
   import logoSvg from "$lib/assets/logo.svg";
   import { getGitConfig, setGitConfig } from "$lib/services/git";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ProfilesEditor from "./settings/ProfilesEditor.svelte";
 
-  let activeTab = $state<"general" | "git" | "profiles" | "about">(uiStore.settingsTab ?? "general");
+  type Tab = "general" | "git" | "tools" | "shortcuts" | "profiles" | "about";
+  let activeTab = $state<Tab>(uiStore.settingsTab ?? "general");
+
+  const themes: { value: ThemePref; label: () => string }[] = [
+    { value: "dark", label: () => i18n.t.themeDark },
+    { value: "light", label: () => i18n.t.themeLight },
+    { value: "system", label: () => i18n.t.themeSystem },
+  ];
   uiStore.settingsTab = null;
 
   const pullModes: { value: PullMode; label: () => string }[] = [
@@ -109,6 +119,8 @@
   const tabs = [
     { id: "general" as const, label: () => i18n.t.general, icon: Globe },
     { id: "git" as const, label: () => "Git", icon: GitBranch },
+    { id: "tools" as const, label: () => i18n.t.tools, icon: Wrench },
+    { id: "shortcuts" as const, label: () => i18n.t.shortcuts, icon: Keyboard },
     { id: "profiles" as const, label: () => i18n.t.profiles, icon: UsersRound },
     { id: "about" as const, label: () => i18n.t.about, icon: Info },
   ];
@@ -124,7 +136,7 @@
     role="dialog"
     aria-label={i18n.t.settings}
     tabindex="-1"
-    class="{activeTab === 'profiles' ? 'w-[600px]' : 'w-[480px]'} max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-bg-secondary shadow-2xl flex flex-col"
+    class="{activeTab === 'profiles' || activeTab === 'shortcuts' ? 'w-[600px]' : 'w-[520px]'} max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-bg-secondary shadow-2xl flex flex-col"
     onclick={(e) => e.stopPropagation()}
   >
     <!-- Header -->
@@ -132,6 +144,8 @@
       <span class="text-sm font-semibold text-text-primary">{i18n.t.settings}</span>
       <button
         onclick={() => (uiStore.settingsOpen = false)}
+        aria-label={i18n.t.close}
+        title={i18n.t.close}
         class="rounded p-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary"
       >
         <X size={14} />
@@ -139,12 +153,12 @@
     </div>
 
     <!-- Tabs -->
-    <div class="flex border-b border-border px-4 gap-1">
+    <div class="flex gap-0.5 overflow-x-auto border-b border-border px-2">
       {#each tabs as tab}
         {@const Icon = tab.icon}
         <button
           onclick={() => (activeTab = tab.id)}
-          class="flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-b-2 -mb-px"
+          class="flex shrink-0 items-center gap-1.5 px-2.5 py-2 text-xs font-medium transition-colors border-b-2 -mb-px"
           class:border-accent={activeTab === tab.id}
           class:text-accent={activeTab === tab.id}
           class:border-transparent={activeTab !== tab.id}
@@ -184,6 +198,24 @@
             {/each}
           </div>
         </div>
+        <!-- Theme -->
+        <div>
+          <span class="flex items-center gap-2 text-xs font-medium text-text-secondary mb-2">
+            <Palette size={14} />
+            {i18n.t.theme}
+          </span>
+          <div class="grid grid-cols-3 gap-2">
+            {#each themes as th}
+              <button data-theme-option={th.value} onclick={() => themeStore.set(th.value)} class={segment(themeStore.pref === th.value)}>
+                {th.label()}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {:else if activeTab === "tools"}
+        <ToolsSettings />
+      {:else if activeTab === "shortcuts"}
+        <ShortcutsEditor />
       {:else if activeTab === "git"}
         <div class="space-y-4">
           <div>
