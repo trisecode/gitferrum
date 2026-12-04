@@ -392,3 +392,72 @@ pub async fn watch_repo(
     state.set_watcher_handle(&path, handle);
     Ok(())
 }
+
+// ─── Operations in progress, rebase, conflicts ───
+
+use crate::git::conflict::{ConflictFile, Side};
+use crate::git::operation::{RebaseCommit, RebaseStep};
+use crate::types::PullResult;
+
+/// Run blocking git work off the async runtime.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn continue_operation(repo_path: String) -> Result<PullResult, AppError> {
+    blocking(move || crate::git::operation::continue_operation(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn skip_operation(repo_path: String) -> Result<PullResult, AppError> {
+    blocking(move || crate::git::operation::skip_operation(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn abort_operation(repo_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::operation::abort_operation(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn rebase_onto(repo_path: String, upstream: String) -> Result<PullResult, AppError> {
+    blocking(move || crate::git::operation::rebase_onto(&PathBuf::from(repo_path), &upstream)).await
+}
+
+#[tauri::command]
+pub async fn get_rebase_plan(repo_path: String, base: String) -> Result<Vec<RebaseCommit>, AppError> {
+    blocking(move || crate::git::operation::rebase_plan(&PathBuf::from(repo_path), &base)).await
+}
+
+#[tauri::command]
+pub async fn interactive_rebase(
+    repo_path: String,
+    base: String,
+    steps: Vec<RebaseStep>,
+) -> Result<PullResult, AppError> {
+    blocking(move || crate::git::operation::interactive_rebase(&PathBuf::from(repo_path), &base, &steps)).await
+}
+
+#[tauri::command]
+pub async fn get_conflict(repo_path: String, path: String) -> Result<ConflictFile, AppError> {
+    blocking(move || crate::git::conflict::get_conflict(&PathBuf::from(repo_path), &path)).await
+}
+
+#[tauri::command]
+pub async fn save_conflict_resolution(repo_path: String, path: String, content: String) -> Result<(), AppError> {
+    blocking(move || crate::git::conflict::save_resolution(&PathBuf::from(repo_path), &path, &content)).await
+}
+
+#[tauri::command]
+pub async fn resolve_conflict_with(repo_path: String, path: String, side: Side) -> Result<(), AppError> {
+    blocking(move || crate::git::conflict::resolve_with(&PathBuf::from(repo_path), &path, side)).await
+}
+
+#[tauri::command]
+pub async fn mark_conflict_resolved(repo_path: String, path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::conflict::mark_resolved(&PathBuf::from(repo_path), &path)).await
+}

@@ -222,42 +222,17 @@ fn get_current_branch(repo_path: &Path) -> Result<String, AppError> {
 
 /// Get list of files with merge conflicts.
 fn get_conflict_files(repo_path: &Path) -> Vec<String> {
-    Command::new("git")
-        .current_dir(repo_path)
-        .args(["diff", "--name-only", "--diff-filter=U"])
-        .output()
-        .ok()
-        .map(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .trim()
-                .lines()
-                .filter(|l| !l.is_empty())
-                .map(|l| l.to_string())
-                .collect()
-        })
-        .unwrap_or_default()
+    super::operation::conflict_files(repo_path)
 }
 
 /// Detect repository state (normal, merge, rebase, cherry-pick, revert).
 pub fn get_repo_state(repo_path: &Path) -> String {
-    let git_dir = repo_path.join(".git");
-    if git_dir.join("MERGE_HEAD").exists() { return "merge".into(); }
-    if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() { return "rebase".into(); }
-    if git_dir.join("CHERRY_PICK_HEAD").exists() { return "cherry-pick".into(); }
-    if git_dir.join("REVERT_HEAD").exists() { return "revert".into(); }
-    "normal".into()
+    super::operation::current_operation(repo_path).as_str().to_string()
 }
 
-/// Abort an in-progress merge.
+/// Abort the operation in progress (merge, rebase, cherry-pick or revert).
 pub fn abort_merge(repo_path: &Path) -> Result<(), AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["merge", "--abort"])
-        .output()?;
-    if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
-    }
-    Ok(())
+    super::operation::abort_operation(repo_path)
 }
 
 /// Smart fetch: fetches from the current branch's remote with prune and tags.
