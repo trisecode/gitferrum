@@ -1240,6 +1240,8 @@ dependencies = [
  "notify",
  "notify-debouncer-mini",
  "parking_lot",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

@@ -189,3 +189,107 @@ export interface RemoteInfo {
   fetch_url: string;
   push_url: string;
 }
+
+// ─── Undo / redo ───
+
+export type UndoKind =
+  | "commit"
+  | "amend"
+  | "checkout"
+  | "reset"
+  | "merge"
+  | "pull"
+  | "rebase"
+  | "cherry-pick"
+  | "revert"
+  | "other";
+
+export interface UndoStep {
+  kind: UndoKind;
+  /** What the action was, from the reflog. */
+  summary: string;
+  /** HEAD the step expects. */
+  head: string;
+  target: string;
+  mode: "soft" | "mixed" | "keep" | "checkout";
+  /** The commits being left are already on a remote. */
+  pushed: boolean;
+}
+
+export interface UndoState {
+  head: string | null;
+  undo: UndoStep | null;
+}
+
+// ─── File history and blame ───
+
+export interface FileCommit {
+  oid: string;
+  short_oid: string;
+  subject: string;
+  author_name: string;
+  author_email: string;
+  timestamp: number;
+  /** A, M, D, R, C, or "" when git lists none (merges). */
+  status: string;
+  path: string;
+  old_path: string | null;
+}
+
+export interface BlameCommit {
+  oid: string;
+  short_oid: string;
+  author_name: string;
+  timestamp: number;
+  summary: string;
+  uncommitted: boolean;
+}
+
+export interface BlameLine {
+  /** Index into BlameResult.commits. */
+  commit: number;
+  line_no: number;
+  content: string;
+}
+
+export interface BlameResult {
+  path: string;
+  commits: BlameCommit[];
+  lines: BlameLine[];
+}
+
+/** A file view in the detail pane. `rev` null means the working tree / HEAD. */
+export interface FileView {
+  mode: "history" | "blame";
+  path: string;
+  rev: string | null;
+}
+
+// ─── GitHub ───
+
+export interface GithubRepo {
+  owner: string;
+  name: string;
+  remote: string;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  html_url: string;
+  draft: boolean;
+  author: string;
+  head_ref: string;
+  head_repo: string | null;
+  same_repo: boolean;
+  base_ref: string;
+  updated_at: string;
+}
+
+export interface NewPullRequest {
+  title: string;
+  body: string;
+  head: string;
+  base: string;
+  draft: boolean;
+}

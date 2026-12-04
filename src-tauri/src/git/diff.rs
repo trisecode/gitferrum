@@ -44,6 +44,24 @@ pub fn get_diff(
     run_diff(repo_path, &args)
 }
 
+/// What one commit did to one file. `old_path` (a rename's source) is
+/// passed too so git pairs both sides instead of showing an add.
+pub fn get_commit_file_diff(
+    repo_path: &Path,
+    commit: &str,
+    path: &str,
+    old_path: Option<&str>,
+) -> Result<DiffResult, AppError> {
+    let mut args = vec!["show", "--format=", "--diff-merges=first-parent"];
+    args.extend(DIFF_FLAGS);
+    args.extend([commit, "--"]);
+    if let Some(old) = old_path {
+        args.push(old);
+    }
+    args.push(path);
+    run_diff(repo_path, &args)
+}
+
 /// Get diff of staged changes
 pub fn get_staged_diff(repo_path: &Path) -> Result<DiffResult, AppError> {
     let mut args = vec!["diff", "--cached"];

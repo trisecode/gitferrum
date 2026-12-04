@@ -4,8 +4,8 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
-  import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2 } from "lucide-svelte";
+  import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
@@ -27,7 +27,7 @@
   let unstagedExpanded = $state(true);
   let untrackedExpanded = $state(true);
   let selectedFilePath = $state<string | null>(null);
-  let discardMenu = $state<{ x: number; y: number; path: string; isUntracked: boolean } | null>(null);
+  let discardMenu = $state<{ x: number; y: number; path: string; isUntracked: boolean; staged: boolean } | null>(null);
 
   let staged = $derived(repoStore.status?.staged ?? []);
   let unstaged = $derived(repoStore.status?.unstaged ?? []);
@@ -138,9 +138,16 @@
     }
   }
 
-  function openDiscardMenu(e: MouseEvent, path: string, isUntracked: boolean) {
+  function openDiscardMenu(e: MouseEvent, path: string, isUntracked: boolean, staged = false) {
     e.preventDefault();
-    discardMenu = { x: e.clientX, y: e.clientY, path, isUntracked };
+    discardMenu = { x: e.clientX, y: e.clientY, path, isUntracked, staged };
+  }
+
+  function showFileView(mode: "history" | "blame") {
+    if (!discardMenu) return;
+    const path = discardMenu.path;
+    closeDiscardMenu();
+    openFileView({ mode, path, rev: null });
   }
 
   function closeDiscardMenu() {
@@ -168,6 +175,7 @@
       repo.diffContext = { kind, path, oldPath };
       repo.conflictPath = null;
       repo.selectedCommit = null;
+      repo.fileView = null;
       uiStore.openDetailPane();
     } catch (e) {
       toastStore.error(String(e));
@@ -240,6 +248,7 @@
             {@const Icon = statusIcon(file.status)}
             <button
               onclick={() => handleFileClick(file.path, "staged", file.old_path)}
+              oncontextmenu={(e) => openDiscardMenu(e, file.path, false, true)}
               class="flex w-full items-center gap-2 px-4 py-1 text-xs transition-colors hover:bg-bg-hover"
               class:bg-bg-tertiary={selectedFilePath === file.path}
               title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
@@ -351,7 +360,14 @@
   <!-- Context menu for discard -->
   {#if discardMenu}
     <ContextMenu x={discardMenu.x} y={discardMenu.y} onclose={closeDiscardMenu}>
-      <ContextMenuItem label={i18n.t.discardChanges} icon={Trash2} onclick={handleDiscardFile} danger />
+      {#if !discardMenu.isUntracked}
+        <ContextMenuItem label={i18n.t.fileHistory} icon={History} onclick={() => showFileView("history")} />
+        <ContextMenuItem label={i18n.t.blame} icon={ScanEye} onclick={() => showFileView("blame")} />
+      {/if}
+      {#if !discardMenu.staged}
+        {#if !discardMenu.isUntracked}<div class="my-1 border-t border-border"></div>{/if}
+        <ContextMenuItem label={i18n.t.discardChanges} icon={Trash2} onclick={handleDiscardFile} danger />
+      {/if}
     </ContextMenu>
   {/if}
 

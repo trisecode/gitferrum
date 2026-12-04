@@ -3,7 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { getDiff, getCommitGraph, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
   import { tick } from "svelte";
-  import { refreshRepo, fetchAction, pullAction, pushAction } from "$lib/services/repo-actions";
+  import { refreshRepo, fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo } from "$lib/services/repo-actions";
   import { networkStore } from "$lib/stores/network.svelte";
   import NetworkActivity from "../NetworkActivity.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
@@ -15,7 +15,7 @@
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
   import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
-  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered } from "lucide-svelte";
+  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered, Undo, Redo } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
@@ -158,6 +158,7 @@
     repo.selectedCommit = commit;
     repo.diffContext = null;
     repo.conflictPath = null;
+    repo.fileView = null;
     uiStore.openDetailPane();
 
     try {
@@ -289,6 +290,27 @@
     uiStore.searchOpen = false;
     query = "";
   }
+
+  // ─── Reveal a commit asked for elsewhere (blame, file history) ───
+
+  $effect(() => {
+    const req = uiStore.revealRequest;
+    const repo = repoStore.activeRepo;
+    if (!req || !repo) return;
+    searchCommits(repo.repoPath, req.oid)
+      .then(async (rows) => {
+        if (uiStore.revealRequest !== req || !rows.length) return;
+        const row = rows[0];
+        const loaded = repoStore.commitGraph?.nodes.length ?? 0;
+        if (row >= loaded) await loadMore(row - loaded + PAGE_SIZE);
+        const commit = repoStore.commitGraph?.nodes[row];
+        if (!commit || !scrollContainer) return;
+        scrollContainer.scrollTop = Math.max(0, row * ROW_HEIGHT - viewportHeight / 2 + ROW_HEIGHT / 2);
+        scrollTop = scrollContainer.scrollTop;
+        await selectCommit(commit);
+      })
+      .catch((e) => toastStore.error(String(e)));
+  });
 </script>
 
 <main class="relative flex flex-col overflow-hidden bg-bg-primary">
@@ -310,6 +332,25 @@
       >
         <Search size={13} />
       </button>
+      <button
+        onclick={() => undoAction()}
+        disabled={!repoStore.activeRepo?.undo || !!actionInProgress}
+        class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
+        title={repoStore.activeRepo?.undo ? i18n.t.undoTooltip(describeUndo(repoStore.activeRepo.undo)) : i18n.t.nothingToUndo}
+      >
+        <Undo size={13} />
+      </button>
+      {#if repoStore.activeRepo?.redo}
+        <button
+          onclick={() => redoAction()}
+          disabled={!!actionInProgress}
+          class="flex items-center rounded px-1.5 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
+          title={i18n.t.redoTooltip(describeUndo(repoStore.activeRepo.redo))}
+        >
+          <Redo size={13} />
+        </button>
+      {/if}
+      <div class="mx-0.5 h-4 w-px bg-border"></div>
       <button onclick={() => (uiStore.mergeDialogOpen = {})} class="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary" title={i18n.t.mergeBranches}>
         <GitMerge size={13} />
         {i18n.t.mergeAction}

@@ -1,10 +1,10 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, githubRepo, githubPullRequests, checkoutPullRequest } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
-import type { HunkAction, NetworkCall, PullResult } from "$lib/types";
+import type { FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 
 /** Rows loaded when a repository is opened. */
@@ -19,13 +19,18 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   if (!repo) return;
   const path = repo.repoPath;
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
-  const [status, graph, branches, operation] = await Promise.all([
+  const [status, graph, branches, operation, undo] = await Promise.all([
     getStatus(path),
     getCommitGraph(path, 0, rows),
     getBranches(path),
     getRepoState(path),
+    getUndoState(path),
   ]);
   repo.status = status;
+  repo.head = undo.head;
+  repo.undo = undo.undo;
+  // A redo only applies while HEAD is where the undo left it.
+  if (repo.redo && repo.redo.head !== undo.head) repo.redo = null;
   repo.commitGraph = graph;
   repo.branches = branches;
   repo.operation = operation;
@@ -56,6 +61,7 @@ export function openConflictEditor(path: string): void {
   const repo = repoStore.activeRepo;
   if (!repo) return;
   repo.conflictPath = path;
+  repo.fileView = null;
   repo.selectedCommit = null;
   repo.diff = null;
   repo.diffContext = null;
@@ -285,4 +291,106 @@ export async function closeAndRemoveRepo(path: string): Promise<void> {
     // Backend might fail if already removed, that's ok
   }
   repoStore.removeRepo(path);
+}
+
+// ─── Undo / redo ───
+
+/** "Commit: fix login", for tooltips and toasts. */
+export function describeUndo(step: UndoStep): string {
+  const kind = i18n.t.undoKinds[step.kind] ?? i18n.t.undoKinds.other;
+  return step.summary ? `${kind}: ${step.summary}` : kind;
+}
+
+async function runUndoStep(repo: RepoState, step: UndoStep, direction: "undo" | "redo"): Promise<void> {
+  try {
+    const reverse = await applyUndoStep(repo.repoPath, step);
+    await refreshRepo(repo);
+    repo.redo = direction === "undo" ? reverse : null;
+    const what = describeUndo(step);
+    toastStore.success(direction === "undo" ? i18n.t.undone(what) : i18n.t.redone(what));
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    await refreshRepo(repo);
+  }
+}
+
+/** Undo the last action; asks first when it removes pushed commits. */
+export async function undoAction(confirmed = false): Promise<void> {
+  const repo = repoStore.activeRepo;
+  const step = repo?.undo;
+  if (!repo || !step) return;
+  if (step.pushed && !confirmed) {
+    uiStore.undoPushedConfirm = true;
+    return;
+  }
+  await runUndoStep(repo, step, "undo");
+}
+
+export async function redoAction(): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (repo?.redo) await runUndoStep(repo, repo.redo, "redo");
+}
+
+// ─── File history and blame ───
+
+/** Show a file's history or blame in the detail pane. */
+export function openFileView(view: FileView): void {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  repo.fileView = view;
+  repo.conflictPath = null;
+  uiStore.openDetailPane();
+  const wide = Math.round(window.innerWidth * 0.55);
+  if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
+}
+
+// ─── GitHub ───
+
+/**
+ * Detect the GitHub repository and list its open pull requests. Without
+ * `interactive`, a missing token only marks the repository as needing
+ * sign-in instead of prompting.
+ */
+export async function loadPullRequests(
+  repo: RepoState | null = repoStore.activeRepo,
+  { interactive = false }: { interactive?: boolean } = {},
+): Promise<void> {
+  if (!repo) return;
+  const path = repo.repoPath;
+  try {
+    repo.github = await githubRepo(path);
+    if (!repo.github) {
+      repo.pullRequests = null;
+      return;
+    }
+    // A background load stays quiet: no activity bar, no sign-in prompt.
+    const prs = interactive
+      ? await withNetwork("github", path, (call) => githubPullRequests(path, call))
+      : await githubPullRequests(path);
+    if (prs === CANCELLED) return;
+    repo.pullRequests = prs;
+    repo.githubNeedsAuth = false;
+  } catch (e) {
+    if (parseGitError(e).code === "auth-required") {
+      repo.githubNeedsAuth = true;
+    } else {
+      repo.pullRequests ??= [];
+      if (interactive) toastStore.error(errorMessage(e));
+    }
+  }
+}
+
+export async function checkoutPullRequestAction(pr: PullRequest): Promise<void> {
+  const repo = repoStore.activeRepo;
+  const remote = repo?.github?.remote;
+  if (!repo || !remote) return;
+  const path = repo.repoPath;
+  try {
+    const branch = await withNetwork("fetch", path, (call) => checkoutPullRequest(path, remote, pr, call));
+    await refreshRepo(repo);
+    if (branch !== CANCELLED) toastStore.success(i18n.t.prCheckedOut(branch));
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    await refreshRepo(repo);
+  }
 }

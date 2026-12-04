@@ -1,6 +1,6 @@
 import type { Credentials, NetworkProgress } from "$lib/types";
 
-export type NetworkKind = "fetch" | "pull" | "push" | "clone" | "remote";
+export type NetworkKind = "fetch" | "pull" | "push" | "clone" | "remote" | "github";
 
 /** A network command running in the background. */
 export interface NetworkOp {

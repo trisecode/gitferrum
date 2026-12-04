@@ -1,4 +1,4 @@
-import type { CommitGraph, CommitNode, DiffContext, DiffResult, RefLabel, RepoOperation, RepoStatus } from "$lib/types";
+import type { CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -15,6 +15,20 @@ export class RepoState {
   /** Merge / rebase / cherry-pick / revert in progress, if any. */
   operation = $state<RepoOperation>("normal");
   status = $state<RepoStatus | null>(null);
+  /** Current HEAD commit (null in an empty repository). */
+  head = $state<string | null>(null);
+  /** What Undo would do now. */
+  undo = $state<UndoStep | null>(null);
+  /** Reverses the last undo while HEAD has not moved since. */
+  redo = $state<UndoStep | null>(null);
+  /** File history or blame shown in the detail pane. */
+  fileView = $state<FileView | null>(null);
+  /** GitHub repository behind a remote, if any. */
+  github = $state<GithubRepo | null>(null);
+  /** Open pull requests; null until loaded. */
+  pullRequests = $state<PullRequest[] | null>(null);
+  /** GitHub needs a token before pull requests can be listed. */
+  githubNeedsAuth = $state(false);
   isLoading = $state(false);
   error = $state<string | null>(null);
 

@@ -17,6 +17,7 @@ export const GIT_ERROR_CODES = [
   "offline",
   "detached-head",
   "no-remote",
+  "state-changed",
 ] as const;
 
 export type GitErrorCode = (typeof GIT_ERROR_CODES)[number];
@@ -57,6 +58,8 @@ export function errorMessage(e: unknown): string {
       return t.errDetachedHead;
     case "no-remote":
       return t.noRemoteConfigured;
+    case "state-changed":
+      return t.errStateChanged;
     default:
       return detail;
   }
@@ -64,7 +67,7 @@ export function errorMessage(e: unknown): string {
 
 export function networkLabel(kind: NetworkKind): string {
   const t = i18n.t;
-  return { fetch: t.opFetch, pull: t.opPull, push: t.opPush, clone: t.opClone, remote: t.opRemoteUpdate }[kind];
+  return { fetch: t.opFetch, pull: t.opPull, push: t.opPush, clone: t.opClone, remote: t.opRemoteUpdate, github: t.opGithub }[kind];
 }
 
 /** Returned by `withNetwork` when the user cancelled. */

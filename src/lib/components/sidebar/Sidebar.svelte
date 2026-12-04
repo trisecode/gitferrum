@@ -2,14 +2,15 @@
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { refreshStashes } from "$lib/services/repo-actions";
+  import { refreshStashes, loadPullRequests } from "$lib/services/repo-actions";
+  import PullRequestList from "./PullRequestList.svelte";
   import SidebarSection from "./SidebarSection.svelte";
   import BranchList from "./BranchList.svelte";
   import RemoteList from "./RemoteList.svelte";
   import TagList from "./TagList.svelte";
   import StashList from "./StashList.svelte";
   import RepoSwitcher from "./RepoSwitcher.svelte";
-  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal } from "lucide-svelte";
+  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus } from "lucide-svelte";
 
   let localBranches = $derived(
     repoStore.branches.filter((b) => b.kind === "localbranch"),
@@ -31,6 +32,12 @@
     // Reload stashes when active repo changes
     const _id = repoStore.activeRepoId;
     if (_id) loadStashes();
+  });
+
+  // Pull requests of the GitHub repository, once per repository opened.
+  $effect(() => {
+    const repo = repoStore.activeRepo;
+    if (repo && repo.pullRequests === null && !repo.githubNeedsAuth) loadPullRequests(repo);
   });
 </script>
 
@@ -73,6 +80,29 @@
         {/snippet}
         <RemoteList branches={remoteBranches} />
       </SidebarSection>
+
+      {#if repoStore.activeRepo?.github}
+        <SidebarSection title={i18n.t.pullRequests} count={repoStore.activeRepo.pullRequests?.length ?? 0}>
+          {#snippet actions()}
+            <button
+              onclick={() => loadPullRequests(repoStore.activeRepo, { interactive: true })}
+              title={i18n.t.refresh}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            >
+              <RefreshCw size={12} />
+            </button>
+            <button
+              onclick={() => (uiStore.createPullRequestOpen = true)}
+              disabled={!repoStore.currentBranch}
+              title={i18n.t.createPullRequest}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
+            >
+              <Plus size={12} />
+            </button>
+          {/snippet}
+          <PullRequestList />
+        </SidebarSection>
+      {/if}
 
       <SidebarSection title={i18n.t.tags} count={tags.length}>
         <TagList {tags} />

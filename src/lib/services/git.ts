@@ -15,6 +15,13 @@ import type {
   NetworkCall,
   PullMode,
   RemoteInfo,
+  UndoState,
+  UndoStep,
+  FileCommit,
+  BlameResult,
+  GithubRepo,
+  PullRequest,
+  NewPullRequest,
 } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
@@ -272,4 +279,76 @@ export async function getGitConfig(): Promise<{ name: string; email: string }> {
 
 export async function setGitConfig(name: string, email: string): Promise<void> {
   return invoke("set_git_config", { name, email });
+}
+
+// ─── Undo / redo ───
+
+export async function getUndoState(repoPath: string): Promise<UndoState> {
+  return invoke<UndoState>("get_undo_state", { repoPath });
+}
+
+/** Run an undo or redo step; returns the step that reverses it. */
+export async function applyUndoStep(repoPath: string, step: UndoStep): Promise<UndoStep> {
+  return invoke<UndoStep>("apply_undo_step", { repoPath, step });
+}
+
+// ─── File history and blame ───
+
+export async function getFileHistory(repoPath: string, path: string, limit?: number): Promise<FileCommit[]> {
+  return invoke<FileCommit[]>("get_file_history", { repoPath, path, limit: limit ?? null });
+}
+
+export async function blameFile(repoPath: string, path: string, rev: string | null): Promise<BlameResult> {
+  return invoke<BlameResult>("blame_file", { repoPath, path, rev });
+}
+
+export async function getCommitFileDiff(
+  repoPath: string,
+  commit: string,
+  path: string,
+  oldPath: string | null,
+): Promise<DiffResult> {
+  return invoke<DiffResult>("get_commit_file_diff", { repoPath, commit, path, oldPath });
+}
+
+// ─── GitHub ───
+
+export async function githubRepo(repoPath: string): Promise<GithubRepo | null> {
+  return invoke<GithubRepo | null>("github_repo", { repoPath });
+}
+
+export async function githubPullRequests(repoPath: string, call: NetworkCall = {}): Promise<PullRequest[]> {
+  return invoke<PullRequest[]>("github_pull_requests", { repoPath, credentials: call.credentials ?? null });
+}
+
+export async function githubDefaultBranch(repoPath: string, call: NetworkCall = {}): Promise<string> {
+  return invoke<string>("github_default_branch", { repoPath, credentials: call.credentials ?? null });
+}
+
+export async function githubCreatePullRequest(
+  repoPath: string,
+  pullRequest: NewPullRequest,
+  call: NetworkCall = {},
+): Promise<PullRequest> {
+  return invoke<PullRequest>("github_create_pull_request", {
+    repoPath,
+    pullRequest,
+    credentials: call.credentials ?? null,
+  });
+}
+
+export async function checkoutPullRequest(
+  repoPath: string,
+  remote: string,
+  pr: PullRequest,
+  call: NetworkCall = {},
+): Promise<string> {
+  return invoke<string>("checkout_pull_request", {
+    repoPath,
+    remote,
+    number: pr.number,
+    headRef: pr.head_ref,
+    sameRepo: pr.same_repo,
+    ...net(call),
+  });
 }

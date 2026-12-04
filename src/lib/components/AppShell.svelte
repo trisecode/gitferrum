@@ -3,7 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus, rebaseOnto } from "$lib/services/git";
-  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction } from "$lib/services/repo-actions";
+  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction, undoAction, describeUndo } from "$lib/services/repo-actions";
   import { networkStore } from "$lib/stores/network.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import Sidebar from "./sidebar/Sidebar.svelte";
@@ -22,6 +22,7 @@
   import RebaseDialog from "./RebaseDialog.svelte";
   import CredentialsDialog from "./CredentialsDialog.svelte";
   import RemotesDialog from "./RemotesDialog.svelte";
+  import CreatePullRequestDialog from "./CreatePullRequestDialog.svelte";
   import { X } from "lucide-svelte";
 
   let rightPanelOpen = $derived(uiStore.detailPaneOpen || uiStore.changesPanelOpen);
@@ -198,6 +199,23 @@
 
 {#if networkStore.credentialRequest}
   <CredentialsDialog />
+{/if}
+
+{#if uiStore.createPullRequestOpen}
+  <CreatePullRequestDialog />
+{/if}
+
+{#if uiStore.undoPushedConfirm && repoStore.activeRepo?.undo}
+  <ConfirmDialog
+    title={i18n.t.undoPushedTitle}
+    message={i18n.t.undoPushedMessage(describeUndo(repoStore.activeRepo.undo))}
+    confirmLabel={i18n.t.undo}
+    onconfirm={() => {
+      uiStore.undoPushedConfirm = false;
+      undoAction(true);
+    }}
+    oncancel={() => (uiStore.undoPushedConfirm = false)}
+  />
 {/if}
 
 {#if uiStore.remotesDialogOpen}

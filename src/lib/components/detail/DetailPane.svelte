@@ -5,6 +5,8 @@
   import FileList from "./FileList.svelte";
   import DiffView from "./DiffView.svelte";
   import ConflictEditor from "./ConflictEditor.svelte";
+  import FileHistoryView from "../history/FileHistoryView.svelte";
+  import BlameView from "../history/BlameView.svelte";
   import { X } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 </script>
@@ -12,7 +14,11 @@
 <aside class="flex flex-col overflow-hidden border-l border-border bg-bg-secondary">
   <div class="flex items-center justify-between border-b border-border px-3 py-1.5">
     <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">
-      {repoStore.activeRepo?.conflictPath ? i18n.t.resolveConflict : i18n.t.details}
+      {repoStore.activeRepo?.conflictPath
+        ? i18n.t.resolveConflict
+        : repoStore.activeRepo?.fileView
+          ? repoStore.activeRepo.fileView.mode === "blame" ? i18n.t.blame : i18n.t.fileHistory
+          : i18n.t.details}
     </span>
     <button
       onclick={() => {
@@ -22,6 +28,7 @@
           repoStore.activeRepo.diff = null;
           repoStore.activeRepo.diffContext = null;
           repoStore.activeRepo.conflictPath = null;
+          repoStore.activeRepo.fileView = null;
         }
       }}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
@@ -30,6 +37,16 @@
     </button>
   </div>
 
+  {#if repoStore.activeRepo?.fileView && !repoStore.activeRepo.conflictPath}
+    {@const view = repoStore.activeRepo.fileView}
+    <div class="min-h-0 flex-1">
+      {#if view.mode === "blame"}
+        <BlameView path={view.path} rev={view.rev} />
+      {:else}
+        <FileHistoryView path={view.path} />
+      {/if}
+    </div>
+  {:else}
   <div class="flex-1 overflow-y-auto">
     {#if repoStore.activeRepo?.conflictPath}
       <ConflictEditor />
@@ -44,4 +61,5 @@
     {/if}
     {/if}
   </div>
+  {/if}
 </aside>

@@ -7,7 +7,7 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { setupWatcher } from "$lib/services/watcher";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession, fetchAction } from "$lib/services/repo-actions";
+  import { openAndLoadRepo, refreshRepo, reloadFileDiff, restoreSession, fetchAction, undoAction, redoAction } from "$lib/services/repo-actions";
   import { listenNetworkProgress } from "$lib/services/network";
 
   // Restore previous session on startup (once)
@@ -68,6 +68,11 @@
     }
   });
 
+  function isTextInput(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+  }
+
   // Global keyboard shortcuts
   async function handleKeydown(e: KeyboardEvent) {
     const mod = e.metaKey || e.ctrlKey;
@@ -80,6 +85,15 @@
       const path = typeof selected === "string" ? selected : selected[0];
       if (!path) return;
       await openAndLoadRepo(path);
+      return;
+    }
+
+    // Cmd+Z / Shift+Cmd+Z: undo / redo the last git action. Text fields
+    // keep their own undo.
+    if (mod && e.key.toLowerCase() === "z" && repoStore.isRepoOpen && !isTextInput(e.target)) {
+      e.preventDefault();
+      if (e.shiftKey) await redoAction();
+      else await undoAction();
       return;
     }
 

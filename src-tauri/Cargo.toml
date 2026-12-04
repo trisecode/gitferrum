@@ -30,6 +30,10 @@ tokio = { version = "1", features = ["full"] }
 parking_lot = "0.12"
 tauri-plugin-updater = "2.10"
 tauri-plugin-process = "2.3.1"
+# GitHub API. Same reqwest/rustls the updater already builds, with ring as
+# the crypto provider (installed at first use, like the updater does).
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
 tempfile = "3"

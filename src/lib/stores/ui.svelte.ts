@@ -29,6 +29,11 @@ class UIStore {
     AUTO_FETCH_OPTIONS.find((n) => n === Number(localStorage.getItem("gitferrum-auto-fetch"))) ?? 0,
   );
   remotesDialogOpen = $state(false);
+  /** Confirmation before undoing commits that are already on a remote. */
+  undoPushedConfirm = $state(false);
+  createPullRequestOpen = $state(false);
+  /** Ask the graph to scroll to and select a commit. */
+  revealRequest = $state<{ oid: string; seq: number } | null>(null);
 
   sidebarCollapsed = $state(false);
   detailPaneOpen = $state(false);
@@ -52,6 +57,10 @@ class UIStore {
   rebaseOntoConfirm = $state<{ target: string } | null>(null);
   /** Bumped to ask the search box to take focus again. */
   searchFocusRequest = $state(0);
+
+  revealCommit(oid: string) {
+    this.revealRequest = { oid, seq: (this.revealRequest?.seq ?? 0) + 1 };
+  }
 
   openSearch() {
     this.searchOpen = true;

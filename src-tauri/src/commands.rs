@@ -560,3 +560,95 @@ pub async fn set_remote_url(
     })
     .await
 }
+
+// ─── Undo / redo ───
+
+use crate::git::undo::{UndoState, UndoStep};
+
+#[tauri::command]
+pub async fn get_undo_state(repo_path: String) -> Result<UndoState, AppError> {
+    blocking(move || Ok(crate::git::undo::undo_state(&PathBuf::from(repo_path)))).await
+}
+
+/// Run an undo or redo step; returns the step that reverses it.
+#[tauri::command]
+pub async fn apply_undo_step(repo_path: String, step: UndoStep) -> Result<UndoStep, AppError> {
+    blocking(move || crate::git::undo::apply(&PathBuf::from(repo_path), &step)).await
+}
+
+// ─── File history and blame ───
+
+use crate::git::history::{BlameResult, FileCommit};
+
+#[tauri::command]
+pub async fn get_file_history(repo_path: String, path: String, limit: Option<usize>) -> Result<Vec<FileCommit>, AppError> {
+    blocking(move || crate::git::history::file_history(&PathBuf::from(repo_path), &path, limit.unwrap_or(500))).await
+}
+
+#[tauri::command]
+pub async fn blame_file(repo_path: String, path: String, rev: Option<String>) -> Result<BlameResult, AppError> {
+    blocking(move || crate::git::history::blame(&PathBuf::from(repo_path), &path, rev.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn get_commit_file_diff(
+    repo_path: String,
+    commit: String,
+    path: String,
+    old_path: Option<String>,
+) -> Result<DiffResult, AppError> {
+    blocking(move || {
+        crate::git::diff::get_commit_file_diff(&PathBuf::from(repo_path), &commit, &path, old_path.as_deref())
+    })
+    .await
+}
+
+// ─── GitHub ───
+
+use crate::git::github::{GithubRepo, NewPullRequest, PullRequest};
+
+#[tauri::command]
+pub async fn github_repo(repo_path: String) -> Result<Option<GithubRepo>, AppError> {
+    blocking(move || Ok(crate::git::github::detect(&PathBuf::from(repo_path)))).await
+}
+
+#[tauri::command]
+pub async fn github_pull_requests(
+    repo_path: String,
+    credentials: Option<Credentials>,
+) -> Result<Vec<PullRequest>, AppError> {
+    crate::git::github::pull_requests(&PathBuf::from(repo_path), credentials).await
+}
+
+#[tauri::command]
+pub async fn github_default_branch(repo_path: String, credentials: Option<Credentials>) -> Result<String, AppError> {
+    crate::git::github::default_branch(&PathBuf::from(repo_path), credentials).await
+}
+
+#[tauri::command]
+pub async fn github_create_pull_request(
+    repo_path: String,
+    pull_request: NewPullRequest,
+    credentials: Option<Credentials>,
+) -> Result<PullRequest, AppError> {
+    crate::git::github::create_pull_request(&PathBuf::from(repo_path), pull_request, credentials).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn checkout_pull_request(
+    app: tauri::AppHandle,
+    repo_path: String,
+    remote: String,
+    number: u64,
+    head_ref: String,
+    same_repo: bool,
+    op_id: Option<String>,
+    credentials: Option<Credentials>,
+) -> Result<String, AppError> {
+    let opts = net_options(&app, op_id, credentials);
+    blocking(move || {
+        crate::git::github::checkout_pull_request(&PathBuf::from(repo_path), &remote, number, &head_ref, same_repo, opts)
+    })
+    .await
+}
