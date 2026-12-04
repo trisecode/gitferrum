@@ -15,7 +15,9 @@ pub struct RemoteInfo {
 pub fn parse_remotes(output: &str) -> Vec<RemoteInfo> {
     let mut remotes: Vec<RemoteInfo> = Vec::new();
     for line in output.lines() {
-        let Some((name, rest)) = line.split_once('\t') else { continue };
+        let Some((name, rest)) = line.split_once('\t') else {
+            continue;
+        };
         let (url, kind) = match rest.rsplit_once(' ') {
             Some((url, kind)) => (url.to_string(), kind),
             None => (rest.to_string(), "(fetch)"),
@@ -23,7 +25,11 @@ pub fn parse_remotes(output: &str) -> Vec<RemoteInfo> {
         let idx = match remotes.iter().position(|r| r.name == name) {
             Some(i) => i,
             None => {
-                remotes.push(RemoteInfo { name: name.to_string(), fetch_url: String::new(), push_url: String::new() });
+                remotes.push(RemoteInfo {
+                    name: name.to_string(),
+                    fetch_url: String::new(),
+                    push_url: String::new(),
+                });
                 remotes.len() - 1
             }
         };
@@ -41,7 +47,9 @@ fn ok(repo: &Path, args: &[&str]) -> Result<String, AppError> {
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
-        Err(AppError::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()))
+        Err(AppError::Git(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ))
     }
 }
 
@@ -77,13 +85,24 @@ pub fn rename_remote(repo: &Path, old: &str, new: &str) -> Result<(), AppError> 
 }
 
 /// Set the fetch URL; an empty or equal push URL keeps following it.
-pub fn set_remote_url(repo: &Path, name: &str, fetch_url: &str, push_url: Option<&str>) -> Result<(), AppError> {
+pub fn set_remote_url(
+    repo: &Path,
+    name: &str,
+    fetch_url: &str,
+    push_url: Option<&str>,
+) -> Result<(), AppError> {
     require(name, "Remote name")?;
     require(fetch_url, "URL")?;
     ok(repo, &["remote", "set-url", "--", name, fetch_url.trim()])?;
     // Drop any separate push URL first, then set it again if one is wanted.
-    let _ = git(repo, &["config", "--unset-all", &format!("remote.{name}.pushurl")]);
-    if let Some(push) = push_url.map(str::trim).filter(|p| !p.is_empty() && *p != fetch_url.trim()) {
+    let _ = git(
+        repo,
+        &["config", "--unset-all", &format!("remote.{name}.pushurl")],
+    );
+    if let Some(push) = push_url
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && *p != fetch_url.trim())
+    {
         require(push, "URL")?;
         ok(repo, &["remote", "set-url", "--push", "--", name, push])?;
     }
@@ -106,7 +125,11 @@ mod tests {
                     fetch_url: "git@github.com:me/a.git".into(),
                     push_url: "https://github.com/me/a.git".into()
                 },
-                RemoteInfo { name: "up".into(), fetch_url: "/tmp/x y".into(), push_url: "/tmp/x y".into() },
+                RemoteInfo {
+                    name: "up".into(),
+                    fetch_url: "/tmp/x y".into(),
+                    push_url: "/tmp/x y".into()
+                },
             ]
         );
     }
@@ -120,7 +143,13 @@ mod tests {
         assert!(add_remote(r, "--bad", "x").is_err());
 
         rename_remote(r, "origin", "upstream").unwrap();
-        set_remote_url(r, "upstream", "https://example.com/c.git", Some("git@example.com:c.git")).unwrap();
+        set_remote_url(
+            r,
+            "upstream",
+            "https://example.com/c.git",
+            Some("git@example.com:c.git"),
+        )
+        .unwrap();
         let remotes = list_remotes(r).unwrap();
         assert_eq!(remotes.len(), 1);
         assert_eq!(remotes[0].name, "upstream");
@@ -129,7 +158,10 @@ mod tests {
 
         // Clearing the push URL makes it follow the fetch URL again.
         set_remote_url(r, "upstream", "https://example.com/d.git", None).unwrap();
-        assert_eq!(list_remotes(r).unwrap()[0].push_url, "https://example.com/d.git");
+        assert_eq!(
+            list_remotes(r).unwrap()[0].push_url,
+            "https://example.com/d.git"
+        );
 
         remove_remote(r, "upstream").unwrap();
         assert!(list_remotes(r).unwrap().is_empty());

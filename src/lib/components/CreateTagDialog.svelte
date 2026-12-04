@@ -56,8 +56,10 @@
         <p class="text-xs text-text-muted">Commit: <span class="font-mono text-accent">{uiStore.createTag.shortOid}</span></p>
       {/if}
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.tagName}</label>
+        <label for="tag-name" class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.tagName}</label>
+        <!-- svelte-ignore a11y_autofocus -->
         <input
+          id="tag-name"
           bind:value={tagName}
           onkeydown={(e) => e.key === "Enter" && handleCreate()}
           placeholder="v1.0.0"
@@ -66,8 +68,9 @@
         />
       </div>
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.tagMessage}</label>
+        <label for="tag-message" class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.tagMessage}</label>
         <textarea
+          id="tag-message"
           bind:value={tagMessage}
           placeholder={i18n.t.tagMessagePlaceholder}
           rows={2}

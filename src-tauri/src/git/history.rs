@@ -24,7 +24,9 @@ pub struct FileCommit {
 fn run(repo: &Path, args: &[&str]) -> Result<String, AppError> {
     let o = git(repo, args)?;
     if !o.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&o.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&o.stderr).trim().to_string(),
+        ));
     }
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
 }
@@ -39,8 +41,15 @@ pub fn parse_file_log(output: &str, path: &str) -> Vec<FileCommit> {
         if f.len() < 6 {
             continue;
         }
-        let tokens: Vec<&str> = rest.trim_start_matches('\n').split('\0').filter(|t| !t.is_empty()).collect();
-        let status = tokens.first().map(|s| s.chars().next().unwrap_or('M').to_string()).unwrap_or_default();
+        let tokens: Vec<&str> = rest
+            .trim_start_matches('\n')
+            .split('\0')
+            .filter(|t| !t.is_empty())
+            .collect();
+        let status = tokens
+            .first()
+            .map(|s| s.chars().next().unwrap_or('M').to_string())
+            .unwrap_or_default();
         let (file, old) = match (status.as_str(), tokens.as_slice()) {
             ("R" | "C", [_, old, new, ..]) => (new.to_string(), Some(old.to_string())),
             (_, [_, p, ..]) => (p.to_string(), None),
@@ -122,7 +131,11 @@ pub fn parse_blame(output: &str, path: &str) -> BlameResult {
     for line in output.split('\n') {
         if let Some(content) = line.strip_prefix('\t') {
             if let Some(c) = current {
-                lines.push(BlameLine { commit: c, line_no, content: content.trim_end_matches('\r').to_string() });
+                lines.push(BlameLine {
+                    commit: c,
+                    line_no,
+                    content: content.trim_end_matches('\r').to_string(),
+                });
             }
             continue;
         }
@@ -154,7 +167,11 @@ pub fn parse_blame(output: &str, path: &str) -> BlameResult {
             commits[c].summary = v.to_string();
         }
     }
-    BlameResult { path: path.to_string(), commits, lines }
+    BlameResult {
+        path: path.to_string(),
+        commits,
+        lines,
+    }
 }
 
 /// Who last changed each line of `path`, at `rev` or in the working tree.
@@ -210,7 +227,10 @@ mod tests {
         assert_eq!(by_line[1], ("B".into(), "second"));
         assert_eq!(by_line[2], ("c".into(), "second"));
         assert!(b.commits[b.lines[3].commit].uncommitted);
-        assert_eq!(b.lines.iter().map(|l| l.line_no).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert_eq!(
+            b.lines.iter().map(|l| l.line_no).collect::<Vec<_>>(),
+            [1, 2, 3, 4]
+        );
 
         let at_first = blame(r, "f.txt", Some("HEAD~1")).unwrap();
         assert_eq!(at_first.lines.len(), 2);

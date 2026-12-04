@@ -26,8 +26,5 @@ doc_refe/
 skills-lock.json
 CLAUDE.md
 
-# Test fixtures (generated, not source)
-tests/fixtures/
-
 # Internal specs
 spec.md

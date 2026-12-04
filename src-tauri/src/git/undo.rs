@@ -61,7 +61,9 @@ pub struct UndoState {
 
 fn out(repo: &Path, args: &[&str]) -> Option<String> {
     let o = git(repo, args).ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    o.status
+        .success()
+        .then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
 fn head_oid(repo: &Path) -> Option<String> {
@@ -74,14 +76,28 @@ struct Entry {
 }
 
 fn reflog(repo: &Path, refname: &str) -> Vec<Entry> {
-    out(repo, &["reflog", "show", "--format=%H%x1f%gs", "-n", "50", refname, "--"])
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| {
-            let (oid, subject) = l.split_once('\x1f')?;
-            Some(Entry { oid: oid.to_string(), subject: subject.to_string() })
+    out(
+        repo,
+        &[
+            "reflog",
+            "show",
+            "--format=%H%x1f%gs",
+            "-n",
+            "50",
+            refname,
+            "--",
+        ],
+    )
+    .unwrap_or_default()
+    .lines()
+    .filter_map(|l| {
+        let (oid, subject) = l.split_once('\x1f')?;
+        Some(Entry {
+            oid: oid.to_string(),
+            subject: subject.to_string(),
         })
-        .collect()
+    })
+    .collect()
 }
 
 /// Our own undo/redo resets are logged as
@@ -89,11 +105,19 @@ fn reflog(repo: &Path, refname: &str) -> Vec<Entry> {
 /// again repeats the original kind and mode instead of being treated as a
 /// plain reset (which would, say, drop a redone commit's changes).
 fn reflog_action(step: &UndoStep, mode: RestoreMode) -> String {
-    format!("gitferrum {} {}: {}", enum_name(&step.kind), enum_name(&mode), step.summary)
+    format!(
+        "gitferrum {} {}: {}",
+        enum_name(&step.kind),
+        enum_name(&mode),
+        step.summary
+    )
 }
 
 fn enum_name<T: serde::Serialize>(v: &T) -> String {
-    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn parse_tagged(subject: &str) -> Option<(UndoKind, RestoreMode, String)> {
@@ -145,17 +169,31 @@ fn parse_checkout(subject: &str) -> Option<(String, String)> {
 }
 
 fn has_staged(repo: &Path) -> bool {
-    git(repo, &["diff", "--cached", "--quiet"]).map(|o| o.status.code() == Some(1)).unwrap_or(false)
+    git(repo, &["diff", "--cached", "--quiet"])
+        .map(|o| o.status.code() == Some(1))
+        .unwrap_or(false)
 }
 
 fn has_unstaged(repo: &Path) -> bool {
-    git(repo, &["diff", "--quiet"]).map(|o| o.status.code() == Some(1)).unwrap_or(false)
+    git(repo, &["diff", "--quiet"])
+        .map(|o| o.status.code() == Some(1))
+        .unwrap_or(false)
 }
 
 /// Whether a remote-tracking branch already contains `oid`.
 fn on_remote(repo: &Path, oid: &str) -> bool {
-    out(repo, &["for-each-ref", "--count=1", "--contains", oid, "--format=x", "refs/remotes"])
-        .is_some_and(|s| !s.is_empty())
+    out(
+        repo,
+        &[
+            "for-each-ref",
+            "--count=1",
+            "--contains",
+            oid,
+            "--format=x",
+            "refs/remotes",
+        ],
+    )
+    .is_some_and(|s| !s.is_empty())
 }
 
 /// What "undo" would do now, and the current HEAD.
@@ -214,16 +252,28 @@ fn compute_undo(repo: &Path, head: &str) -> Option<UndoStep> {
     let pushed = kind != UndoKind::Reset
         && out(repo, &["merge-base", "--is-ancestor", head, &target]).is_none()
         && on_remote(repo, head);
-    Some(UndoStep { kind, summary, head: head.to_string(), target, mode, pushed })
+    Some(UndoStep {
+        kind,
+        summary,
+        head: head.to_string(),
+        target,
+        mode,
+        pushed,
+    })
 }
 
 fn state_changed() -> AppError {
-    AppError::Network { code: "state-changed", detail: "The repository changed since".into() }
+    AppError::Network {
+        code: "state-changed",
+        detail: "The repository changed since".into(),
+    }
 }
 
 /// Run an undo (or redo) step; returns the step that reverses it.
 pub fn apply(repo: &Path, step: &UndoStep) -> Result<UndoStep, AppError> {
-    if head_oid(repo).as_deref() != Some(step.head.as_str()) || current_operation(repo) != RepoOperation::Normal {
+    if head_oid(repo).as_deref() != Some(step.head.as_str())
+        || current_operation(repo) != RepoOperation::Normal
+    {
         return Err(state_changed());
     }
     let run = |args: &[&str]| -> Result<(), AppError> {
@@ -231,13 +281,16 @@ pub fn apply(repo: &Path, step: &UndoStep) -> Result<UndoStep, AppError> {
         if o.status.success() {
             Ok(())
         } else {
-            Err(AppError::Git(String::from_utf8_lossy(&o.stderr).trim().to_string()))
+            Err(AppError::Git(
+                String::from_utf8_lossy(&o.stderr).trim().to_string(),
+            ))
         }
     };
 
     let (back_to, mode) = match step.mode {
         RestoreMode::Checkout => {
-            let current = out(repo, &["symbolic-ref", "-q", "--short", "HEAD"]).unwrap_or_else(|| step.head.clone());
+            let current = out(repo, &["symbolic-ref", "-q", "--short", "HEAD"])
+                .unwrap_or_else(|| step.head.clone());
             run(&["checkout", "--quiet", &step.target, "--"])?;
             (current, RestoreMode::Checkout)
         }
@@ -253,7 +306,9 @@ pub fn apply(repo: &Path, step: &UndoStep) -> Result<UndoStep, AppError> {
                 .env("GIT_REFLOG_ACTION", reflog_action(step, mode))
                 .output()?;
             if !o.status.success() {
-                return Err(AppError::Git(String::from_utf8_lossy(&o.stderr).trim().to_string()));
+                return Err(AppError::Git(
+                    String::from_utf8_lossy(&o.stderr).trim().to_string(),
+                ));
             }
             (step.head.clone(), mode)
         }
@@ -303,7 +358,10 @@ mod tests {
 
         // Undoing the redo is an undo of the commit again: changes stay staged.
         let again = undo_state(r).undo.unwrap();
-        assert_eq!((again.kind, again.mode, again.summary.as_str()), (UndoKind::Commit, RestoreMode::Soft, "second"));
+        assert_eq!(
+            (again.kind, again.mode, again.summary.as_str()),
+            (UndoKind::Commit, RestoreMode::Soft, "second")
+        );
         apply(r, &again).unwrap();
         assert_eq!(head(r), first);
         assert_eq!(run(r, &["diff", "--cached", "--name-only"]), "a.txt");
@@ -383,15 +441,36 @@ mod tests {
         commit_file(r, "a.txt", "2\n", "second");
         let step = undo_state(r).undo.unwrap();
         commit_file(r, "a.txt", "3\n", "third");
-        assert!(matches!(apply(r, &step), Err(AppError::Network { code: "state-changed", .. })));
+        assert!(matches!(
+            apply(r, &step),
+            Err(AppError::Network {
+                code: "state-changed",
+                ..
+            })
+        ));
     }
 
     #[test]
     fn parses_reflog_subjects() {
-        assert_eq!(parse_checkout("checkout: moving from main to feature/x"), Some(("main".into(), "feature/x".into())));
-        assert_eq!(classify("commit (amend): msg"), (UndoKind::Amend, "msg".into()));
-        assert_eq!(classify("merge feature: Fast-forward"), (UndoKind::Merge, "feature".into()));
-        assert_eq!(classify("rebase (finish): refs/heads/x onto abc"), (UndoKind::Rebase, "refs/heads/x onto abc".into()));
-        assert_eq!(classify("pull: Fast-forward"), (UndoKind::Pull, "Fast-forward".into()));
+        assert_eq!(
+            parse_checkout("checkout: moving from main to feature/x"),
+            Some(("main".into(), "feature/x".into()))
+        );
+        assert_eq!(
+            classify("commit (amend): msg"),
+            (UndoKind::Amend, "msg".into())
+        );
+        assert_eq!(
+            classify("merge feature: Fast-forward"),
+            (UndoKind::Merge, "feature".into())
+        );
+        assert_eq!(
+            classify("rebase (finish): refs/heads/x onto abc"),
+            (UndoKind::Rebase, "refs/heads/x onto abc".into())
+        );
+        assert_eq!(
+            classify("pull: Fast-forward"),
+            (UndoKind::Pull, "Fast-forward".into())
+        );
     }
 }

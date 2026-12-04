@@ -22,12 +22,9 @@ impl AppState {
     }
 
     pub fn add_repo(&self, path: PathBuf) {
-        self.repos
-            .lock()
-            .entry(path.clone())
-            .or_insert(RepoEntry {
-                watcher_handle: None,
-            });
+        self.repos.lock().entry(path.clone()).or_insert(RepoEntry {
+            watcher_handle: None,
+        });
         *self.active_repo.lock() = Some(path);
     }
 

@@ -50,7 +50,11 @@ fn stderr_or(out: &Output, fallback: &str) -> String {
         return err;
     }
     let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if msg.is_empty() { fallback.to_string() } else { msg }
+    if msg.is_empty() {
+        fallback.to_string()
+    } else {
+        msg
+    }
 }
 
 /// Absolute path of the repository's git dir (works for worktrees and
@@ -94,7 +98,11 @@ pub fn conflict_files(repo_path: &Path) -> Vec<String> {
 }
 
 /// Turn the output of a step that may stop on conflicts into a result.
-pub(crate) fn outcome(repo_path: &Path, out: Output, done_msg: &str) -> Result<PullResult, AppError> {
+pub(crate) fn outcome(
+    repo_path: &Path,
+    out: Output,
+    done_msg: &str,
+) -> Result<PullResult, AppError> {
     let conflicts = conflict_files(repo_path);
     if !conflicts.is_empty() {
         return Ok(PullResult {
@@ -213,7 +221,9 @@ pub fn rebase_plan(repo_path: &Path, base: &str) -> Result<Vec<RebaseCommit>, Ap
 
 fn validate_rebase_base(repo_path: &Path, base: &str) -> Result<(), AppError> {
     if current_operation(repo_path) != RepoOperation::Normal {
-        return Err(AppError::Other("Finish or abort the operation in progress first.".into()));
+        return Err(AppError::Other(
+            "Finish or abort the operation in progress first.".into(),
+        ));
     }
     let is_ancestor = git(repo_path, &["merge-base", "--is-ancestor", base, "HEAD"])?;
     if !is_ancestor.status.success() {
@@ -221,7 +231,10 @@ fn validate_rebase_base(repo_path: &Path, base: &str) -> Result<(), AppError> {
             "The selected commit is not part of the current branch.".into(),
         ));
     }
-    let merges = git(repo_path, &["rev-list", "--merges", &format!("{base}..HEAD")])?;
+    let merges = git(
+        repo_path,
+        &["rev-list", "--merges", &format!("{base}..HEAD")],
+    )?;
     if !String::from_utf8_lossy(&merges.stdout).trim().is_empty() {
         return Err(AppError::Other(
             "The range contains merge commits, which interactive rebase would flatten. Pick a newer base commit.".into(),
@@ -273,7 +286,8 @@ pub fn interactive_rebase(
     if let Some(first) = steps.iter().find(|s| s.action != RebaseAction::Drop) {
         if matches!(first.action, RebaseAction::Squash | RebaseAction::Fixup) {
             return Err(AppError::Other(
-                "The first commit cannot be squashed: there is nothing before it to squash into.".into(),
+                "The first commit cannot be squashed: there is nothing before it to squash into."
+                    .into(),
             ));
         }
     }
@@ -311,7 +325,10 @@ pub fn interactive_rebase(
     let out = Command::new("git")
         .current_dir(repo_path)
         .args(["rebase", "-i", "--autostash", base])
-        .env("GIT_SEQUENCE_EDITOR", format!("cp {}", shell_quote(&todo_file)))
+        .env(
+            "GIT_SEQUENCE_EDITOR",
+            format!("cp {}", shell_quote(&todo_file)),
+        )
         .env("GIT_EDITOR", "true")
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()?;
@@ -337,8 +354,17 @@ pub(crate) mod tests {
     use std::fs;
 
     pub fn run(repo: &Path, args: &[&str]) -> String {
-        let out = Command::new("git").current_dir(repo).args(args).output().unwrap();
-        assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+        let out = Command::new("git")
+            .current_dir(repo)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
@@ -378,7 +404,11 @@ pub(crate) mod tests {
     }
 
     fn step(oid: &str, action: RebaseAction, message: Option<&str>) -> RebaseStep {
-        RebaseStep { oid: oid.into(), action, message: message.map(str::to_string) }
+        RebaseStep {
+            oid: oid.into(),
+            action,
+            message: message.map(str::to_string),
+        }
     }
 
     #[test]
@@ -395,7 +425,11 @@ pub(crate) mod tests {
         let r = tmp.path();
         let p = rebase_plan(r, &base).unwrap();
         let steps = vec![
-            step(&p[1].oid, RebaseAction::Reword, Some("B renamed\n\nwith a body")),
+            step(
+                &p[1].oid,
+                RebaseAction::Reword,
+                Some("B renamed\n\nwith a body"),
+            ),
             step(&p[0].oid, RebaseAction::Pick, None),
             step(&p[2].oid, RebaseAction::Fixup, None),
             step(&p[3].oid, RebaseAction::Drop, None),
@@ -403,7 +437,10 @@ pub(crate) mod tests {
         let res = interactive_rebase(r, &base, &steps).unwrap();
         assert!(res.success, "{}", res.message);
         assert_eq!(subjects(r, &format!("{base}..HEAD")), ["B renamed", "a"]);
-        assert_eq!(run(r, &["log", "-1", "--format=%b", "HEAD~1"]), "with a body");
+        assert_eq!(
+            run(r, &["log", "-1", "--format=%b", "HEAD~1"]),
+            "with a body"
+        );
         // fixup folded c into a; d is gone
         assert!(r.join("c.txt").exists());
         assert!(!r.join("d.txt").exists());
@@ -415,7 +452,10 @@ pub(crate) mod tests {
     fn first_step_cannot_be_squash() {
         let (tmp, base) = linear_repo();
         let p = rebase_plan(tmp.path(), &base).unwrap();
-        let mut steps: Vec<_> = p.iter().map(|c| step(&c.oid, RebaseAction::Pick, None)).collect();
+        let mut steps: Vec<_> = p
+            .iter()
+            .map(|c| step(&c.oid, RebaseAction::Pick, None))
+            .collect();
         steps[0].action = RebaseAction::Squash;
         assert!(interactive_rebase(tmp.path(), &base, &steps).is_err());
     }
@@ -424,7 +464,11 @@ pub(crate) mod tests {
     fn stale_plan_is_rejected() {
         let (tmp, base) = linear_repo();
         let p = rebase_plan(tmp.path(), &base).unwrap();
-        let steps: Vec<_> = p.iter().skip(1).map(|c| step(&c.oid, RebaseAction::Pick, None)).collect();
+        let steps: Vec<_> = p
+            .iter()
+            .skip(1)
+            .map(|c| step(&c.oid, RebaseAction::Pick, None))
+            .collect();
         assert!(interactive_rebase(tmp.path(), &base, &steps).is_err());
     }
 

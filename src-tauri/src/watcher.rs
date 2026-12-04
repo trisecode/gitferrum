@@ -34,22 +34,30 @@ enum Change {
 
 /// What a changed path means, relative to the repository root.
 fn classify(repo: &Path, path: &Path) -> Change {
-    let Ok(rel) = path.strip_prefix(repo) else { return Change::Ignore };
-    let mut parts = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string());
-    let Some(first) = parts.next() else { return Change::Ignore };
+    let Ok(rel) = path.strip_prefix(repo) else {
+        return Change::Ignore;
+    };
+    let mut parts = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_string());
+    let Some(first) = parts.next() else {
+        return Change::Ignore;
+    };
     if first != ".git" {
         return Change::WorkTree(rel.to_path_buf());
     }
     let rest: Vec<String> = parts.collect();
-    let Some(top) = rest.first() else { return Change::Ignore };
+    let Some(top) = rest.first() else {
+        return Change::Ignore;
+    };
     // Lock files come and go during every git command; the final rename
     // onto the real file is what signals a change.
     if rest.last().is_some_and(|name| name.ends_with(".lock")) {
         return Change::Ignore;
     }
     match top.as_str() {
-        "HEAD" | "index" | "packed-refs" | "refs" | "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD"
-        | "rebase-merge" | "rebase-apply" => Change::Git,
+        "HEAD" | "index" | "packed-refs" | "refs" | "MERGE_HEAD" | "CHERRY_PICK_HEAD"
+        | "REVERT_HEAD" | "rebase-merge" | "rebase-apply" => Change::Git,
         // objects, logs, FETCH_HEAD, ORIG_HEAD, hooks, config, our own work dir...
         _ => Change::Ignore,
     }
@@ -73,7 +81,9 @@ fn ignored(repo: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
             let _ = stdin.write_all(b"\0");
         }
     }
-    let Ok(out) = child.wait_with_output() else { return Vec::new() };
+    let Ok(out) = child.wait_with_output() else {
+        return Vec::new();
+    };
     String::from_utf8_lossy(&out.stdout)
         .split('\0')
         .filter(|s| !s.is_empty())
@@ -104,7 +114,9 @@ pub fn start_watcher(app_handle: tauri::AppHandle, repo_path: PathBuf) -> Watche
     let (stop_tx, stop_rx) = mpsc::channel();
     let path_payload = repo_path.to_string_lossy().to_string();
     // Events arrive with canonical paths (e.g. /private/var on macOS).
-    let root = repo_path.canonicalize().unwrap_or_else(|_| repo_path.clone());
+    let root = repo_path
+        .canonicalize()
+        .unwrap_or_else(|_| repo_path.clone());
 
     std::thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
@@ -173,7 +185,10 @@ mod tests {
         assert_eq!(c(".git/logs/HEAD"), Change::Ignore);
         assert_eq!(c(".git/FETCH_HEAD"), Change::Ignore);
         assert_eq!(c(".git/gitferrum-rebase/todo"), Change::Ignore);
-        assert_eq!(c("src/main.rs"), Change::WorkTree(PathBuf::from("src/main.rs")));
+        assert_eq!(
+            c("src/main.rs"),
+            Change::WorkTree(PathBuf::from("src/main.rs"))
+        );
         assert_eq!(classify(repo, Path::new("/elsewhere/x")), Change::Ignore);
     }
 

@@ -104,9 +104,10 @@ pnpm tauri dev
 pnpm test                                   # Frontend (Vitest)
 cd src-tauri && cargo test                  # Backend (Rust)
 
-# Type checking
+# Type checking and lint
 pnpm check                                  # Svelte
-cd src-tauri && cargo check                 # Rust
+cd src-tauri && cargo fmt --check           # Rust formatting
+cd src-tauri && cargo clippy --all-targets -- -D warnings
 
 # Production build
 pnpm tauri build
@@ -143,13 +144,22 @@ gitferrum/
 │       ├── git/                  # Git operations
 │       │   ├── graph.rs          # Commit graph + lane assignment algorithm
 │       │   ├── diff.rs           # Unified diff parsing
-│       │   ├── actions.rs        # Push, pull, fetch, commit, clone, discard, config
+│       │   ├── patch.rs          # Hunk and line staging / discarding
 │       │   ├── status.rs         # Working directory status
-│       │   └── refs.rs           # Branches, tags, remotes (pure gitoxide)
+│       │   ├── refs.rs           # Branches, tags, remotes (pure gitoxide)
+│       │   ├── actions.rs        # Commit, checkout, stash, clone, config
+│       │   ├── operation.rs      # Merge / rebase / cherry-pick state, continue / abort
+│       │   ├── conflict.rs       # Conflict parsing and resolution
+│       │   ├── network.rs        # Fetch / pull / push with progress, cancel, HTTPS auth
+│       │   ├── remote.rs         # Add, rename, edit and remove remotes
+│       │   ├── undo.rs           # Reflog-based undo / redo
+│       │   ├── history.rs        # File history (follows renames) and blame
+│       │   └── github.rs         # GitHub pull requests
 │       ├── state.rs              # Multi-repo state management
-│       └── watcher.rs            # File system watcher
+│       ├── watcher.rs            # File system watcher
+│       └── test_support.rs       # Builds the test fixture repository
 │
-└── tests/fixtures/               # Test repo with branches, merges, tags
+└── .github/workflows/            # CI (lint + tests) and release builds
 ```
 
 ### How It Works
@@ -157,7 +167,7 @@ gitferrum/
 - **Git reads** (graph, refs, history) use **gitoxide** — a pure Rust Git implementation for maximum speed
 - **Git writes** (push, pull, commit, clone) shell out to **git CLI** for reliability and SSH compatibility
 - **Frontend <-> Backend** communication via Tauri's `invoke()` IPC with typed commands
-- **Network operations** run in dedicated OS threads with 60-second timeouts
+- **Network operations** stream progress to the UI, can be cancelled, and stop after 90 seconds without output; HTTPS credentials are asked for when needed and can be saved to the system credential helper
 - **State** is managed with Svelte 5 runes (`$state`, `$derived`) in singleton stores
 - **Multi-repo** support: each repo maintains independent state (graph, branches, status)
 
@@ -175,22 +185,25 @@ Translations live in `src/lib/i18n/`. To add a new language, create a new file f
 
 ## Testing
 
-**45 automated tests** covering the core Git operations and frontend utilities:
-
 ```
-Rust (25 tests):
-  - git::graph     — commit graph, pagination, lane assignment, edges, refs
-  - git::diff      — unified diff parsing, hunk headers, file status
-  - git::refs      — branch/tag listing, HEAD detection, ref mapping
-  - git::status    — working directory status, branch detection
-  - git::actions   — stage, commit, checkout, stash
+Rust (cargo test):
+  - git::graph / diff / status / refs — read paths against a fixture repository
+  - git::patch     — hunk and line staging, unstaging, discarding
+  - git::operation / conflict — merge, rebase, cherry-pick, conflict resolution
+  - git::network   — progress parsing, cancel, timeouts, credentials, local remotes
+  - git::undo / history / github — undo/redo, blame, file history, PR parsing
+  - watcher        — which file changes trigger a refresh
 
-Frontend (20+ tests):
+Frontend (pnpm test):
   - i18n           — all locales have same keys, plural/singular, functions
   - graph-layout   — lane colors, positions, constants
-  - time           — relative time formatting per locale
-  - types          — TypeScript interfaces match Rust structs
+  - diff / syntax  — side-by-side pairing, highlighting
+  - time, types    — relative time formatting, TS interfaces match Rust structs
 ```
+
+The Rust tests build their fixture repository (branches, a merge, a tag, local changes) in a temporary directory on first use, so there is nothing to set up beyond having `git` installed.
+
+CI (`.github/workflows/ci.yml`) runs on every push and pull request to `main` and `develop`: `pnpm check`, `pnpm test` and `pnpm build` for the frontend, and `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` on Linux and macOS.
 
 ## Design
 

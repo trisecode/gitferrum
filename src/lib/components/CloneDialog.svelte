@@ -62,13 +62,13 @@
 
     <div class="p-4 space-y-3">
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.repositoryUrl}</label>
-        <input bind:value={url} placeholder={i18n.t.urlPlaceholder} class="w-full rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
+        <label for="clone-url" class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.repositoryUrl}</label>
+        <input id="clone-url" bind:value={url} placeholder={i18n.t.urlPlaceholder} class="w-full rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.cloneTo}</label>
+        <label for="clone-dest" class="block text-xs font-medium text-text-secondary mb-1">{i18n.t.cloneTo}</label>
         <div class="flex gap-2">
-          <input bind:value={dest} placeholder={i18n.t.destPlaceholder} class="flex-1 rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
+          <input id="clone-dest" bind:value={dest} placeholder={i18n.t.destPlaceholder} class="flex-1 rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
           <button onclick={handlePickDest} class="rounded border border-border bg-bg-primary px-3 py-2 text-text-secondary hover:bg-bg-hover hover:text-text-primary" title={i18n.t.browse}>
             <FolderOpen size={16} />
           </button>

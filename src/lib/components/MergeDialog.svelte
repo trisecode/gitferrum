@@ -76,8 +76,9 @@
     <div class="p-4 space-y-4">
       <!-- Source branch selector -->
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1.5">{i18n.t.mergeFrom}</label>
+        <label for="merge-source" class="block text-xs font-medium text-text-secondary mb-1.5">{i18n.t.mergeFrom}</label>
         <select
+          id="merge-source"
           bind:value={selectedSource}
           class="w-full rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none appearance-none cursor-pointer"
         >
@@ -101,7 +102,7 @@
 
       <!-- Target (current branch, read-only) -->
       <div>
-        <label class="block text-xs font-medium text-text-secondary mb-1.5">{i18n.t.mergeInto}</label>
+        <span class="block text-xs font-medium text-text-secondary mb-1.5">{i18n.t.mergeInto}</span>
         <div class="flex items-center gap-2 w-full rounded border border-border bg-bg-tertiary px-3 py-2 text-sm text-text-primary">
           <span class="inline-block h-2 w-2 rounded-full bg-accent"></span>
           <span class="font-medium">{currentBranch}</span>

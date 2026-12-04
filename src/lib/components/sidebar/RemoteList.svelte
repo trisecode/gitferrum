@@ -123,8 +123,10 @@
       <ContextMenuItem label={i18n.t.deleteRemoteBranch} icon={Trash2} onclick={handleDeleteRemoteBranch} danger />
     {:else}
       <div class="px-3 py-2">
-        <label class="block text-xs text-text-secondary mb-1">{i18n.t.newBranchName}</label>
+        <label for="new-branch-from-remote" class="block text-xs text-text-secondary mb-1">{i18n.t.newBranchName}</label>
+        <!-- svelte-ignore a11y_autofocus -->
         <input
+          id="new-branch-from-remote"
           bind:value={newBranchName}
           onkeydown={(e) => e.key === "Enter" && handleCreateNewBranch()}
           class="w-full rounded border border-border bg-bg-primary px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none"

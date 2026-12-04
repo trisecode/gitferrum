@@ -2,6 +2,8 @@ mod commands;
 mod error;
 mod git;
 mod state;
+#[cfg(test)]
+mod test_support;
 mod types;
 mod watcher;
 

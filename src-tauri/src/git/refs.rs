@@ -59,9 +59,7 @@ pub fn list_refs(repo_path: &Path) -> Result<Vec<RefLabel>, AppError> {
         .references()
         .map_err(|e| AppError::Git(e.to_string()))?;
 
-    let tags = platform
-        .tags()
-        .map_err(|e| AppError::Git(e.to_string()))?;
+    let tags = platform.tags().map_err(|e| AppError::Git(e.to_string()))?;
 
     for reference in tags.flatten() {
         let full_name = reference.name().as_bstr().to_string();
@@ -85,11 +83,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn fixture_path() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("tests")
-            .join("fixtures")
-            .join("test-repo")
+        crate::test_support::fixture_repo().to_path_buf()
     }
 
     #[test]

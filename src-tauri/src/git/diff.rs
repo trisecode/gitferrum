@@ -13,7 +13,7 @@ fn run_diff(repo_path: &Path, args: &[&str]) -> Result<DiffResult, AppError> {
         .output()?;
 
     // `diff --no-index` exits with 1 when files differ; only >1 is an error.
-    if output.status.code().map_or(true, |c| c > 1) {
+    if output.status.code().is_none_or(|c| c > 1) {
         return Err(AppError::Git(
             String::from_utf8_lossy(&output.stderr).trim().to_string(),
         ));
@@ -36,7 +36,9 @@ pub fn get_diff(
         (Some(from), Some(to)) => args.extend(["diff", from, to]),
         // What the commit introduced. `show` also handles root commits, and
         // merges are compared with their first parent like most git UIs do.
-        (Some(hash), None) => args.extend(["show", "--format=", "--diff-merges=first-parent", hash]),
+        (Some(hash), None) => {
+            args.extend(["show", "--format=", "--diff-merges=first-parent", hash])
+        }
         (None, Some(hash)) => args.extend(["diff", hash]),
         (None, None) => args.push("diff"),
     }
@@ -115,7 +117,11 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
     let mut total_insertions: usize = 0;
     let mut total_deletions: usize = 0;
 
-    fn finish(files: &mut Vec<FileDiff>, current: &mut Option<FileDiff>, hunk: &mut Option<DiffHunk>) {
+    fn finish(
+        files: &mut Vec<FileDiff>,
+        current: &mut Option<FileDiff>,
+        hunk: &mut Option<DiffHunk>,
+    ) {
         if let Some(mut file) = current.take() {
             if let Some(h) = hunk.take() {
                 file.hunks.push(h);
@@ -320,11 +326,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn fixture_path() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("tests")
-            .join("fixtures")
-            .join("test-repo")
+        crate::test_support::fixture_repo().to_path_buf()
     }
 
     #[test]
@@ -415,7 +417,10 @@ new file mode 100644
 
         if hashes.len() == 2 {
             let result = get_diff(&path, Some(hashes[1]), Some(hashes[0])).unwrap();
-            assert!(!result.files.is_empty(), "Diff between commits should have files");
+            assert!(
+                !result.files.is_empty(),
+                "Diff between commits should have files"
+            );
         }
     }
 
@@ -439,7 +444,8 @@ new file mode 100644
 
     #[test]
     fn test_removed_line_that_looks_like_a_header() {
-        let diff_text = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n--- a/x\n-new file\n+keep\n";
+        let diff_text =
+            "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n--- a/x\n-new file\n+keep\n";
         let r = parse_unified_diff(diff_text).unwrap();
         assert_eq!(r.files[0].path, "f");
         assert!(matches!(r.files[0].status, FileStatus::Modified));

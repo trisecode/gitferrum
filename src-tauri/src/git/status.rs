@@ -62,14 +62,22 @@ fn parse_porcelain_z(text: &str) -> RepoStatus {
                     staged.push(StatusEntry {
                         path: path.clone(),
                         status: s,
-                        old_path: if matches!(x, b'R' | b'C') { old_path.clone() } else { None },
+                        old_path: if matches!(x, b'R' | b'C') {
+                            old_path.clone()
+                        } else {
+                            None
+                        },
                     });
                 }
                 if let Some(s) = worktree_status(y) {
                     unstaged.push(StatusEntry {
                         path,
                         status: s,
-                        old_path: if matches!(y, b'R' | b'C') { old_path } else { None },
+                        old_path: if matches!(y, b'R' | b'C') {
+                            old_path
+                        } else {
+                            None
+                        },
                     });
                 }
             }
@@ -152,11 +160,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn fixture_path() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("tests")
-            .join("fixtures")
-            .join("test-repo")
+        crate::test_support::fixture_repo().to_path_buf()
     }
 
     #[test]
@@ -173,10 +177,7 @@ mod tests {
 
         // file1.txt was modified in the fixture
         assert!(
-            status
-                .unstaged
-                .iter()
-                .any(|e| e.path == "file1.txt"),
+            status.unstaged.iter().any(|e| e.path == "file1.txt"),
             "Should detect modified file1.txt as unstaged"
         );
     }

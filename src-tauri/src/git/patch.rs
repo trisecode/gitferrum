@@ -59,7 +59,9 @@ pub fn apply_selection(
         .files
         .into_iter()
         .find(|f| f.path == path)
-        .ok_or_else(|| AppError::Other("The file has no such changes anymore. Refresh and try again.".into()))?;
+        .ok_or_else(|| {
+            AppError::Other("The file has no such changes anymore. Refresh and try again.".into())
+        })?;
 
     if !matches!(file.status, FileStatus::Modified) || file.is_binary {
         return Err(AppError::Other(
@@ -71,7 +73,9 @@ pub fn apply_selection(
         .hunks
         .iter()
         .find(|h| h.header == hunk_header)
-        .ok_or_else(|| AppError::Other("The diff changed since it was shown. Refresh and try again.".into()))?;
+        .ok_or_else(|| {
+            AppError::Other("The diff changed since it was shown. Refresh and try again.".into())
+        })?;
 
     let patch = build_patch(path, hunk, lines, action.reverse())?;
     run_git_apply(repo_path, action.apply_args(), &patch)
@@ -89,7 +93,7 @@ fn build_patch(
     selected: Option<&[usize]>,
     reverse: bool,
 ) -> Result<String, AppError> {
-    let is_selected = |i: usize| selected.map_or(true, |s| s.contains(&i));
+    let is_selected = |i: usize| selected.is_none_or(|s| s.contains(&i));
 
     let mut body = String::new();
     let (mut old_count, mut new_count, mut changes) = (0u32, 0u32, 0u32);
@@ -99,7 +103,11 @@ fn build_patch(
             (LineKind::Context, _, _) => ' ',
             (LineKind::Add, true, _) | (LineKind::Remove, true, _) => {
                 changes += 1;
-                if matches!(line.kind, LineKind::Add) { '+' } else { '-' }
+                if matches!(line.kind, LineKind::Add) {
+                    '+'
+                } else {
+                    '-'
+                }
             }
             (LineKind::Add, false, false) | (LineKind::Remove, false, true) => continue,
             (LineKind::Add, false, true) | (LineKind::Remove, false, false) => ' ',
@@ -142,7 +150,10 @@ fn prefixed(quoted: &str, side: &str) -> String {
 
 /// C-style quote a path the way git does when it contains special characters.
 fn quote_path(path: &str) -> String {
-    if !path.chars().any(|c| c == '"' || c == '\\' || (c as u32) < 0x20) {
+    if !path
+        .chars()
+        .any(|c| c == '"' || c == '\\' || (c as u32) < 0x20)
+    {
         return path.to_string();
     }
     let mut out = String::from("\"");
@@ -206,8 +217,17 @@ mod tests {
     use std::fs;
 
     fn git(repo: &Path, args: &[&str]) -> String {
-        let out = Command::new("git").current_dir(repo).args(args).output().unwrap();
-        assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+        let out = Command::new("git")
+            .current_dir(repo)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
@@ -246,7 +266,11 @@ mod tests {
         let mut changed = base.clone();
         changed[1] = "CHANGED 2".into();
         changed[24] = "CHANGED 25".into();
-        let tmp = repo_with_change("f.txt", &(base.join("\n") + "\n"), &(changed.join("\n") + "\n"));
+        let tmp = repo_with_change(
+            "f.txt",
+            &(base.join("\n") + "\n"),
+            &(changed.join("\n") + "\n"),
+        );
         let r = tmp.path();
 
         let unstaged = hunks(r, "f.txt", ChangeKind::Unstaged);
@@ -266,18 +290,31 @@ mod tests {
         let base = numbered(10);
         let mut changed = base.clone();
         changed.splice(4..5, ["NEW A".to_string(), "NEW B".to_string()]);
-        let tmp = repo_with_change("f.txt", &(base.join("\n") + "\n"), &(changed.join("\n") + "\n"));
+        let tmp = repo_with_change(
+            "f.txt",
+            &(base.join("\n") + "\n"),
+            &(changed.join("\n") + "\n"),
+        );
         let r = tmp.path();
 
         let hunk = &hunks(r, "f.txt", ChangeKind::Unstaged)[0];
-        let idx = hunk.lines.iter().position(|l| l.content == "NEW A").unwrap();
+        let idx = hunk
+            .lines
+            .iter()
+            .position(|l| l.content == "NEW A")
+            .unwrap();
         apply_selection(r, "f.txt", &hunk.header, Some(&[idx]), PatchAction::Stage).unwrap();
 
         let index = git(r, &["show", ":f.txt"]);
-        assert!(index.contains("line 5\nNEW A\nline 6") || index.contains("NEW A\nline 5"),
-            "index content:\n{index}");
+        assert!(
+            index.contains("line 5\nNEW A\nline 6") || index.contains("NEW A\nline 5"),
+            "index content:\n{index}"
+        );
         assert!(!index.contains("NEW B"));
-        assert!(index.contains("line 5"), "unselected removal must keep the line");
+        assert!(
+            index.contains("line 5"),
+            "unselected removal must keep the line"
+        );
     }
 
     #[test]
@@ -286,7 +323,11 @@ mod tests {
         let mut changed = base.clone();
         changed[2] = "X3".into();
         changed[3] = "X4".into();
-        let tmp = repo_with_change("f.txt", &(base.join("\n") + "\n"), &(changed.join("\n") + "\n"));
+        let tmp = repo_with_change(
+            "f.txt",
+            &(base.join("\n") + "\n"),
+            &(changed.join("\n") + "\n"),
+        );
         let r = tmp.path();
         git(r, &["add", "f.txt"]);
 
@@ -314,7 +355,11 @@ mod tests {
         let mut changed = base.clone();
         changed[1] = "CHANGED 2".into();
         changed[24] = "CHANGED 25".into();
-        let tmp = repo_with_change("f.txt", &(base.join("\n") + "\n"), &(changed.join("\n") + "\n"));
+        let tmp = repo_with_change(
+            "f.txt",
+            &(base.join("\n") + "\n"),
+            &(changed.join("\n") + "\n"),
+        );
         let r = tmp.path();
 
         let h = hunks(r, "f.txt", ChangeKind::Unstaged);
@@ -334,7 +379,14 @@ mod tests {
         let r = tmp.path();
 
         let h = hunks(r, "dir con espacio.txt", ChangeKind::Unstaged);
-        apply_selection(r, "dir con espacio.txt", &h[0].header, None, PatchAction::Stage).unwrap();
+        apply_selection(
+            r,
+            "dir con espacio.txt",
+            &h[0].header,
+            None,
+            PatchAction::Stage,
+        )
+        .unwrap();
         assert_eq!(git(r, &["show", ":dir con espacio.txt"]), changed);
     }
 
@@ -350,7 +402,13 @@ mod tests {
     #[test]
     fn stale_header_is_rejected() {
         let tmp = repo_with_change("f.txt", "a\n", "b\n");
-        let err = apply_selection(tmp.path(), "f.txt", "@@ -9,9 +9,9 @@", None, PatchAction::Stage);
+        let err = apply_selection(
+            tmp.path(),
+            "f.txt",
+            "@@ -9,9 +9,9 @@",
+            None,
+            PatchAction::Stage,
+        );
         assert!(err.is_err());
     }
 

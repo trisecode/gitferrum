@@ -66,18 +66,32 @@ pub fn search(repo_path: &Path, query: &str) -> Result<Vec<u32>, AppError> {
         .collect())
 }
 
-fn search_by_path(repo_path: &Path, layout: &GraphLayout, pathspec: &str) -> Result<Vec<u32>, AppError> {
+fn search_by_path(
+    repo_path: &Path,
+    layout: &GraphLayout,
+    pathspec: &str,
+) -> Result<Vec<u32>, AppError> {
     if pathspec.is_empty() {
         return Ok(Vec::new());
     }
     // Same starting points as the graph (HEAD, branches, remotes, tags).
     let output = std::process::Command::new("git")
         .current_dir(repo_path)
-        .args(["log", "--format=%H", "HEAD", "--branches", "--remotes", "--tags", "--"])
+        .args([
+            "log",
+            "--format=%H",
+            "HEAD",
+            "--branches",
+            "--remotes",
+            "--tags",
+            "--",
+        ])
         .arg(pathspec)
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
 
     let row_of: HashMap<ObjectId, u32> = layout
@@ -406,10 +420,7 @@ fn date_order(raw: Vec<RawCommit>) -> Vec<RawCommit> {
     }
 
     let mut slots: Vec<Option<RawCommit>> = raw.into_iter().map(Some).collect();
-    order
-        .into_iter()
-        .filter_map(|i| slots[i].take())
-        .collect()
+    order.into_iter().filter_map(|i| slots[i].take()).collect()
 }
 
 /// Assign a column to every commit and route every parent edge.
@@ -541,11 +552,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn fixture_path() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("tests")
-            .join("fixtures")
-            .join("test-repo")
+        crate::test_support::fixture_repo().to_path_buf()
     }
 
     #[test]
@@ -588,7 +595,10 @@ mod tests {
         assert!(!graph.edges.is_empty(), "Graph should have edges");
 
         // The merge commit should create an extra edge
-        let merge_commit = graph.nodes.iter().find(|n| n.message == "Merge feature-branch");
+        let merge_commit = graph
+            .nodes
+            .iter()
+            .find(|n| n.message == "Merge feature-branch");
         assert!(merge_commit.is_some(), "Should find merge commit");
         let merge = merge_commit.unwrap();
         assert_eq!(merge.parents.len(), 2, "Merge commit should have 2 parents");
@@ -659,7 +669,10 @@ mod tests {
             let same = &full.nodes[3 + i];
             assert_eq!(node.oid, same.oid);
             assert_eq!(node.row, (3 + i) as u32, "Rows must continue across pages");
-            assert_eq!(node.column, same.column, "Columns must not depend on the page");
+            assert_eq!(
+                node.column, same.column,
+                "Columns must not depend on the page"
+            );
         }
         assert_eq!(page2.max_column, full.max_column);
     }
@@ -694,7 +707,11 @@ mod tests {
                 .args(args)
                 .output()
                 .unwrap();
-            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
         };
         git(&["clone", "-q", fixture_path().to_str().unwrap(), "."]);
         git(&["config", "user.name", "Test User"]);
@@ -704,7 +721,10 @@ mod tests {
 
         let graph = build_commit_graph(repo, 0, 100).unwrap();
         assert!(
-            graph.nodes.iter().all(|n| !n.message.starts_with("WIP on") && !n.message.starts_with("index on")),
+            graph
+                .nodes
+                .iter()
+                .all(|n| !n.message.starts_with("WIP on") && !n.message.starts_with("index on")),
             "Stash commits must not appear in the graph"
         );
     }
@@ -780,7 +800,11 @@ mod tests {
         let ordered = date_order(commits);
         let (laid, max_column) = assign_lanes(ordered);
         assert_eq!(laid.len(), 41);
-        assert!(max_column <= 1, "Expected at most 2 lanes, got {}", max_column + 1);
+        assert!(
+            max_column <= 1,
+            "Expected at most 2 lanes, got {}",
+            max_column + 1
+        );
     }
 
     #[test]
@@ -808,7 +832,10 @@ mod tests {
         let graph = build_commit_graph(&path, 0, 100).unwrap();
 
         let rows = search(&path, "ADD FILE").unwrap();
-        let msgs: Vec<_> = rows.iter().map(|r| graph.nodes[*r as usize].message.as_str()).collect();
+        let msgs: Vec<_> = rows
+            .iter()
+            .map(|r| graph.nodes[*r as usize].message.as_str())
+            .collect();
         assert_eq!(msgs, ["Add file2", "Add file1"]);
 
         assert_eq!(search(&path, "test user").unwrap().len(), 6);

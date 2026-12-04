@@ -51,10 +51,18 @@ pub fn detect(repo: &Path) -> Option<GithubRepo> {
     let found: Vec<GithubRepo> = remotes
         .iter()
         .filter_map(|r| {
-            parse_github_url(&r.fetch_url).map(|(owner, name)| GithubRepo { owner, name, remote: r.name.clone() })
+            parse_github_url(&r.fetch_url).map(|(owner, name)| GithubRepo {
+                owner,
+                name,
+                remote: r.name.clone(),
+            })
         })
         .collect();
-    found.iter().find(|r| r.remote == "origin").or(found.first()).cloned()
+    found
+        .iter()
+        .find(|r| r.remote == "origin")
+        .or(found.first())
+        .cloned()
 }
 
 /// Run `git credential <action>` for github.com without ever prompting.
@@ -73,7 +81,9 @@ fn credential(action: &str, input: &str) -> Option<String> {
         .ok()?;
     child.stdin.take()?.write_all(input.as_bytes()).ok()?;
     let out = child.wait_with_output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).to_string())
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).to_string())
 }
 
 fn stored_token() -> Option<String> {
@@ -136,10 +146,16 @@ async fn request(
     let status = resp.status();
     let value: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(AppError::Network { code: "auth-required", detail: format!("GitHub rejected the token for https://{HOST}") });
+        return Err(AppError::Network {
+            code: "auth-required",
+            detail: format!("GitHub rejected the token for https://{HOST}"),
+        });
     }
     if !status.is_success() {
-        return Err(AppError::Git(format!("GitHub: {}", api_message(&value, status.as_u16()))));
+        return Err(AppError::Git(format!(
+            "GitHub: {}",
+            api_message(&value, status.as_u16())
+        )));
     }
     if let Some(c) = creds.filter(|c| c.remember) {
         remember(c);
@@ -149,8 +165,13 @@ async fn request(
 
 /// GitHub's error message, with the first validation error if any.
 fn api_message(value: &serde_json::Value, status: u16) -> String {
-    let msg = value["message"].as_str().unwrap_or("request failed").to_string();
-    let detail = value["errors"][0]["message"].as_str().or_else(|| value["errors"][0]["code"].as_str());
+    let msg = value["message"]
+        .as_str()
+        .unwrap_or("request failed")
+        .to_string();
+    let detail = value["errors"][0]["message"]
+        .as_str()
+        .or_else(|| value["errors"][0]["code"].as_str());
     match detail {
         Some(d) => format!("{msg} ({d})"),
         None => format!("{msg} [{status}]"),
@@ -183,7 +204,9 @@ fn to_pull_request(v: &serde_json::Value, repo: &GithubRepo) -> PullRequest {
         draft: v["draft"].as_bool().unwrap_or(false),
         author: v["user"]["login"].as_str().unwrap_or("").to_string(),
         head_ref: v["head"]["ref"].as_str().unwrap_or("").to_string(),
-        same_repo: head_repo.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(&full)),
+        same_repo: head_repo
+            .as_deref()
+            .is_some_and(|h| h.eq_ignore_ascii_case(&full)),
         head_repo,
         base_ref: v["base"]["ref"].as_str().unwrap_or("").to_string(),
         updated_at: v["updated_at"].as_str().unwrap_or("").to_string(),
@@ -194,21 +217,35 @@ fn require(repo: &Path) -> Result<GithubRepo, AppError> {
     detect(repo).ok_or_else(|| AppError::Other("This repository has no GitHub remote".into()))
 }
 
-pub async fn pull_requests(repo: &Path, creds: Option<Credentials>) -> Result<Vec<PullRequest>, AppError> {
+pub async fn pull_requests(
+    repo: &Path,
+    creds: Option<Credentials>,
+) -> Result<Vec<PullRequest>, AppError> {
     let gh = require(repo)?;
     let v = request(
         reqwest::Method::GET,
-        &format!("/repos/{}/{}/pulls?state=open&per_page=100&sort=updated&direction=desc", gh.owner, gh.name),
+        &format!(
+            "/repos/{}/{}/pulls?state=open&per_page=100&sort=updated&direction=desc",
+            gh.owner, gh.name
+        ),
         creds.as_ref(),
         None,
     )
     .await?;
-    Ok(v.as_array().map(|a| a.iter().map(|p| to_pull_request(p, &gh)).collect()).unwrap_or_default())
+    Ok(v.as_array()
+        .map(|a| a.iter().map(|p| to_pull_request(p, &gh)).collect())
+        .unwrap_or_default())
 }
 
 pub async fn default_branch(repo: &Path, creds: Option<Credentials>) -> Result<String, AppError> {
     let gh = require(repo)?;
-    let v = request(reqwest::Method::GET, &format!("/repos/{}/{}", gh.owner, gh.name), creds.as_ref(), None).await?;
+    let v = request(
+        reqwest::Method::GET,
+        &format!("/repos/{}/{}", gh.owner, gh.name),
+        creds.as_ref(),
+        None,
+    )
+    .await?;
     Ok(v["default_branch"].as_str().unwrap_or("main").to_string())
 }
 
@@ -245,14 +282,24 @@ fn run(repo: &Path, args: &[&str]) -> Result<(), AppError> {
     if o.status.success() {
         Ok(())
     } else {
-        Err(AppError::Git(String::from_utf8_lossy(&o.stderr).trim().to_string()))
+        Err(AppError::Git(
+            String::from_utf8_lossy(&o.stderr).trim().to_string(),
+        ))
     }
 }
 
 fn local_branch_exists(repo: &Path, name: &str) -> bool {
-    git(repo, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")])
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    git(
+        repo,
+        &[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{name}"),
+        ],
+    )
+    .map(|o| o.status.success())
+    .unwrap_or(false)
 }
 
 /// Check out a pull request: its own branch when it lives in this
@@ -285,9 +332,17 @@ pub fn checkout_pull_request(
         run(repo, &["checkout", "--quiet", &branch, "--"])?;
         let _ = run(repo, &["merge", "--ff-only", "--quiet", &tracking]);
     } else if same_repo {
-        run(repo, &["checkout", "--quiet", "--track", "-b", &branch, &tracking, "--"])?;
+        run(
+            repo,
+            &[
+                "checkout", "--quiet", "--track", "-b", &branch, &tracking, "--",
+            ],
+        )?;
     } else {
-        run(repo, &["checkout", "--quiet", "-b", &branch, &tracking, "--"])?;
+        run(
+            repo,
+            &["checkout", "--quiet", "-b", &branch, &tracking, "--"],
+        )?;
     }
     Ok(branch)
 }
@@ -318,8 +373,18 @@ mod tests {
         assert_eq!(detect(r), None);
         git_run(r, &["remote", "add", "fork", "git@github.com:me/repo.git"]);
         assert_eq!(detect(r).unwrap().remote, "fork");
-        git_run(r, &["remote", "add", "origin", "https://github.com/org/repo"]);
-        assert_eq!(detect(r).unwrap(), GithubRepo { owner: "org".into(), name: "repo".into(), remote: "origin".into() });
+        git_run(
+            r,
+            &["remote", "add", "origin", "https://github.com/org/repo"],
+        );
+        assert_eq!(
+            detect(r).unwrap(),
+            GithubRepo {
+                owner: "org".into(),
+                name: "repo".into(),
+                remote: "origin".into()
+            }
+        );
         git_run(r, &["remote", "add", "lab", "https://gitlab.com/x/y"]);
         assert_eq!(detect(r).unwrap().remote, "origin");
     }
@@ -339,13 +404,18 @@ mod tests {
         let work = root.path().join("work");
         network::clone(&seed.path().to_string_lossy(), &work, NetOptions::default()).unwrap();
 
-        let b = checkout_pull_request(&work, "origin", 7, "feature", false, NetOptions::default()).unwrap();
+        let b = checkout_pull_request(&work, "origin", 7, "feature", false, NetOptions::default())
+            .unwrap();
         assert_eq!(b, "pr/7");
         assert_eq!(git_run(&work, &["rev-parse", "HEAD"]), pr_head);
 
-        let b = checkout_pull_request(&work, "origin", 7, "feature", true, NetOptions::default()).unwrap();
+        let b = checkout_pull_request(&work, "origin", 7, "feature", true, NetOptions::default())
+            .unwrap();
         assert_eq!(b, "feature");
-        assert_eq!(git_run(&work, &["rev-parse", "--abbrev-ref", "feature@{u}"]), "origin/feature");
+        assert_eq!(
+            git_run(&work, &["rev-parse", "--abbrev-ref", "feature@{u}"]),
+            "origin/feature"
+        );
         // A second checkout reuses the local branch.
         git_run(&work, &["checkout", "-q", "main"]);
         checkout_pull_request(&work, "origin", 7, "feature", true, NetOptions::default()).unwrap();
@@ -356,13 +426,22 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn tls_client_reaches_the_api() {
-        let resp = client().unwrap().get(format!("{API}/zen")).send().await.unwrap();
+        let resp = client()
+            .unwrap()
+            .get(format!("{API}/zen"))
+            .send()
+            .await
+            .unwrap();
         assert!(resp.status().is_success() || resp.status() == reqwest::StatusCode::FORBIDDEN);
     }
 
     #[test]
     fn maps_api_payloads() {
-        let gh = GithubRepo { owner: "Org".into(), name: "repo".into(), remote: "origin".into() };
+        let gh = GithubRepo {
+            owner: "Org".into(),
+            name: "repo".into(),
+            remote: "origin".into(),
+        };
         let v = serde_json::json!({
             "number": 12, "title": "Fix", "html_url": "https://github.com/org/repo/pull/12", "draft": true,
             "user": {"login": "ana"}, "updated_at": "2026-01-01T00:00:00Z",
@@ -370,8 +449,18 @@ mod tests {
         });
         let pr = to_pull_request(&v, &gh);
         assert_eq!((pr.number, pr.draft, pr.same_repo), (12, true, true));
-        assert_eq!((pr.author.as_str(), pr.head_ref.as_str(), pr.base_ref.as_str()), ("ana", "fix", "main"));
-        let msg = api_message(&serde_json::json!({"message": "Validation Failed", "errors": [{"message": "A pull request already exists"}]}), 422);
+        assert_eq!(
+            (
+                pr.author.as_str(),
+                pr.head_ref.as_str(),
+                pr.base_ref.as_str()
+            ),
+            ("ana", "fix", "main")
+        );
+        let msg = api_message(
+            &serde_json::json!({"message": "Validation Failed", "errors": [{"message": "A pull request already exists"}]}),
+            422,
+        );
         assert_eq!(msg, "Validation Failed (A pull request already exists)");
     }
 }

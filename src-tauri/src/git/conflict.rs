@@ -24,7 +24,9 @@ pub enum ConflictKind {
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ConflictSegment {
-    Common { lines: Vec<String> },
+    Common {
+        lines: Vec<String>,
+    },
     Conflict {
         ours: Vec<String>,
         base: Vec<String>,
@@ -53,7 +55,9 @@ fn stages(repo_path: &Path, path: &str) -> Result<Stages, AppError> {
     let mut st = Stages::default();
     for entry in String::from_utf8_lossy(&out.stdout).split('\0') {
         // "<mode> <sha> <stage>\t<path>"
-        let Some((meta, _)) = entry.split_once('\t') else { continue };
+        let Some((meta, _)) = entry.split_once('\t') else {
+            continue;
+        };
         let mut parts = meta.split_whitespace();
         let (_mode, sha, stage) = (parts.next(), parts.next(), parts.next());
         let sha = sha.map(str::to_string);
@@ -73,7 +77,9 @@ fn stages(repo_path: &Path, path: &str) -> Result<Stages, AppError> {
 fn blob(repo_path: &Path, sha: &str) -> Result<Vec<u8>, AppError> {
     let out = git(repo_path, &["cat-file", "blob", sha])?;
     if !out.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
     }
     Ok(out.stdout)
 }
@@ -119,7 +125,12 @@ pub fn get_conflict(repo_path: &Path, path: &str) -> Result<ConflictFile, AppErr
 }
 
 /// 3-way merge in a scratch folder, returning text with diff3 markers.
-fn merge_file(repo_path: &Path, ours: &[u8], base: &[u8], theirs: &[u8]) -> Result<String, AppError> {
+fn merge_file(
+    repo_path: &Path,
+    ours: &[u8],
+    base: &[u8],
+    theirs: &[u8],
+) -> Result<String, AppError> {
     let dir = git_dir(repo_path)?.join(format!("gitferrum-merge-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     let result = (|| {
@@ -129,12 +140,24 @@ fn merge_file(repo_path: &Path, ours: &[u8], base: &[u8], theirs: &[u8]) -> Resu
         std::fs::write(&t, theirs)?;
         let out = std::process::Command::new("git")
             .current_dir(repo_path)
-            .args(["merge-file", "-p", "--diff3", "-L", "ours", "-L", "base", "-L", "theirs"])
+            .args([
+                "merge-file",
+                "-p",
+                "--diff3",
+                "-L",
+                "ours",
+                "-L",
+                "base",
+                "-L",
+                "theirs",
+            ])
             .args([&o, &b, &t])
             .output()?;
         // Exit code = number of conflicts; negative (>127 on unix) = error.
-        if out.status.code().map_or(true, |c| c > 127 || c < 0) {
-            return Err(AppError::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        if out.status.code().is_none_or(|c| !(0..=127).contains(&c)) {
+            return Err(AppError::Git(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     })();
@@ -145,14 +168,22 @@ fn merge_file(repo_path: &Path, ours: &[u8], base: &[u8], theirs: &[u8]) -> Resu
 fn is_marker(line: &str, marker: &str) -> bool {
     // Markers are 7 chars, optionally followed by a space and a label.
     let line = line.strip_suffix('\r').unwrap_or(line);
-    line == marker || line.strip_prefix(marker).is_some_and(|rest| rest.starts_with(' '))
+    line == marker
+        || line
+            .strip_prefix(marker)
+            .is_some_and(|rest| rest.starts_with(' '))
 }
 
 /// Split diff3-style merged text into common and conflicting segments.
 /// Lines keep any '\r' so CRLF files round-trip unchanged.
 fn parse_markers(text: &str) -> Vec<ConflictSegment> {
     #[derive(PartialEq)]
-    enum State { Common, Ours, Base, Theirs }
+    enum State {
+        Common,
+        Ours,
+        Base,
+        Theirs,
+    }
 
     let body = text.strip_suffix('\n').unwrap_or(text);
     let mut segments = Vec::new();
@@ -168,7 +199,9 @@ fn parse_markers(text: &str) -> Vec<ConflictSegment> {
         match state {
             State::Common if is_marker(line, "<<<<<<<") => {
                 if !common.is_empty() {
-                    segments.push(ConflictSegment::Common { lines: std::mem::take(&mut common) });
+                    segments.push(ConflictSegment::Common {
+                        lines: std::mem::take(&mut common),
+                    });
                 }
                 state = State::Ours;
             }
@@ -208,7 +241,9 @@ pub fn save_resolution(repo_path: &Path, path: &str, content: &str) -> Result<()
 pub fn mark_resolved(repo_path: &Path, path: &str) -> Result<(), AppError> {
     let out = git(repo_path, &["add", "-A", "--", path])?;
     if !out.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -234,7 +269,9 @@ pub fn resolve_with(repo_path: &Path, path: &str, side: Side) -> Result<(), AppE
         git(repo_path, &["rm", "-q", "--", path])?
     };
     if !out.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
     }
     if exists {
         mark_resolved(repo_path, path)?;
@@ -269,7 +306,8 @@ mod tests {
         assert_eq!(c.kind, ConflictKind::Text);
         assert!(c.ends_with_newline);
         match &c.segments[..] {
-            [ConflictSegment::Common { lines: pre }, ConflictSegment::Conflict { ours, base, theirs }, ConflictSegment::Common { lines: post }] => {
+            [ConflictSegment::Common { lines: pre }, ConflictSegment::Conflict { ours, base, theirs }, ConflictSegment::Common { lines: post }] =>
+            {
                 assert_eq!(pre, &["a"]);
                 assert_eq!(ours, &["OURS"]);
                 assert_eq!(base, &["b"]);
@@ -285,7 +323,10 @@ mod tests {
         let tmp = conflicted("a\nOURS\nc\n", "a\nTHEIRS\nc\n");
         let before = fs::read_to_string(tmp.path().join("f.txt")).unwrap();
         get_conflict(tmp.path(), "f.txt").unwrap();
-        assert_eq!(fs::read_to_string(tmp.path().join("f.txt")).unwrap(), before);
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("f.txt")).unwrap(),
+            before
+        );
     }
 
     #[test]
@@ -303,7 +344,10 @@ mod tests {
         let r = tmp.path();
         resolve_with(r, "f.txt", Side::Theirs).unwrap();
         assert!(conflict_files(r).is_empty());
-        assert_eq!(fs::read_to_string(r.join("f.txt")).unwrap(), "a\nTHEIRS\nc\n");
+        assert_eq!(
+            fs::read_to_string(r.join("f.txt")).unwrap(),
+            "a\nTHEIRS\nc\n"
+        );
     }
 
     #[test]
@@ -328,7 +372,9 @@ mod tests {
 
     #[test]
     fn parse_crlf_and_no_trailing_newline() {
-        let segs = parse_markers("x\r\n<<<<<<< ours\r\n1\r\n||||||| base\r\n0\r\n=======\r\n2\r\n>>>>>>> theirs\r\ny");
+        let segs = parse_markers(
+            "x\r\n<<<<<<< ours\r\n1\r\n||||||| base\r\n0\r\n=======\r\n2\r\n>>>>>>> theirs\r\ny",
+        );
         assert_eq!(segs.len(), 3);
         if let ConflictSegment::Conflict { ours, theirs, .. } = &segs[1] {
             assert_eq!(ours, &["1\r"]);

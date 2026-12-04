@@ -2,7 +2,6 @@ use crate::error::AppError;
 use std::path::Path;
 use std::process::Command;
 
-
 /// Create a local branch tracking a remote branch and check it out.
 /// e.g. remote_branch = "origin/feature" → creates local "feature" and checks it out.
 pub fn checkout_remote_branch(repo_path: &Path, remote_branch: &str) -> Result<(), AppError> {
@@ -27,7 +26,13 @@ pub fn checkout_remote_branch(repo_path: &Path, remote_branch: &str) -> Result<(
 
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["checkout", "-b", &local_name, "--track", &format!("refs/remotes/{}", remote_branch)])
+        .args([
+            "checkout",
+            "-b",
+            &local_name,
+            "--track",
+            &format!("refs/remotes/{}", remote_branch),
+        ])
         .output()?;
 
     if !output.status.success() {
@@ -60,7 +65,11 @@ pub fn checkout_detached(repo_path: &Path, ref_name: &str) -> Result<(), AppErro
 
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["checkout", "--detach", &format!("refs/remotes/{}", ref_name)])
+        .args([
+            "checkout",
+            "--detach",
+            &format!("refs/remotes/{}", ref_name),
+        ])
         .output()?;
 
     if !output.status.success() {
@@ -105,7 +114,9 @@ fn get_conflict_files(repo_path: &Path) -> Vec<String> {
 
 /// Detect repository state (normal, merge, rebase, cherry-pick, revert).
 pub fn get_repo_state(repo_path: &Path) -> String {
-    super::operation::current_operation(repo_path).as_str().to_string()
+    super::operation::current_operation(repo_path)
+        .as_str()
+        .to_string()
 }
 
 /// Abort the operation in progress (merge, rebase, cherry-pick or revert).
@@ -247,7 +258,9 @@ pub fn delete_branch(repo_path: &Path, name: &str, force: bool) -> Result<(), Ap
         .args(["branch", flag, name])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -259,13 +272,20 @@ pub fn rename_branch(repo_path: &Path, old_name: &str, new_name: &str) -> Result
         .args(["branch", "-m", old_name, new_name])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
 
 /// Create a tag (annotated if message is provided, lightweight otherwise).
-pub fn create_tag(repo_path: &Path, name: &str, commit: &str, message: Option<&str>) -> Result<(), AppError> {
+pub fn create_tag(
+    repo_path: &Path,
+    name: &str,
+    commit: &str,
+    message: Option<&str>,
+) -> Result<(), AppError> {
     let mut cmd = Command::new("git");
     cmd.current_dir(repo_path);
     if let Some(msg) = message {
@@ -275,7 +295,9 @@ pub fn create_tag(repo_path: &Path, name: &str, commit: &str, message: Option<&s
     }
     let output = cmd.output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -287,7 +309,9 @@ pub fn delete_tag(repo_path: &Path, name: &str) -> Result<(), AppError> {
         .args(["tag", "-d", name])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -299,7 +323,9 @@ pub fn amend_commit(repo_path: &Path, message: &str) -> Result<String, AppError>
         .args(["commit", "--amend", "-m", message])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     let hash = Command::new("git")
         .current_dir(repo_path)
@@ -320,7 +346,9 @@ pub fn reset(repo_path: &Path, commit: &str, mode: &str) -> Result<(), AppError>
         .args(["reset", flag, commit])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -352,7 +380,9 @@ pub fn stash_apply(repo_path: &Path, index: usize) -> Result<(), AppError> {
         .args(["stash", "apply", &format!("stash@{{{}}}", index)])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -364,7 +394,9 @@ pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), AppError> {
         .args(["stash", "drop", &format!("stash@{{{}}}", index)])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
     Ok(())
 }
@@ -398,7 +430,11 @@ pub fn merge_branch(repo_path: &Path, branch: &str) -> Result<crate::types::Pull
         });
     }
 
-    Err(AppError::Git(if stderr.is_empty() { "Merge failed".into() } else { stderr }))
+    Err(AppError::Git(if stderr.is_empty() {
+        "Merge failed".into()
+    } else {
+        stderr
+    }))
 }
 
 /// Cherry-pick a commit.
@@ -427,13 +463,19 @@ pub fn cherry_pick(repo_path: &Path, commit: &str) -> Result<crate::types::PullR
         });
     }
 
-    Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()))
+    Err(AppError::Git(
+        String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    ))
 }
 
 /// Discard changes for specific files.
 /// tracked modified/deleted → git checkout -- <file>
 /// untracked → git clean -f -- <file>
-pub fn discard_files(repo_path: &Path, files: &[String], untracked_files: &[String]) -> Result<serde_json::Value, AppError> {
+pub fn discard_files(
+    repo_path: &Path,
+    files: &[String],
+    untracked_files: &[String],
+) -> Result<serde_json::Value, AppError> {
     if !files.is_empty() {
         let mut cmd = Command::new("git");
         cmd.current_dir(repo_path).args(["checkout", "--", "--"]);
@@ -515,14 +557,18 @@ pub fn set_git_config(name: &str, email: &str) -> Result<(), AppError> {
         .args(["config", "--global", "user.name", name])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
 
     let output = Command::new("git")
         .args(["config", "--global", "user.email", email])
         .output()?;
     if !output.status.success() {
-        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
 
     Ok(())
@@ -554,30 +600,35 @@ pub fn revert_commit(repo_path: &Path, commit: &str) -> Result<crate::types::Pul
         });
     }
 
-    Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()))
+    Err(AppError::Git(
+        String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
 
     /// Create a temporary clone of the fixture repo for destructive tests.
     fn create_temp_repo() -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
-        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("tests")
-            .join("fixtures")
-            .join("test-repo");
+        let fixture = crate::test_support::fixture_repo();
 
         // Clone the fixture to a temp dir
         let output = Command::new("git")
-            .args(["clone", fixture.to_str().unwrap(), tmp.path().to_str().unwrap()])
+            .args([
+                "clone",
+                fixture.to_str().unwrap(),
+                tmp.path().to_str().unwrap(),
+            ])
             .output()
             .unwrap();
-        assert!(output.status.success(), "Failed to clone fixture: {}", String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "Failed to clone fixture: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
 
         // Configure git user
         Command::new("git")

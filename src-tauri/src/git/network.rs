@@ -92,7 +92,10 @@ impl Drop for Registration {
 }
 
 fn net(code: &'static str, detail: impl Into<String>) -> AppError {
-    AppError::Network { code, detail: detail.into() }
+    AppError::Network {
+        code,
+        detail: detail.into(),
+    }
 }
 
 /// Parse one git progress line into (phase, percent, detail).
@@ -159,9 +162,14 @@ fn ssh_batch_mode(cwd: Option<&Path>) -> bool {
 pub fn run(args: &[&str], cwd: Option<&Path>, opts: NetOptions) -> Result<NetOutput, AppError> {
     let mut cmd = Command::new("git");
     if let Some(creds) = &opts.credentials {
-        let keep = if creds.remember { configured_helpers(cwd) } else { Vec::new() };
+        let keep = if creds.remember {
+            configured_helpers(cwd)
+        } else {
+            Vec::new()
+        };
         cmd.args(["-c", "credential.helper="]);
-        cmd.arg("-c").arg(format!("credential.helper={CRED_HELPER}"));
+        cmd.arg("-c")
+            .arg(format!("credential.helper={CRED_HELPER}"));
         for helper in keep {
             cmd.arg("-c").arg(format!("credential.helper={helper}"));
         }
@@ -215,7 +223,12 @@ pub fn run(args: &[&str], cwd: Option<&Path>, opts: NetOptions) -> Result<NetOut
                     if last.as_ref() != Some(&key) {
                         last = Some(key);
                         if let Some(cb) = &on_progress {
-                            cb(NetworkProgress { id: op_id.clone(), phase, percent, detail });
+                            cb(NetworkProgress {
+                                id: op_id.clone(),
+                                phase,
+                                percent,
+                                detail,
+                            });
                         }
                     }
                 }
@@ -225,7 +238,9 @@ pub fn run(args: &[&str], cwd: Option<&Path>, opts: NetOptions) -> Result<NetOut
                 }
             }
         };
-        let Some(pipe) = stderr_pipe.as_mut() else { return kept };
+        let Some(pipe) = stderr_pipe.as_mut() else {
+            return kept;
+        };
         loop {
             match pipe.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
@@ -281,10 +296,17 @@ pub fn run(args: &[&str], cwd: Option<&Path>, opts: NetOptions) -> Result<NetOut
 pub fn classify_failure(stderr: &str, fallback: &str) -> AppError {
     let lower = stderr.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
-    let detail = if stderr.trim().is_empty() { fallback.to_string() } else { stderr.trim().to_string() };
+    let detail = if stderr.trim().is_empty() {
+        fallback.to_string()
+    } else {
+        stderr.trim().to_string()
+    };
 
-    if has(&["permission denied (publickey", "host key verification failed", "could not read from remote repository"])
-        && !lower.contains("https://")
+    if has(&[
+        "permission denied (publickey",
+        "host key verification failed",
+        "could not read from remote repository",
+    ]) && !lower.contains("https://")
     {
         return net("ssh-auth", detail);
     }
@@ -299,10 +321,20 @@ pub fn classify_failure(stderr: &str, fallback: &str) -> AppError {
     ]) {
         return net("auth-required", detail);
     }
-    if has(&["repository not found", "does not appear to be a git repository", "returned error: 404"]) {
+    if has(&[
+        "repository not found",
+        "does not appear to be a git repository",
+        "returned error: 404",
+    ]) {
         return net("not-found", detail);
     }
-    if has(&["could not resolve host", "failed to connect", "connection timed out", "connection refused", "network is unreachable"]) {
+    if has(&[
+        "could not resolve host",
+        "failed to connect",
+        "connection timed out",
+        "connection refused",
+        "network is unreachable",
+    ]) {
         return net("offline", detail);
     }
     AppError::Git(detail)
@@ -385,7 +417,10 @@ pub fn pull(repo: &Path, mode: PullMode, opts: NetOptions) -> Result<PullResult,
     };
     let out = operation::git(repo, args)?;
     if mode == PullMode::FfOnly && !out.status.success() {
-        return Err(net("not-fast-forward", String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        return Err(net(
+            "not-fast-forward",
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
     }
     operation::outcome(repo, out, "Pulled")
 }
@@ -395,7 +430,11 @@ pub fn pull(repo: &Path, mode: PullMode, opts: NetOptions) -> Result<PullResult,
 pub fn default_remote(repo: &Path) -> Option<String> {
     let out = operation::git(repo, &["remote"]).ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    let remotes: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let remotes: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     remotes
         .iter()
         .find(|r| **r == "origin")
@@ -444,34 +483,61 @@ pub fn push(
         return Ok(());
     }
     let lower = out.stderr.to_lowercase();
-    if lower.contains("(fetch first)") || lower.contains("(non-fast-forward)") || lower.contains("(stale info)") {
+    if lower.contains("(fetch first)")
+        || lower.contains("(non-fast-forward)")
+        || lower.contains("(stale info)")
+    {
         return Err(net("push-rejected", out.stderr));
     }
     Err(classify_failure(&out.stderr, "Push failed"))
 }
 
 /// Delete a branch or tag on a remote (`refs/heads/x` or `refs/tags/x`).
-pub fn delete_remote_ref(repo: &Path, remote: &str, refname: &str, opts: NetOptions) -> Result<(), AppError> {
-    check(run(&["push", "--progress", remote, "--delete", refname], Some(repo), opts)?, "Delete failed").map(|_| ())
+pub fn delete_remote_ref(
+    repo: &Path,
+    remote: &str,
+    refname: &str,
+    opts: NetOptions,
+) -> Result<(), AppError> {
+    check(
+        run(
+            &["push", "--progress", remote, "--delete", refname],
+            Some(repo),
+            opts,
+        )?,
+        "Delete failed",
+    )
+    .map(|_| ())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use crate::git::operation::tests::{commit_file, new_repo, run as git_run};
+    use std::path::PathBuf;
 
     #[test]
     fn parses_progress_lines() {
         assert_eq!(
             parse_progress("Receiving objects:  45% (450/1000), 1.20 MiB | 600.00 KiB/s"),
-            Some(("Receiving objects".into(), Some(45), "45% (450/1000), 1.20 MiB | 600.00 KiB/s".into()))
+            Some((
+                "Receiving objects".into(),
+                Some(45),
+                "45% (450/1000), 1.20 MiB | 600.00 KiB/s".into()
+            ))
         );
         assert_eq!(
             parse_progress("remote: Counting objects: 100% (5/5), done."),
-            Some(("Counting objects".into(), Some(100), "100% (5/5), done.".into()))
+            Some((
+                "Counting objects".into(),
+                Some(100),
+                "100% (5/5), done.".into()
+            ))
         );
-        assert_eq!(parse_progress("remote: Enumerating objects: 7, done.").map(|p| p.1), Some(None));
+        assert_eq!(
+            parse_progress("remote: Enumerating objects: 7, done.").map(|p| p.1),
+            Some(None)
+        );
         assert_eq!(parse_progress("fatal: repository 'x' not found"), None);
         assert_eq!(parse_progress("To github.com:me/repo.git"), None);
         assert_eq!(parse_progress("error: failed to push some refs"), None);
@@ -480,7 +546,10 @@ mod tests {
     #[test]
     fn helper_list_honours_resets() {
         assert_eq!(effective_helpers("osxkeychain\n"), vec!["osxkeychain"]);
-        assert_eq!(effective_helpers("osxkeychain\n\n!gh auth git-credential\n"), vec!["!gh auth git-credential"]);
+        assert_eq!(
+            effective_helpers("osxkeychain\n\n!gh auth git-credential\n"),
+            vec!["!gh auth git-credential"]
+        );
         assert!(effective_helpers("store\n\n").is_empty());
     }
 
@@ -499,7 +568,12 @@ mod tests {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        child.stdin.take().unwrap().write_all(b"protocol=https\nhost=example.com\n\n").unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"protocol=https\nhost=example.com\n\n")
+            .unwrap();
         let out = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
         assert!(out.contains("username=me\n"), "{out}");
         assert!(out.contains("password=p a$s'w\"d\n"), "{out}");
@@ -512,10 +586,18 @@ mod tests {
             _ => "plain",
         };
         assert_eq!(code("fatal: could not read Username for 'https://github.com': terminal prompts disabled"), "auth-required");
-        assert_eq!(code("remote: Invalid username or token.\nfatal: Authentication failed for 'https://x'"), "auth-required");
+        assert_eq!(
+            code(
+                "remote: Invalid username or token.\nfatal: Authentication failed for 'https://x'"
+            ),
+            "auth-required"
+        );
         assert_eq!(code("git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."), "ssh-auth");
         assert_eq!(code("ERROR: Repository not found."), "not-found");
-        assert_eq!(code("fatal: unable to access 'https://x/': Could not resolve host: x"), "offline");
+        assert_eq!(
+            code("fatal: unable to access 'https://x/': Could not resolve host: x"),
+            "offline"
+        );
         assert_eq!(code("fatal: something else"), "plain");
     }
 
@@ -525,10 +607,22 @@ mod tests {
         let seed = new_repo();
         commit_file(seed.path(), "a.txt", "one\n", "first");
         let bare = root.path().join("remote.git");
-        git_run(root.path(), &["clone", "--bare", &seed.path().to_string_lossy(), "remote.git"]);
+        git_run(
+            root.path(),
+            &[
+                "clone",
+                "--bare",
+                &seed.path().to_string_lossy(),
+                "remote.git",
+            ],
+        );
         let work = root.path().join("work");
         clone(&bare.to_string_lossy(), &work, NetOptions::default()).unwrap();
-        for (k, v) in [("user.name", "Test"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        for (k, v) in [
+            ("user.name", "Test"),
+            ("user.email", "t@example.com"),
+            ("commit.gpgsign", "false"),
+        ] {
             git_run(&work, &["config", k, v]);
         }
         (root, bare, work)
@@ -538,11 +632,23 @@ mod tests {
     fn push_from_other(root: &Path, bare: &Path, file: &str, content: &str) {
         let other = root.join(format!("other-{file}"));
         clone(&bare.to_string_lossy(), &other, NetOptions::default()).unwrap();
-        for (k, v) in [("user.name", "Other"), ("user.email", "o@example.com"), ("commit.gpgsign", "false")] {
+        for (k, v) in [
+            ("user.name", "Other"),
+            ("user.email", "o@example.com"),
+            ("commit.gpgsign", "false"),
+        ] {
             git_run(&other, &["config", k, v]);
         }
         commit_file(&other, file, content, &format!("other {file}"));
-        push(&other, "origin", "HEAD", false, false, NetOptions::default()).unwrap();
+        push(
+            &other,
+            "origin",
+            "HEAD",
+            false,
+            false,
+            NetOptions::default(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -584,11 +690,17 @@ mod tests {
         commit_file(&work, "local.txt", "l\n", "local");
 
         match push(&work, "origin", "HEAD", false, false, NetOptions::default()) {
-            Err(AppError::Network { code: "push-rejected", .. }) => {}
+            Err(AppError::Network {
+                code: "push-rejected",
+                ..
+            }) => {}
             other => panic!("expected push-rejected, got {other:?}"),
         }
         match pull(&work, PullMode::FfOnly, NetOptions::default()) {
-            Err(AppError::Network { code: "not-fast-forward", .. }) => {}
+            Err(AppError::Network {
+                code: "not-fast-forward",
+                ..
+            }) => {}
             other => panic!("expected not-fast-forward, got {other:?}"),
         }
         let result = pull(&work, PullMode::Rebase, NetOptions::default()).unwrap();
@@ -612,7 +724,10 @@ mod tests {
         let (_root, _bare, work) = remote_and_clone();
         git_run(&work, &["checkout", "-q", "-b", "lonely"]);
         match pull(&work, PullMode::Merge, NetOptions::default()) {
-            Err(AppError::Network { code: "no-upstream", detail }) => assert_eq!(detail, "lonely"),
+            Err(AppError::Network {
+                code: "no-upstream",
+                detail,
+            }) => assert_eq!(detail, "lonely"),
             other => panic!("expected no-upstream, got {other:?}"),
         }
         let status = push_status(&work).unwrap();
@@ -646,9 +761,18 @@ mod tests {
         let err = run(
             &["-c", "alias.wait=!sleep 2", "wait"],
             Some(repo.path()),
-            NetOptions { idle_timeout: Some(Duration::from_millis(200)), ..Default::default() },
+            NetOptions {
+                idle_timeout: Some(Duration::from_millis(200)),
+                ..Default::default()
+            },
         )
         .unwrap_err();
-        assert!(matches!(err, AppError::Network { code: "timeout", .. }));
+        assert!(matches!(
+            err,
+            AppError::Network {
+                code: "timeout",
+                ..
+            }
+        ));
     }
 }
