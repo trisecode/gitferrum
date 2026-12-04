@@ -98,6 +98,16 @@ pub async fn get_diff(
 }
 
 #[tauri::command]
+pub async fn get_file_diff(
+    repo_path: String,
+    path: String,
+    old_path: Option<String>,
+    kind: crate::git::diff::ChangeKind,
+) -> Result<DiffResult, AppError> {
+    crate::git::diff::get_file_diff(&PathBuf::from(&repo_path), &path, old_path.as_deref(), kind)
+}
+
+#[tauri::command]
 pub async fn get_staged_diff(repo_path: String) -> Result<DiffResult, AppError> {
     crate::git::diff::get_staged_diff(&PathBuf::from(&repo_path))
 }

@@ -3,159 +3,205 @@ use crate::types::{DiffHunk, DiffLine, DiffResult, DiffStats, FileDiff, FileStat
 use std::path::Path;
 use std::process::Command;
 
-/// Get diff between two commits, or between a commit and its parent.
-///
-/// For the MVP, we shell out to `git diff` for reliability.
-/// Pure gix diff can be implemented later for better performance.
+/// Run a git diff-like command and parse its unified output.
+fn run_diff(repo_path: &Path, args: &[&str]) -> Result<DiffResult, AppError> {
+    let output = Command::new("git")
+        .current_dir(repo_path)
+        // Keep UTF-8 paths readable instead of octal-escaped.
+        .args(["-c", "core.quotepath=false"])
+        .args(args)
+        .output()?;
+
+    // `diff --no-index` exits with 1 when files differ; only >1 is an error.
+    if output.status.code().map_or(true, |c| c > 1) {
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
+
+    parse_unified_diff(&String::from_utf8_lossy(&output.stdout))
+}
+
+const DIFF_FLAGS: [&str; 4] = ["--unified=3", "--no-color", "--no-ext-diff", "-M"];
+
+/// Get diff between two commits, a commit and its first parent, or the
+/// working directory and a commit.
 pub fn get_diff(
     repo_path: &Path,
     from_hash: Option<&str>,
     to_hash: Option<&str>,
 ) -> Result<DiffResult, AppError> {
-    let mut cmd = Command::new("git");
-    cmd.current_dir(repo_path);
-
+    let mut args: Vec<&str> = Vec::new();
     match (from_hash, to_hash) {
-        (Some(from), Some(to)) => {
-            cmd.args(["diff", from, to]);
-        }
-        (Some(hash), None) => {
-            // Diff commit vs its parent
-            cmd.args(["diff", &format!("{}^", hash), hash]);
-        }
-        (None, Some(hash)) => {
-            // Diff working directory vs commit
-            cmd.args(["diff", hash]);
-        }
-        (None, None) => {
-            // Diff working directory vs HEAD
-            cmd.arg("diff");
-        }
+        (Some(from), Some(to)) => args.extend(["diff", from, to]),
+        // What the commit introduced. `show` also handles root commits, and
+        // merges are compared with their first parent like most git UIs do.
+        (Some(hash), None) => args.extend(["show", "--format=", "--diff-merges=first-parent", hash]),
+        (None, Some(hash)) => args.extend(["diff", hash]),
+        (None, None) => args.push("diff"),
     }
-
-    cmd.args(["--unified=3", "--no-color"]);
-
-    let output = cmd.output()?;
-    let diff_text = String::from_utf8_lossy(&output.stdout);
-
-    parse_unified_diff(&diff_text)
+    args.extend(DIFF_FLAGS);
+    run_diff(repo_path, &args)
 }
 
 /// Get diff of staged changes
 pub fn get_staged_diff(repo_path: &Path) -> Result<DiffResult, AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["diff", "--cached", "--unified=3", "--no-color"])
-        .output()?;
+    let mut args = vec!["diff", "--cached"];
+    args.extend(DIFF_FLAGS);
+    run_diff(repo_path, &args)
+}
 
-    let diff_text = String::from_utf8_lossy(&output.stdout);
-    parse_unified_diff(&diff_text)
+/// Which side of the working copy a file's changes live on.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeKind {
+    Staged,
+    Unstaged,
+    Untracked,
+}
+
+/// Diff of a single working-copy file. `old_path` is the source of a rename,
+/// so both sides are compared instead of showing an add plus a delete.
+pub fn get_file_diff(
+    repo_path: &Path,
+    path: &str,
+    old_path: Option<&str>,
+    kind: ChangeKind,
+) -> Result<DiffResult, AppError> {
+    let mut args: Vec<&str> = Vec::new();
+    match kind {
+        ChangeKind::Staged => args.extend(["diff", "--cached"]),
+        ChangeKind::Unstaged => args.push("diff"),
+        ChangeKind::Untracked => args.extend(["diff", "--no-index"]),
+    }
+    args.extend(DIFF_FLAGS);
+    args.push("--");
+    match kind {
+        ChangeKind::Untracked => args.extend(["/dev/null", path]),
+        _ => {
+            if let Some(old) = old_path {
+                args.push(old);
+            }
+            args.push(path);
+        }
+    }
+    run_diff(repo_path, &args)
 }
 
 fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
     let mut files: Vec<FileDiff> = Vec::new();
-    let mut current_file: Option<FileDiff> = None;
-    let mut current_hunk: Option<DiffHunk> = None;
+    let mut current: Option<FileDiff> = None;
+    let mut hunk: Option<DiffHunk> = None;
     let mut old_line: u32 = 0;
     let mut new_line: u32 = 0;
     let mut total_insertions: usize = 0;
     let mut total_deletions: usize = 0;
 
-    for line in diff_text.lines() {
-        if line.starts_with("diff --git") {
-            // Save previous hunk and file
-            if let Some(ref mut file) = current_file {
-                if let Some(hunk) = current_hunk.take() {
-                    file.hunks.push(hunk);
-                }
-                files.push(file.clone());
+    fn finish(files: &mut Vec<FileDiff>, current: &mut Option<FileDiff>, hunk: &mut Option<DiffHunk>) {
+        if let Some(mut file) = current.take() {
+            if let Some(h) = hunk.take() {
+                file.hunks.push(h);
             }
+            files.push(file);
+        }
+    }
 
-            // Start new file
-            let path = extract_path_from_diff_header(line);
-            current_file = Some(FileDiff {
-                path,
+    for line in diff_text.lines() {
+        // Hunk lines always start with ' ', '+', '-' or '\', so these two
+        // headers can never be confused with file content.
+        if line.starts_with("diff --git ") || line.starts_with("diff --cc ") {
+            finish(&mut files, &mut current, &mut hunk);
+            current = Some(FileDiff {
+                path: extract_path_from_diff_header(line),
+                old_path: None,
                 status: FileStatus::Modified,
                 hunks: Vec::new(),
                 is_binary: false,
             });
-            current_hunk = None;
-        } else if line.starts_with("new file") {
-            if let Some(ref mut file) = current_file {
-                file.status = FileStatus::Added;
-            }
-        } else if line.starts_with("deleted file") {
-            if let Some(ref mut file) = current_file {
-                file.status = FileStatus::Deleted;
-            }
-        } else if line.starts_with("rename from") {
-            if let Some(ref mut file) = current_file {
-                file.status = FileStatus::Renamed;
-            }
-        } else if line.starts_with("Binary files") {
-            if let Some(ref mut file) = current_file {
-                file.is_binary = true;
-            }
-        } else if line.starts_with("@@") {
-            // Save previous hunk
-            if let Some(ref mut file) = current_file {
-                if let Some(hunk) = current_hunk.take() {
-                    file.hunks.push(hunk);
-                }
-            }
+            continue;
+        }
 
-            // Parse hunk header: @@ -old_start,old_count +new_start,new_count @@
+        let Some(file) = current.as_mut() else {
+            continue;
+        };
+
+        if line.starts_with("@@") {
+            if let Some(h) = hunk.take() {
+                file.hunks.push(h);
+            }
             let (old_start, new_start) = parse_hunk_header(line);
             old_line = old_start;
             new_line = new_start;
-
-            current_hunk = Some(DiffHunk {
+            hunk = Some(DiffHunk {
                 header: line.to_string(),
                 lines: Vec::new(),
             });
-        } else if let Some(ref mut hunk) = current_hunk {
-            if let Some(stripped) = line.strip_prefix('+') {
-                total_insertions += 1;
-                hunk.lines.push(DiffLine {
-                    kind: LineKind::Add,
-                    content: stripped.to_string(),
-                    old_line_no: None,
-                    new_line_no: Some(new_line),
-                });
-                new_line += 1;
-            } else if let Some(stripped) = line.strip_prefix('-') {
-                total_deletions += 1;
-                hunk.lines.push(DiffLine {
-                    kind: LineKind::Remove,
-                    content: stripped.to_string(),
-                    old_line_no: Some(old_line),
-                    new_line_no: None,
-                });
-                old_line += 1;
-            } else {
-                let content = line.strip_prefix(' ').unwrap_or(line);
-                hunk.lines.push(DiffLine {
-                    kind: LineKind::Context,
-                    content: content.to_string(),
-                    old_line_no: Some(old_line),
-                    new_line_no: Some(new_line),
-                });
-                old_line += 1;
-                new_line += 1;
+            continue;
+        }
+
+        match hunk.as_mut() {
+            // File header (between "diff --git" and the first "@@").
+            None => {
+                if line.starts_with("new file") {
+                    file.status = FileStatus::Added;
+                } else if line.starts_with("deleted file") {
+                    file.status = FileStatus::Deleted;
+                } else if let Some(p) = line.strip_prefix("rename from ") {
+                    file.status = FileStatus::Renamed;
+                    file.old_path = Some(unquote_path(p));
+                } else if let Some(p) = line.strip_prefix("rename to ") {
+                    file.path = unquote_path(p);
+                } else if let Some(p) = line.strip_prefix("copy from ") {
+                    file.status = FileStatus::Copied;
+                    file.old_path = Some(unquote_path(p));
+                } else if let Some(p) = line.strip_prefix("copy to ") {
+                    file.path = unquote_path(p);
+                } else if line.starts_with("Binary files") || line.starts_with("GIT binary patch") {
+                    file.is_binary = true;
+                } else if let Some(p) = line.strip_prefix("+++ ") {
+                    if p != "/dev/null" {
+                        file.path = strip_side_prefix(&unquote_path(p));
+                    }
+                }
+            }
+            Some(h) => {
+                if let Some(content) = line.strip_prefix('+') {
+                    total_insertions += 1;
+                    h.lines.push(DiffLine {
+                        kind: LineKind::Add,
+                        content: content.to_string(),
+                        old_line_no: None,
+                        new_line_no: Some(new_line),
+                    });
+                    new_line += 1;
+                } else if let Some(content) = line.strip_prefix('-') {
+                    total_deletions += 1;
+                    h.lines.push(DiffLine {
+                        kind: LineKind::Remove,
+                        content: content.to_string(),
+                        old_line_no: Some(old_line),
+                        new_line_no: None,
+                    });
+                    old_line += 1;
+                } else if line.starts_with('\\') {
+                    // "\ No newline at end of file": not a line of the file.
+                } else {
+                    let content = line.strip_prefix(' ').unwrap_or(line);
+                    h.lines.push(DiffLine {
+                        kind: LineKind::Context,
+                        content: content.to_string(),
+                        old_line_no: Some(old_line),
+                        new_line_no: Some(new_line),
+                    });
+                    old_line += 1;
+                    new_line += 1;
+                }
             }
         }
     }
-
-    // Save last hunk and file
-    if let Some(ref mut file) = current_file {
-        if let Some(hunk) = current_hunk.take() {
-            file.hunks.push(hunk);
-        }
-        files.push(file.clone());
-    }
+    finish(&mut files, &mut current, &mut hunk);
 
     let files_changed = files.len();
-
     Ok(DiffResult {
         files,
         stats: DiffStats {
@@ -166,8 +212,51 @@ fn parse_unified_diff(diff_text: &str) -> Result<DiffResult, AppError> {
     })
 }
 
+/// Undo git's C-style quoting of unusual paths ("a/tab\there").
+fn unquote_path(p: &str) -> String {
+    let Some(inner) = p.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+        return p.to_string();
+    };
+    let mut bytes = Vec::with_capacity(inner.len());
+    let mut chars = inner.bytes().peekable();
+    while let Some(b) = chars.next() {
+        if b != b'\\' {
+            bytes.push(b);
+            continue;
+        }
+        match chars.next() {
+            Some(b'n') => bytes.push(b'\n'),
+            Some(b't') => bytes.push(b'\t'),
+            Some(b'"') => bytes.push(b'"'),
+            Some(b'\\') => bytes.push(b'\\'),
+            Some(d @ b'0'..=b'7') => {
+                // Octal byte (\303\261 → ñ)
+                let mut v = (d - b'0') as u32;
+                for _ in 0..2 {
+                    if let Some(&n @ b'0'..=b'7') = chars.peek() {
+                        v = v * 8 + (n - b'0') as u32;
+                        chars.next();
+                    }
+                }
+                bytes.push(v as u8);
+            }
+            Some(other) => bytes.push(other),
+            None => {}
+        }
+    }
+    String::from_utf8_lossy(&bytes).to_string()
+}
+
+fn strip_side_prefix(p: &str) -> String {
+    p.strip_prefix("a/")
+        .or_else(|| p.strip_prefix("b/"))
+        .unwrap_or(p)
+        .to_string()
+}
+
 fn extract_path_from_diff_header(line: &str) -> String {
-    // "diff --git a/path/to/file b/path/to/file"
+    // "diff --git a/path/to/file b/path/to/file" — refined later by the
+    // "+++" / "rename to" lines, which are unambiguous.
     if let Some(b_part) = line.split(" b/").last() {
         b_part.to_string()
     } else {
@@ -296,5 +385,67 @@ new file mode 100644
             let result = get_diff(&path, Some(hashes[1]), Some(hashes[0])).unwrap();
             assert!(!result.files.is_empty(), "Diff between commits should have files");
         }
+    }
+
+    #[test]
+    fn test_no_newline_marker_does_not_shift_lines() {
+        let diff_text = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n";
+        let r = parse_unified_diff(diff_text).unwrap();
+        let lines = &r.files[0].hunks[0].lines;
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[2].new_line_no, Some(2));
+    }
+
+    #[test]
+    fn test_rename_with_spaces_in_path() {
+        let diff_text = "diff --git a/old b/x b/new b/y\nsimilarity index 90%\nrename from old b/x\nrename to new b/y\n";
+        let r = parse_unified_diff(diff_text).unwrap();
+        assert_eq!(r.files[0].path, "new b/y");
+        assert_eq!(r.files[0].old_path.as_deref(), Some("old b/x"));
+        assert!(matches!(r.files[0].status, FileStatus::Renamed));
+    }
+
+    #[test]
+    fn test_removed_line_that_looks_like_a_header() {
+        let diff_text = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n--- a/x\n-new file\n+keep\n";
+        let r = parse_unified_diff(diff_text).unwrap();
+        assert_eq!(r.files[0].path, "f");
+        assert!(matches!(r.files[0].status, FileStatus::Modified));
+        assert_eq!(r.stats.deletions, 2);
+    }
+
+    #[test]
+    fn test_unquote_octal_utf8() {
+        assert_eq!(unquote_path("\"b/a\\303\\261o.txt\""), "b/año.txt");
+        assert_eq!(unquote_path("plain.txt"), "plain.txt");
+    }
+
+    #[test]
+    fn test_root_commit_has_a_diff() {
+        let path = fixture_path();
+        let out = std::process::Command::new("git")
+            .current_dir(&path)
+            .args(["rev-list", "--max-parents=0", "HEAD"])
+            .output()
+            .unwrap();
+        let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let result = get_diff(&path, Some(&root), None).unwrap();
+        assert!(result.files.iter().any(|f| f.path == "README.md"));
+    }
+
+    #[test]
+    fn test_file_diff_by_kind() {
+        let path = fixture_path();
+        let unstaged = get_file_diff(&path, "file1.txt", None, ChangeKind::Unstaged).unwrap();
+        assert_eq!(unstaged.files.len(), 1);
+        assert_eq!(unstaged.stats.insertions, 1);
+
+        let untracked = get_file_diff(&path, "unstaged.txt", None, ChangeKind::Untracked).unwrap();
+        assert_eq!(untracked.files.len(), 1);
+        assert_eq!(untracked.files[0].path, "unstaged.txt");
+        assert!(matches!(untracked.files[0].status, FileStatus::Added));
+
+        let staged = get_file_diff(&path, "file1.txt", None, ChangeKind::Staged).unwrap();
+        assert!(staged.files.is_empty());
     }
 }

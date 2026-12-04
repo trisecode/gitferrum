@@ -38,7 +38,9 @@
       {@const Icon = statusIcon(file.status)}
       <div class="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-bg-hover">
         <Icon size={12} class={statusColor(file.status)} />
-        <span class="truncate text-text-primary">{file.path}</span>
+        <span class="truncate text-text-primary" title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}>
+          {#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}
+        </span>
         {#if file.is_binary}
           <span class="text-text-muted">{i18n.t.binary}</span>
         {/if}

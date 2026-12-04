@@ -8,6 +8,12 @@
   import { GitBranch, PanelRight, X } from "lucide-svelte";
 
   let repoState = $state("normal");
+  let changeCount = $derived(
+    (repoStore.status?.staged.length ?? 0) +
+      (repoStore.status?.unstaged.length ?? 0) +
+      (repoStore.status?.untracked.length ?? 0) +
+      (repoStore.status?.conflicted.length ?? 0),
+  );
 
   // Poll repo state when status changes
   $effect(() => {
@@ -75,8 +81,8 @@
         class:text-accent={uiStore.changesPanelOpen}
       >
         <PanelRight size={12} />
-        <span>{i18n.t.nChanges(repoStore.status.staged.length + repoStore.status.unstaged.length + repoStore.status.untracked.length)}</span>
-        {#if repoStore.status.staged.length + repoStore.status.unstaged.length + repoStore.status.untracked.length > 0}
+        <span>{i18n.t.nChanges(changeCount)}</span>
+        {#if changeCount > 0}
           <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
         {/if}
       </button>

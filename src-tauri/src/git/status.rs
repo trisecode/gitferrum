@@ -5,73 +5,108 @@ use std::process::Command;
 
 /// Get the current repository status using git CLI.
 ///
-/// Uses `git status --porcelain=v1` for reliable parsing.
-/// Pure gix status can be implemented later.
+/// Uses `git status --porcelain=v1 -z`: NUL-separated, so paths with spaces,
+/// quotes or non-ASCII characters arrive verbatim, and renames carry their
+/// original path as a separate field.
 pub fn get_status(repo_path: &Path) -> Result<RepoStatus, AppError> {
     let branch = get_current_branch(repo_path)?;
     let (ahead, behind) = get_ahead_behind(repo_path)?;
 
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["status", "--porcelain=v1"])
+        .args(["status", "--porcelain=v1", "-z", "--untracked-files=all"])
         .output()?;
 
-    let text = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() {
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
 
+    let mut status = parse_porcelain_z(&String::from_utf8_lossy(&output.stdout));
+    status.branch = branch;
+    status.ahead = ahead;
+    status.behind = behind;
+    Ok(status)
+}
+
+fn parse_porcelain_z(text: &str) -> RepoStatus {
     let mut staged = Vec::new();
     let mut unstaged = Vec::new();
     let mut untracked = Vec::new();
+    let mut conflicted = Vec::new();
 
-    for line in text.lines() {
-        if line.len() < 3 {
+    let mut fields = text.split('\0').filter(|f| !f.is_empty());
+    while let Some(entry) = fields.next() {
+        let bytes = entry.as_bytes();
+        if bytes.len() < 4 {
             continue;
         }
+        let (x, y) = (bytes[0], bytes[1]);
+        let path = entry[3..].to_string();
 
-        let index_status = line.as_bytes()[0];
-        let worktree_status = line.as_bytes()[1];
-        let path = line[3..].to_string();
+        // Renames/copies are followed by their source path in the next field.
+        let old_path = if matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C') {
+            fields.next().map(|s| s.to_string())
+        } else {
+            None
+        };
 
-        // Untracked
-        if index_status == b'?' {
-            untracked.push(path);
-            continue;
-        }
-
-        // Staged changes (index)
-        if index_status != b' ' && index_status != b'?' {
-            let status = match index_status {
-                b'A' => FileStatus::Added,
-                b'M' => FileStatus::Modified,
-                b'D' => FileStatus::Deleted,
-                b'R' => FileStatus::Renamed,
-                b'C' => FileStatus::Copied,
-                _ => FileStatus::Modified,
-            };
-            staged.push(StatusEntry {
-                path: path.clone(),
-                status,
-            });
-        }
-
-        // Unstaged changes (worktree)
-        if worktree_status != b' ' && worktree_status != b'?' {
-            let status = match worktree_status {
-                b'M' => FileStatus::Modified,
-                b'D' => FileStatus::Deleted,
-                _ => FileStatus::Modified,
-            };
-            unstaged.push(StatusEntry { path, status });
+        match (x, y) {
+            (b'?', b'?') => untracked.push(path),
+            (b'!', b'!') => {}
+            // Unmerged: both modified, both added, deleted by one side, ...
+            (b'U', _) | (_, b'U') | (b'A', b'A') | (b'D', b'D') => conflicted.push(path),
+            _ => {
+                if let Some(s) = index_status(x) {
+                    staged.push(StatusEntry {
+                        path: path.clone(),
+                        status: s,
+                        old_path: if matches!(x, b'R' | b'C') { old_path.clone() } else { None },
+                    });
+                }
+                if let Some(s) = worktree_status(y) {
+                    unstaged.push(StatusEntry {
+                        path,
+                        status: s,
+                        old_path: if matches!(y, b'R' | b'C') { old_path } else { None },
+                    });
+                }
+            }
         }
     }
 
-    Ok(RepoStatus {
+    RepoStatus {
         staged,
         unstaged,
         untracked,
-        branch,
-        ahead,
-        behind,
-    })
+        conflicted,
+        branch: None,
+        ahead: 0,
+        behind: 0,
+    }
+}
+
+fn index_status(x: u8) -> Option<FileStatus> {
+    match x {
+        b'A' => Some(FileStatus::Added),
+        b'M' | b'T' => Some(FileStatus::Modified),
+        b'D' => Some(FileStatus::Deleted),
+        b'R' => Some(FileStatus::Renamed),
+        b'C' => Some(FileStatus::Copied),
+        _ => None,
+    }
+}
+
+fn worktree_status(y: u8) -> Option<FileStatus> {
+    match y {
+        b'M' | b'T' => Some(FileStatus::Modified),
+        b'D' => Some(FileStatus::Deleted),
+        // " A": added with --intent-to-add
+        b'A' => Some(FileStatus::Added),
+        b'R' => Some(FileStatus::Renamed),
+        _ => None,
+    }
 }
 
 fn get_current_branch(repo_path: &Path) -> Result<Option<String>, AppError> {
@@ -163,5 +198,37 @@ mod tests {
         let path = fixture_path();
         let branch = get_current_branch(&path).unwrap();
         assert_eq!(branch, Some("main".to_string()));
+    }
+
+    #[test]
+    fn test_parse_paths_with_spaces_and_unicode() {
+        let st = parse_porcelain_z(" M dir with space/año.txt\0?? nuevo archivo.md\0");
+        assert_eq!(st.unstaged[0].path, "dir with space/año.txt");
+        assert_eq!(st.untracked, vec!["nuevo archivo.md".to_string()]);
+    }
+
+    #[test]
+    fn test_parse_rename_keeps_both_paths() {
+        let st = parse_porcelain_z("R  new name.txt\0old name.txt\0 M other.txt\0");
+        assert_eq!(st.staged.len(), 1);
+        assert_eq!(st.staged[0].path, "new name.txt");
+        assert_eq!(st.staged[0].old_path.as_deref(), Some("old name.txt"));
+        assert!(matches!(st.staged[0].status, FileStatus::Renamed));
+        assert_eq!(st.unstaged[0].path, "other.txt");
+    }
+
+    #[test]
+    fn test_parse_staged_and_unstaged_same_file() {
+        let st = parse_porcelain_z("MM both.txt\0");
+        assert_eq!(st.staged.len(), 1);
+        assert_eq!(st.unstaged.len(), 1);
+    }
+
+    #[test]
+    fn test_parse_conflicts_are_separate() {
+        let st = parse_porcelain_z("UU a.txt\0AA b.txt\0DU c.txt\0M  d.txt\0");
+        assert_eq!(st.conflicted, vec!["a.txt", "b.txt", "c.txt"]);
+        assert_eq!(st.staged.len(), 1);
+        assert!(st.unstaged.is_empty());
     }
 }

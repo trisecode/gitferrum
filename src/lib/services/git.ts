@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  ChangeKind,
   CommitGraph,
   DiffResult,
   PullResult,
@@ -42,6 +43,16 @@ export async function getDiff(
   toHash?: string,
 ): Promise<DiffResult> {
   return invoke<DiffResult>("get_diff", { repoPath, fromHash, toHash });
+}
+
+/** Diff of one working-copy file; `oldPath` is the source of a rename. */
+export async function getFileDiff(
+  repoPath: string,
+  path: string,
+  kind: ChangeKind,
+  oldPath: string | null = null,
+): Promise<DiffResult> {
+  return invoke<DiffResult>("get_file_diff", { repoPath, path, oldPath, kind });
 }
 
 export async function getStagedDiff(repoPath: string): Promise<DiffResult> {

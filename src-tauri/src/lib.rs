@@ -23,6 +23,7 @@ pub fn run() {
             commands::get_commit_graph,
             commands::get_diff,
             commands::get_staged_diff,
+            commands::get_file_diff,
             commands::get_branches,
             commands::get_status,
             commands::git_action,

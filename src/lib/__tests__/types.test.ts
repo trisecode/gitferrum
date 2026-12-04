@@ -56,6 +56,7 @@ describe("TypeScript types", () => {
             },
           ],
           is_binary: false,
+          old_path: null,
         },
       ],
       stats: { files_changed: 1, insertions: 1, deletions: 1 },
@@ -66,9 +67,10 @@ describe("TypeScript types", () => {
 
   it("RepoStatus reflects repo state", () => {
     const status: RepoStatus = {
-      staged: [{ path: "file.txt", status: "modified" }],
+      staged: [{ path: "file.txt", status: "modified", old_path: null }],
       unstaged: [],
       untracked: ["new.txt"],
+      conflicted: [],
       branch: "main",
       ahead: 1,
       behind: 0,

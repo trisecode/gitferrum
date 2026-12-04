@@ -1,12 +1,17 @@
 <script lang="ts">
   import type { FileDiff } from "$lib/types";
+  import { i18n } from "$lib/stores/i18n.svelte";
 
   let { files }: { files: FileDiff[] } = $props();
 </script>
 
 <div class="p-3">
   {#each files as file}
-    {#if !file.is_binary && file.hunks.length > 0}
+    {#if file.is_binary}
+      <div class="mb-4 rounded bg-bg-tertiary px-3 py-2 text-xs text-text-muted">
+        {file.path} — {i18n.t.binary}
+      </div>
+    {:else if file.hunks.length > 0}
       <div class="mb-4">
         <div class="mb-1 rounded-t bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">
           {file.path}

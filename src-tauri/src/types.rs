@@ -64,6 +64,8 @@ pub struct DiffResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileDiff {
     pub path: String,
+    /// Source path of a rename or copy.
+    pub old_path: Option<String>,
     pub status: FileStatus,
     pub hunks: Vec<DiffHunk>,
     pub is_binary: bool,
@@ -113,6 +115,8 @@ pub struct RepoStatus {
     pub staged: Vec<StatusEntry>,
     pub unstaged: Vec<StatusEntry>,
     pub untracked: Vec<String>,
+    /// Files with unresolved merge conflicts.
+    pub conflicted: Vec<String>,
     pub branch: Option<String>,
     pub ahead: u32,
     pub behind: u32,
@@ -122,6 +126,8 @@ pub struct RepoStatus {
 pub struct StatusEntry {
     pub path: String,
     pub status: FileStatus,
+    /// Source path of a rename or copy.
+    pub old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

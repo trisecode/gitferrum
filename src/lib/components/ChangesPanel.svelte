@@ -2,9 +2,10 @@
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
-  import { gitAction, getStatus, getDiff, amendCommit } from "$lib/services/git";
+  import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
+  import type { ChangeKind } from "$lib/types";
   import { refreshRepo } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2 } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2 } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
@@ -31,7 +32,9 @@
   let staged = $derived(repoStore.status?.staged ?? []);
   let unstaged = $derived(repoStore.status?.unstaged ?? []);
   let untracked = $derived(repoStore.status?.untracked ?? []);
-  let totalChanges = $derived(staged.length + unstaged.length + untracked.length);
+  let conflicted = $derived(repoStore.status?.conflicted ?? []);
+  let conflictedExpanded = $state(true);
+  let totalChanges = $derived(staged.length + unstaged.length + untracked.length + conflicted.length);
 
   function statusIcon(status: string) {
     switch (status) {
@@ -121,12 +124,13 @@
         await gitAction(repo.repoPath, "commit", { message: commitMessage.trim() });
       }
 
+      const amended = isAmend;
       commitMessage = "";
       selectedFiles = new Set();
       isAmend = false;
 
       await refreshRepo();
-      toastStore.success(isAmend ? i18n.t.commitAmended : i18n.t.commitCreated);
+      toastStore.success(amended ? i18n.t.commitAmended : i18n.t.commitCreated);
     } catch (e) {
       toastStore.error(String(e));
     } finally {
@@ -154,24 +158,17 @@
     }
   }
 
-  async function handleFileClick(path: string) {
+  /** Show the diff of one file in the detail pane. */
+  async function handleFileClick(path: string, kind: ChangeKind, oldPath: string | null = null) {
     const repo = repoStore.activeRepo;
     if (!repo) return;
     selectedFilePath = path;
-    // Show diff for this file in the detail pane
     try {
-      const diff = await getDiff(repo.repoPath);
-      // Filter to only the clicked file
-      if (diff.files.length > 0) {
-        const fileDiff = diff.files.find((f) => f.path === path);
-        if (fileDiff) {
-          repo.diff = { files: [fileDiff], stats: { files_changed: 1, insertions: diff.stats.insertions, deletions: diff.stats.deletions } };
-          repo.selectedCommit = null;
-          uiStore.openDetailPane();
-        }
-      }
-    } catch {
-      // ignore
+      repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath);
+      repo.selectedCommit = null;
+      uiStore.openDetailPane();
+    } catch (e) {
+      toastStore.error(String(e));
     }
   }
 </script>
@@ -195,6 +192,31 @@
 
   <!-- File lists -->
   <div class="flex-1 overflow-y-auto">
+    <!-- Conflicted -->
+    {#if conflicted.length > 0}
+      <div class="border-b border-border">
+        <button
+          onclick={() => (conflictedExpanded = !conflictedExpanded)}
+          class="flex w-full items-center gap-1 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-diff-remove hover:bg-bg-hover"
+        >
+          {#if conflictedExpanded}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+          <span class="flex-1 text-left">{i18n.t.conflictFiles} ({conflicted.length})</span>
+        </button>
+        {#if conflictedExpanded}
+          {#each conflicted as path}
+            <button
+              onclick={() => handleFileClick(path, "unstaged")}
+              class="flex w-full items-center gap-2 px-4 py-1 text-xs transition-colors hover:bg-bg-hover"
+              class:bg-bg-tertiary={selectedFilePath === path}
+            >
+              <FileWarning size={12} class="shrink-0 text-diff-remove" />
+              <span class="flex-1 truncate text-left text-text-primary">{path}</span>
+            </button>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+
     <!-- Staged -->
     {#if staged.length > 0}
       <div class="border-b border-border">
@@ -214,12 +236,15 @@
           {#each staged as file}
             {@const Icon = statusIcon(file.status)}
             <button
-              onclick={() => handleFileClick(file.path)}
+              onclick={() => handleFileClick(file.path, "staged", file.old_path)}
               class="flex w-full items-center gap-2 px-4 py-1 text-xs transition-colors hover:bg-bg-hover"
               class:bg-bg-tertiary={selectedFilePath === file.path}
+              title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
             >
               <Icon size={12} class={statusColor(file.status)} />
-              <span class="flex-1 truncate text-left text-text-primary">{file.path}</span>
+              <span class="flex-1 truncate text-left text-text-primary">
+                {#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}
+              </span>
               <span class="text-[10px] text-diff-add">{i18n.t.stagedBadge}</span>
             </button>
           {/each}
@@ -265,8 +290,9 @@
               />
               <Icon size={12} class={statusColor(file.status)} />
               <button
-                onclick={() => handleFileClick(file.path)}
+                onclick={() => handleFileClick(file.path, "unstaged", file.old_path)}
                 class="flex-1 truncate text-left text-text-primary hover:underline"
+                class:font-medium={selectedFilePath === file.path}
               >
                 {file.path}
               </button>
@@ -299,7 +325,13 @@
                 class="accent-accent h-3 w-3"
               />
               <FilePlus size={12} class="text-text-muted" />
-              <span class="flex-1 truncate text-text-primary">{path}</span>
+              <button
+                onclick={(e) => { e.preventDefault(); handleFileClick(path, "untracked"); }}
+                class="flex-1 truncate text-left text-text-primary hover:underline"
+                class:font-medium={selectedFilePath === path}
+              >
+                {path}
+              </button>
             </label>
           {/each}
         {/if}

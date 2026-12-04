@@ -53,6 +53,8 @@ export interface FileDiff {
   status: FileStatus;
   hunks: DiffHunk[];
   is_binary: boolean;
+  /** Source path of a rename or copy. */
+  old_path: string | null;
 }
 
 export type FileStatus = "added" | "modified" | "deleted" | "renamed" | "copied";
@@ -81,6 +83,8 @@ export interface RepoStatus {
   staged: StatusEntry[];
   unstaged: StatusEntry[];
   untracked: string[];
+  /** Files with unresolved merge conflicts. */
+  conflicted: string[];
   branch: string | null;
   ahead: number;
   behind: number;
@@ -89,7 +93,11 @@ export interface RepoStatus {
 export interface StatusEntry {
   path: string;
   status: FileStatus;
+  /** Source path of a rename or copy. */
+  old_path: string | null;
 }
+
+export type ChangeKind = "staged" | "unstaged" | "untracked";
 
 export interface PushStatus {
   has_upstream: boolean;
