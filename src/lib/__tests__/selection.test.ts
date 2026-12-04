@@ -5,7 +5,7 @@ import { pickOrder, rangeSelect, revertOrder, selectedNodes, squashPlan, toggleS
 function node(oid: string, parents: string[], row: number): CommitNode {
   return {
     oid, short_oid: oid.slice(0, 7), message: oid, body: "", author_name: "", author_email: "",
-    author_timestamp: 0, parents, refs: [], column: 0, row, color_index: 0, dimmed: false,
+    author_timestamp: 0, parents, refs: [], column: 0, row, color_index: 0, dimmed: false, signed: false,
   };
 }
 

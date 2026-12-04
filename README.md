@@ -43,7 +43,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Diff Viewer** - Unified diff view with syntax-colored additions/deletions and line numbers
 - **Clone Repositories** - Clone from any URL directly from the app
 - **Branch Management** - Create (at HEAD or any commit), rename, delete (local and remote), merge, and checkout branches
-- **Tag Management** - Create (lightweight and annotated), delete (local and remote) tags
+- **Tag Management** - Create (lightweight, annotated and signed), delete (local and remote) tags
 - **Stash Management** - Stash and pop from the command palette; apply and drop from the sidebar
 - **Merge & Conflict Resolution** - Merge branches with automatic conflict detection and abort support
 - **Cherry-pick & Revert** - Cherry-pick commits or revert them with conflict handling
@@ -52,6 +52,8 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Remote Branch Management** - Right-click context menu to create local branches, create with custom name, or browse in detached HEAD
 - **Fetch / Pull / Push** - Toolbar buttons with badge indicators showing commits ahead/behind
 - **Git Configuration** - Configure global Git identity (user.name and user.email) from the Settings dialog
+- **Commit Signing** - Sign commits and tags with GPG, SSH or X.509 keys (per-commit toggle), a lock on signed commits in the graph, and signature verification in the commit details
+- **Identity Profiles** - Saved identities (name, e-mail, signing key, SSH key) applied per repository or globally from the status bar; the app suggests a profile when a repository's remote matches its patterns
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
 - **File Watcher** - Automatic status refresh when files change externally (500ms debounce)
 - **Multi-Language** - English, Spanish, and Portuguese with auto-detection

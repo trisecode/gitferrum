@@ -286,11 +286,28 @@ pub fn unstage_files(repo_path: &Path, files: &[String]) -> Result<(), AppError>
 }
 
 /// Create a commit with the given message.
+#[cfg(test)]
 pub fn commit(repo_path: &Path, message: &str) -> Result<String, AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["commit", "-m", message])
-        .output()?;
+    commit_with(repo_path, message, None)
+}
+
+/// `-S` / `--no-gpg-sign` for an explicit choice, nothing to follow config.
+fn sign_flag(sign: Option<bool>) -> Option<&'static str> {
+    sign.map(|s| if s { "-S" } else { "--no-gpg-sign" })
+}
+
+/// Commit the index. `sign` overrides commit.gpgsign for this commit.
+pub fn commit_with(
+    repo_path: &Path,
+    message: &str,
+    sign: Option<bool>,
+) -> Result<String, AppError> {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(repo_path).args(["commit", "-m", message]);
+    if let Some(flag) = sign_flag(sign) {
+        cmd.arg(flag);
+    }
+    let output = cmd.output()?;
 
     if !output.status.success() {
         return Err(AppError::Git(
@@ -402,13 +419,19 @@ pub fn create_tag(
     name: &str,
     commit: &str,
     message: Option<&str>,
+    sign: bool,
 ) -> Result<(), AppError> {
     let mut cmd = Command::new("git");
     cmd.current_dir(repo_path);
-    if let Some(msg) = message {
-        cmd.args(["tag", "-a", name, commit, "-m", msg]);
+    if sign {
+        // Signed tags are annotated: they need a message.
+        cmd.args(["tag", "-s", name, commit, "-m", message.unwrap_or(name)]);
+    } else if let Some(msg) = message {
+        // --no-sign: tag.gpgsign would otherwise sign every annotated tag.
+        cmd.args(["tag", "-a", "--no-sign", name, commit, "-m", msg]);
     } else {
-        cmd.args(["tag", name, commit]);
+        // Lightweight: tag.gpgsign must not turn it into a signed tag.
+        cmd.args(["-c", "tag.gpgsign=false", "tag", name, commit]);
     }
     let output = cmd.output()?;
     if !output.status.success() {
@@ -434,11 +457,18 @@ pub fn delete_tag(repo_path: &Path, name: &str) -> Result<(), AppError> {
 }
 
 /// Amend the last commit with a new message.
-pub fn amend_commit(repo_path: &Path, message: &str) -> Result<String, AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["commit", "--amend", "-m", message])
-        .output()?;
+pub fn amend_commit(
+    repo_path: &Path,
+    message: &str,
+    sign: Option<bool>,
+) -> Result<String, AppError> {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(repo_path)
+        .args(["commit", "--amend", "-m", message]);
+    if let Some(flag) = sign_flag(sign) {
+        cmd.arg(flag);
+    }
+    let output = cmd.output()?;
     if !output.status.success() {
         return Err(AppError::Git(
             String::from_utf8_lossy(&output.stderr).trim().to_string(),

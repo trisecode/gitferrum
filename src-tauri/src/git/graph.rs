@@ -355,6 +355,8 @@ struct LaidOutCommit {
     author_name: String,
     author_email: String,
     author_timestamp: i64,
+    /// Carries a signature (not verified).
+    signed: bool,
     column: u32,
     color: u8,
     edges: Vec<LaidOutEdge>,
@@ -387,6 +389,7 @@ struct RawCommit {
     author_email: String,
     author_timestamp: i64,
     commit_time: i64,
+    signed: bool,
 }
 
 impl GraphLayout {
@@ -456,6 +459,7 @@ impl GraphLayout {
                 row,
                 color_index: c.color,
                 dimmed: highlight.dims(c),
+                signed: c.signed,
             });
         }
 
@@ -504,6 +508,11 @@ fn walk_all(repo: &gix::Repository, tips: Vec<ObjectId>) -> Result<Vec<RawCommit
             author_email: author.email.to_str_lossy().to_string(),
             author_timestamp: author.time.seconds,
             commit_time: committer.time.seconds,
+            // A gpgsig header: GPG, SSH or X.509 signature.
+            signed: commit
+                .decode()
+                .map(|c| c.extra_headers().pgp_signature().is_some())
+                .unwrap_or(false),
         });
     }
     Ok(out)
@@ -646,6 +655,7 @@ fn assign_lanes(ordered: Vec<RawCommit>) -> (Vec<LaidOutCommit>, u32) {
             author_name: c.author_name,
             author_email: c.author_email,
             author_timestamp: c.author_timestamp,
+            signed: c.signed,
             column: column as u32,
             color,
             edges: edges
@@ -897,6 +907,7 @@ mod tests {
             author_email: String::new(),
             author_timestamp: time,
             commit_time: time,
+            signed: false,
         }
     }
 

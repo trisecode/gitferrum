@@ -18,6 +18,8 @@ pub struct CommitNode {
     pub color_index: u8,
     /// Outside the author / date filter: shown faded.
     pub dimmed: bool,
+    /// Has a signature; whether it is valid is checked on demand.
+    pub signed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

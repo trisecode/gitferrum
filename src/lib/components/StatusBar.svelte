@@ -3,6 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { GitBranch, PanelRight } from "lucide-svelte";
+  import IdentityMenu from "./IdentityMenu.svelte";
 
   let repoState = $derived(repoStore.activeRepo?.operation ?? "normal");
   let changeCount = $derived(
@@ -20,7 +21,7 @@
   };
 </script>
 
-<footer class="col-span-full flex items-center justify-between border-t border-border bg-bg-secondary px-3 py-1 text-xs text-text-secondary">
+<footer class="@container col-span-full flex items-center justify-between border-t border-border bg-bg-secondary px-3 py-1 text-xs text-text-secondary">
   <div class="flex items-center gap-3">
     {#if repoStore.currentBranch}
       <span class="flex items-center gap-1">
@@ -46,6 +47,7 @@
   </div>
 
   <div class="flex items-center gap-3">
+    <IdentityMenu />
     {#if repoStore.status}
       <button
         onclick={() => { uiStore.detailPaneOpen = false; uiStore.changesPanelOpen = !uiStore.changesPanelOpen; }}

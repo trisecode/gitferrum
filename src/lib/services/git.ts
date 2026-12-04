@@ -23,6 +23,9 @@ import type {
   PullRequest,
   NewPullRequest,
   GraphFilter,
+  Identity,
+  Profile,
+  SignatureInfo,
 } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
@@ -215,8 +218,14 @@ export async function deleteRemoteBranch(repoPath: string, remote: string, branc
   return invoke("delete_remote_branch", { repoPath, remote, branch, ...net(call) });
 }
 
-export async function createTag(repoPath: string, name: string, commit: string, message?: string): Promise<void> {
-  return invoke("create_tag", { repoPath, name, commit, message: message ?? null });
+export async function createTag(
+  repoPath: string,
+  name: string,
+  commit: string,
+  message?: string,
+  sign?: boolean,
+): Promise<void> {
+  return invoke("create_tag", { repoPath, name, commit, message: message ?? null, sign: sign ?? null });
 }
 
 export async function deleteTag(repoPath: string, name: string): Promise<void> {
@@ -227,8 +236,9 @@ export async function deleteRemoteTag(repoPath: string, remote: string, tag: str
   return invoke("delete_remote_tag", { repoPath, remote, tag, ...net(call) });
 }
 
-export async function amendCommit(repoPath: string, message: string): Promise<string> {
-  return invoke<string>("amend_commit", { repoPath, message });
+/** `sign`: true / false forces signing on / off; undefined follows git config. */
+export async function amendCommit(repoPath: string, message: string, sign?: boolean): Promise<string> {
+  return invoke<string>("amend_commit", { repoPath, message, sign: sign ?? null });
 }
 
 export async function resetToCommit(repoPath: string, commit: string, mode: string): Promise<void> {
@@ -361,4 +371,25 @@ export async function checkoutPullRequest(
     sameRepo: pr.same_repo,
     ...net(call),
   });
+}
+
+// ─── Identity & signing ───
+
+/** Identity for a repository, or the global one when `repoPath` is null. */
+export async function getIdentity(repoPath: string | null): Promise<Identity> {
+  return invoke<Identity>("get_identity", { repoPath });
+}
+
+/** Writes a profile to the repository's config, or globally when `repoPath` is null. */
+export async function applyProfile(repoPath: string | null, profile: Profile): Promise<void> {
+  return invoke("apply_profile", { repoPath, profile });
+}
+
+/** Removes the repository's own identity / signing settings. */
+export async function clearProfile(repoPath: string): Promise<void> {
+  return invoke("clear_profile", { repoPath });
+}
+
+export async function verifyCommit(repoPath: string, oid: string): Promise<SignatureInfo> {
+  return invoke<SignatureInfo>("verify_commit", { repoPath, oid });
 }

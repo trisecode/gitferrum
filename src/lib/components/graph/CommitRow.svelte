@@ -5,6 +5,7 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { startRefDrag, allowRefDrop, dropRef } from "$lib/services/branch-drop";
   import type { RefLabel } from "$lib/types";
+  import { Lock } from "lucide-svelte";
 
   /** Label a drag is hovering. */
   let dropOver = $state<string | null>(null);
@@ -43,7 +44,12 @@
   class:search-match={matched}
   style="top: {commit.row * ROW_HEIGHT}px; height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
 >
-  <span class="shrink-0 w-[72px] font-mono text-xs text-accent">{commit.short_oid}</span>
+  <span class="flex shrink-0 w-[72px] items-center gap-0.5 font-mono text-xs text-accent">
+    {commit.short_oid}
+    {#if commit.signed}
+      <span data-signed title={i18n.t.signed} class="text-text-muted"><Lock size={9} /></span>
+    {/if}
+  </span>
 
   <span class="min-w-0 flex-1 truncate px-2 text-sm text-text-primary">
     {commit.message}

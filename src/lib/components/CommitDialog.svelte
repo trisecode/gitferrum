@@ -3,11 +3,14 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { gitAction } from "$lib/services/git";
   import { refreshRepo } from "$lib/services/repo-actions";
-  import { X, Check } from "lucide-svelte";
+  import { X, Check, Lock } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { identityStore } from "$lib/stores/identity.svelte";
 
   let message = $state("");
   let isCommitting = $state(false);
+  let canSign = $derived(!!identityStore.identity?.signing_key || identityStore.signCommits);
+  let sign = $state(identityStore.signCommits);
 
   let allFiles = $derived([
     ...(repoStore.status?.unstaged.map((f) => ({ ...f, staged: false })) ?? []),
@@ -44,7 +47,7 @@
       const path = repo.repoPath;
       const files = Array.from(selectedFiles);
       await gitAction(path, "stage", { files });
-      await gitAction(path, "commit", { message: message.trim() });
+      await gitAction(path, "commit", { message: message.trim(), sign: canSign ? sign : null });
 
       message = "";
       selectedFiles = new Set();
@@ -119,6 +122,13 @@
     </div>
 
     <div class="flex items-center justify-end gap-2 border-t border-border px-4 py-2">
+      {#if canSign}
+        <label class="mr-auto flex items-center gap-1.5 text-xs text-text-secondary cursor-pointer" title={i18n.t.signCommitHint}>
+          <input type="checkbox" bind:checked={sign} data-sign-toggle class="accent-accent h-3 w-3" />
+          <Lock size={10} />
+          {i18n.t.signCommit}
+        </label>
+      {/if}
       <button
         onclick={() => (uiStore.commitDialogOpen = false)}
         class="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover"

@@ -7,11 +7,14 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { availableLocales, localeNames, type Locale } from "$lib/i18n";
-  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi } from "lucide-svelte";
+  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi, UsersRound } from "lucide-svelte";
   import logoSvg from "$lib/assets/logo.svg";
   import { getGitConfig, setGitConfig } from "$lib/services/git";
+  import { identityStore } from "$lib/stores/identity.svelte";
+  import ProfilesEditor from "./settings/ProfilesEditor.svelte";
 
-  let activeTab = $state<"general" | "git" | "about">("general");
+  let activeTab = $state<"general" | "git" | "profiles" | "about">(uiStore.settingsTab ?? "general");
+  uiStore.settingsTab = null;
 
   const pullModes: { value: PullMode; label: () => string }[] = [
     { value: "merge", label: () => i18n.t.pullModeMerge },
@@ -62,6 +65,7 @@
     try {
       await setGitConfig(gitName, gitEmail);
       toastStore.success(i18n.t.gitConfigSaved);
+      await identityStore.reload();
     } catch (e) {
       toastStore.error(String(e));
     } finally {
@@ -105,6 +109,7 @@
   const tabs = [
     { id: "general" as const, label: () => i18n.t.general, icon: Globe },
     { id: "git" as const, label: () => "Git", icon: GitBranch },
+    { id: "profiles" as const, label: () => i18n.t.profiles, icon: UsersRound },
     { id: "about" as const, label: () => i18n.t.about, icon: Info },
   ];
 </script>
@@ -116,7 +121,10 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
-    class="w-[480px] rounded-lg border border-border bg-bg-secondary shadow-2xl flex flex-col"
+    role="dialog"
+    aria-label={i18n.t.settings}
+    tabindex="-1"
+    class="{activeTab === 'profiles' ? 'w-[600px]' : 'w-[480px]'} max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-bg-secondary shadow-2xl flex flex-col"
     onclick={(e) => e.stopPropagation()}
   >
     <!-- Header -->
@@ -261,6 +269,8 @@
             </div>
           </div>
         </div>
+      {:else if activeTab === "profiles"}
+        <ProfilesEditor />
       {:else if activeTab === "about"}
         <!-- Version info -->
         <div class="flex flex-col items-center gap-4 py-2">

@@ -46,6 +46,19 @@ the smallest scopes that work; revoke the tokens afterwards.
 | 18 | Check out a PR from a fork. | A local branch with the PR's commits; graph shows it. |
 | 19 | Open a PR in the browser from the list. | The PR page opens in the default browser. |
 
+## Signing and profiles
+
+The e2e suite covers SSH signing with a throw-away key. These need your own keys and agents.
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 20 | Profile with GPG format and your key id, "sign by default" on; use it in a repo; commit. | pinentry asks for the passphrase (if not cached); the commit shows the lock; details say "Good signature". |
+| 21 | Same with a GPG key whose public half is not in the keyring of another machine / user. | Details say "Signed, cannot be checked" with the hint. |
+| 22 | SSH format with a key held only by 1Password / the agent (`user.signingkey` = public key). | Commit is signed without asking for a file passphrase. |
+| 23 | Profile with an SSH key for remotes; push to a host where only that key has access. | Push works (`core.sshCommand` uses the profile key). |
+| 24 | Create a signed tag. | `git tag -v <tag>` verifies it. |
+| 25 | Two profiles with different remote patterns; open repos from each host. | Each repo suggests the matching profile; "Dismiss" keeps it from asking again for that repo. |
+
 ## Before merging into `main`
 
 - [ ] All of the above pass, or failures have an issue.

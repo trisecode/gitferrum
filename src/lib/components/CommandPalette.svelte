@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { identityStore } from "$lib/stores/identity.svelte";
+  import { profileProblem } from "$lib/utils/profiles";
+  import type { SavedProfile } from "$lib/types";
   import { tick } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { repoStore } from "$lib/stores/repo.svelte";
@@ -68,6 +71,15 @@
     }
   }
 
+  async function useProfile(p: SavedProfile) {
+    try {
+      await identityStore.apply(p, "repo");
+      toastStore.success(i18n.t.profileApplied(p.label || p.name));
+    } catch (e) {
+      toastStore.error(String(e));
+    }
+  }
+
   async function openRepository() {
     const selected = await open({ directory: true, multiple: false });
     const path = typeof selected === "string" ? selected : selected?.[0];
@@ -98,11 +110,20 @@
       action("only-mine", t.filterMine, () => setGraphFilter(repo, { ...repo.graphFilter, mine: !repo.graphFilter.mine }));
       action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
+      for (const p of identityStore.profiles) {
+        if (p.id !== identityStore.current?.id && !profileProblem(p)) {
+          action(`profile:${p.id}`, t.paletteProfile(p.label || p.name), () => useProfile(p));
+        }
+      }
     }
     action("open-repo", t.openRepository, openRepository, `${mod}O`);
     action("clone", t.cloneRepository, () => (uiStore.cloneDialogOpen = true));
     action("sidebar", t.paletteToggleSidebar, () => uiStore.toggleSidebar());
     action("settings", t.settings, () => (uiStore.settingsOpen = true));
+    action("profiles", t.manageProfiles, () => {
+      uiStore.settingsTab = "profiles";
+      uiStore.settingsOpen = true;
+    });
 
     if (repo) {
       for (const b of repo.branches) {

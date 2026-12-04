@@ -296,13 +296,19 @@ pub async fn create_tag(
     name: String,
     commit: String,
     message: Option<String>,
+    sign: Option<bool>,
 ) -> Result<(), AppError> {
-    crate::git::actions::create_tag(
-        &PathBuf::from(&repo_path),
-        &name,
-        &commit,
-        message.as_deref(),
-    )
+    // Signing may wait on gpg / ssh-agent: keep it off the async runtime.
+    blocking(move || {
+        crate::git::actions::create_tag(
+            &PathBuf::from(&repo_path),
+            &name,
+            &commit,
+            message.as_deref(),
+            sign.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -328,8 +334,12 @@ pub async fn delete_remote_tag<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn amend_commit(repo_path: String, message: String) -> Result<String, AppError> {
-    crate::git::actions::amend_commit(&PathBuf::from(&repo_path), &message)
+pub async fn amend_commit(
+    repo_path: String,
+    message: String,
+    sign: Option<bool>,
+) -> Result<String, AppError> {
+    crate::git::actions::amend_commit(&PathBuf::from(&repo_path), &message, sign)
 }
 
 #[tauri::command]
@@ -415,7 +425,8 @@ pub async fn git_action(
                 .get("message")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| AppError::Other("Missing commit message".into()))?;
-            let hash = crate::git::actions::commit(&repo, message)?;
+            let sign = args.get("sign").and_then(|v| v.as_bool());
+            let hash = crate::git::actions::commit_with(&repo, message, sign)?;
             Ok(serde_json::json!({"success": true, "hash": hash}))
         }
         "checkout" => {
@@ -788,4 +799,41 @@ pub async fn checkout_pull_request<R: Runtime>(
         )
     })
     .await
+}
+
+// ─── Identity, profiles, signatures ───
+
+use crate::git::identity::{Identity, Profile, SignatureInfo};
+
+/// Identity in effect for a repository, or the global one without a path.
+#[tauri::command]
+pub async fn get_identity(repo_path: Option<String>) -> Result<Identity, AppError> {
+    blocking(move || {
+        Ok(crate::git::identity::identity(
+            repo_path.as_deref().map(std::path::Path::new),
+        ))
+    })
+    .await
+}
+
+/// Write a profile into a repository's config, or globally without a path.
+#[tauri::command]
+pub async fn apply_profile(repo_path: Option<String>, profile: Profile) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::identity::apply_profile(
+            repo_path.as_deref().map(std::path::Path::new),
+            &profile,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clear_profile(repo_path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::identity::clear_profile(&PathBuf::from(&repo_path))).await
+}
+
+#[tauri::command]
+pub async fn verify_commit(repo_path: String, oid: String) -> Result<SignatureInfo, AppError> {
+    blocking(move || crate::git::identity::verify_commit(&PathBuf::from(&repo_path), &oid)).await
 }

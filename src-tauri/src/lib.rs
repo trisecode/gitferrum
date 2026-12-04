@@ -79,6 +79,10 @@ macro_rules! app_commands {
             crate::commands::watch_repo,
             crate::commands::get_git_config,
             crate::commands::set_git_config,
+            crate::commands::get_identity,
+            crate::commands::apply_profile,
+            crate::commands::clear_profile,
+            crate::commands::verify_commit,
         ]
     };
 }

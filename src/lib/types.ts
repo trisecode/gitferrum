@@ -15,6 +15,8 @@ export interface CommitNode {
   color_index: number;
   /** Outside the author / date filter: drawn faded. */
   dimmed: boolean;
+  /** Carries a GPG / SSH / X.509 signature (not yet verified). */
+  signed: boolean;
 }
 
 /** What the graph shows (see `GraphFilter` in graph.rs). */
@@ -309,4 +311,50 @@ export interface NewPullRequest {
   head: string;
   base: string;
   draft: boolean;
+}
+
+/** A named identity: who you are and how you sign (see identity.rs). */
+export interface Profile {
+  name: string;
+  email: string;
+  /** GPG key id, or for SSH the public key file / literal key. */
+  signingKey: string | null;
+  signingFormat: SigningFormat | null;
+  sign: boolean;
+  /** Private key used for SSH remotes in the repository. */
+  sshKey: string | null;
+}
+
+export type SigningFormat = "openpgp" | "ssh" | "x509";
+
+/** A profile as the app stores it, with a label and remote patterns. */
+export interface SavedProfile extends Profile {
+  id: string;
+  label: string;
+  /** Glob patterns matched against remote URLs, e.g. "github.com/acme/*". */
+  remotePatterns: string[];
+}
+
+/** The identity in effect for a repository (or globally). */
+export interface Identity {
+  name: string;
+  email: string;
+  signing_key: string | null;
+  signing_format: string | null;
+  sign_commits: boolean;
+  sign_tags: boolean;
+  ssh_command: string | null;
+  /** Config keys set in the repository itself. */
+  local_keys: string[];
+}
+
+/** git's %G?: G good, U untrusted, B bad, X/Y expired, R revoked, E cannot check, N none. */
+export type SignatureStatus = "G" | "U" | "B" | "X" | "Y" | "R" | "E" | "N";
+
+export interface SignatureInfo {
+  status: SignatureStatus;
+  signer: string;
+  key: string;
+  fingerprint: string;
+  detail: string;
 }

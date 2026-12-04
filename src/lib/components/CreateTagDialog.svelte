@@ -5,11 +5,15 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { X, Tag } from "lucide-svelte";
+  import { identityStore } from "$lib/stores/identity.svelte";
+  import { X, Tag, Lock } from "lucide-svelte";
 
   let tagName = $state("");
   let tagMessage = $state("");
   let isCreating = $state(false);
+  let canSign = $derived(!!identityStore.identity?.signing_key || identityStore.signTags);
+  /** A signed tag is always annotated; the message defaults to the tag name. */
+  let sign = $state(identityStore.signTags);
 
   function close() {
     uiStore.createTag = null;
@@ -22,7 +26,9 @@
 
     isCreating = true;
     try {
-      await createTag(repo.repoPath, tagName.trim(), info.commit, tagMessage.trim() || undefined);
+      const signIt = canSign && sign;
+      const message = tagMessage.trim() || (signIt ? tagName.trim() : undefined);
+      await createTag(repo.repoPath, tagName.trim(), info.commit, message, signIt);
       await refreshRepo();
       toastStore.success(i18n.t.tagCreated(tagName.trim()));
       close();
@@ -77,6 +83,13 @@
           class="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
         ></textarea>
       </div>
+      {#if canSign}
+        <label class="flex items-center gap-1.5 text-xs text-text-secondary cursor-pointer">
+          <input type="checkbox" bind:checked={sign} data-sign-toggle class="accent-accent h-3 w-3" />
+          <Lock size={10} />
+          {i18n.t.signTag}
+        </label>
+      {/if}
     </div>
 
     <div class="flex items-center justify-end gap-2 border-t border-border px-4 py-2">

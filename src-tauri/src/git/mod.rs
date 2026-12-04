@@ -4,6 +4,7 @@ pub mod diff;
 pub mod github;
 pub mod graph;
 pub mod history;
+pub mod identity;
 pub mod network;
 pub mod operation;
 pub mod patch;

@@ -5,14 +5,21 @@
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
 
   let commitMessage = $state("");
   let isCommitting = $state(false);
   let isAmend = $state(false);
+  /** Sign the next commit; follows the identity's default until toggled. */
+  let sign = $state(false);
+  $effect(() => {
+    sign = identityStore.signCommits;
+  });
+  let canSign = $derived(!!identityStore.identity?.signing_key || identityStore.signCommits);
 
   $effect(() => {
     if (isAmend) {
@@ -119,9 +126,12 @@
     isCommitting = true;
     try {
       if (isAmend) {
-        await amendCommit(repo.repoPath, commitMessage.trim());
+        await amendCommit(repo.repoPath, commitMessage.trim(), canSign ? sign : undefined);
       } else {
-        await gitAction(repo.repoPath, "commit", { message: commitMessage.trim() });
+        await gitAction(repo.repoPath, "commit", {
+          message: commitMessage.trim(),
+          sign: canSign ? sign : null,
+        });
       }
 
       const amended = isAmend;
@@ -389,10 +399,19 @@
       class="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
     ></textarea>
 
-    <label class="mt-1.5 flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
-      <input type="checkbox" bind:checked={isAmend} class="accent-accent h-3 w-3" />
-      {i18n.t.amendLastCommit}
-    </label>
+    <div class="mt-1.5 flex items-center gap-4">
+      <label class="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+        <input type="checkbox" bind:checked={isAmend} class="accent-accent h-3 w-3" />
+        {i18n.t.amendLastCommit}
+      </label>
+      {#if canSign}
+        <label class="flex items-center gap-1.5 text-xs text-text-secondary cursor-pointer" title={i18n.t.signCommitHint}>
+          <input type="checkbox" bind:checked={sign} data-sign-toggle class="accent-accent h-3 w-3" />
+          <Lock size={10} />
+          {i18n.t.signCommit}
+        </label>
+      {/if}
+    </div>
 
     <button
       onclick={handleCommit}

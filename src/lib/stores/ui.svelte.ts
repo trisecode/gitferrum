@@ -42,6 +42,8 @@ class UIStore {
   cloneDialogOpen = $state(false);
   pushConfirm = $state<{ branch: string; remote: string } | null>(null);
   settingsOpen = $state(false);
+  /** Tab the settings dialog opens on, then cleared. */
+  settingsTab = $state<"general" | "git" | "profiles" | "about" | null>(null);
   mergeConflict = $state<{ files: string[]; repoPath: string } | null>(null);
   createTag = $state<{ commit: string; shortOid: string } | null>(null);
   /** Create-branch dialog: start point (commit oid, or "" for HEAD). */
