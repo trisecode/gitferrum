@@ -29,6 +29,7 @@ pub async fn close_repo(
     state: State<'_, AppState>,
 ) -> Result<Option<String>, AppError> {
     let repo_path = PathBuf::from(&path);
+    crate::git::graph::invalidate_cache(&repo_path);
     let new_active = state.remove_repo(&repo_path);
     Ok(new_active.map(|p| p.to_string_lossy().to_string()))
 }
@@ -75,7 +76,12 @@ pub async fn get_commit_graph(
     skip: usize,
     limit: usize,
 ) -> Result<CommitGraph, AppError> {
-    crate::git::graph::build_commit_graph(&PathBuf::from(&repo_path), skip, limit)
+    // The first call walks the whole history: keep it off the async runtime.
+    tokio::task::spawn_blocking(move || {
+        crate::git::graph::build_commit_graph(&PathBuf::from(&repo_path), skip, limit)
+    })
+    .await
+    .map_err(|e| AppError::Other(e.to_string()))?
 }
 
 #[tauri::command]

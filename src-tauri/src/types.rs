@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 pub struct CommitNode {
     pub oid: String,
     pub short_oid: String,
+    /// First line of the commit message.
     pub message: String,
+    /// Rest of the commit message (may be empty).
+    pub body: String,
     pub author_name: String,
     pub author_email: String,
     pub author_timestamp: i64,
@@ -12,6 +15,7 @@ pub struct CommitNode {
     pub refs: Vec<RefLabel>,
     pub column: u32,
     pub row: u32,
+    pub color_index: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +38,8 @@ pub struct CommitGraph {
     pub nodes: Vec<CommitNode>,
     pub edges: Vec<GraphEdge>,
     pub total_count: usize,
+    /// Highest lane index used anywhere in the history (for a stable width).
+    pub max_column: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +47,12 @@ pub struct GraphEdge {
     pub from_oid: String,
     pub to_oid: String,
     pub color_index: u8,
+    pub from_row: u32,
+    pub from_column: u32,
+    pub to_row: u32,
+    pub to_column: u32,
+    /// Column the line travels in between the two commits.
+    pub lane: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

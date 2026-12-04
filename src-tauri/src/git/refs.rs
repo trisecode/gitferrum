@@ -79,57 +79,6 @@ pub fn list_refs(repo_path: &Path) -> Result<Vec<RefLabel>, AppError> {
     Ok(labels)
 }
 
-/// Build a map from commit OID -> list of ref labels pointing to it.
-pub fn ref_map(
-    repo_path: &Path,
-) -> Result<std::collections::HashMap<String, Vec<RefLabel>>, AppError> {
-    let repo = super::open_repo(repo_path)?;
-    let mut map: std::collections::HashMap<String, Vec<RefLabel>> = std::collections::HashMap::new();
-
-    let head_ref = repo.head_ref().ok().flatten();
-    let head_name = head_ref.as_ref().map(|r| r.name().as_bstr().to_string());
-
-    let references = repo
-        .references()
-        .map_err(|e| AppError::Git(e.to_string()))?;
-
-    let all = references
-        .all()
-        .map_err(|e| AppError::Git(e.to_string()))?;
-
-    for reference in all.flatten() {
-        let full_name = reference.name().as_bstr().to_string();
-
-        let (short, kind) = if let Some(name) = full_name.strip_prefix("refs/heads/") {
-            (name.to_string(), RefKind::LocalBranch)
-        } else if let Some(name) = full_name.strip_prefix("refs/remotes/") {
-            (name.to_string(), RefKind::RemoteBranch)
-        } else if let Some(name) = full_name.strip_prefix("refs/tags/") {
-            (name.to_string(), RefKind::Tag)
-        } else {
-            continue;
-        };
-
-        let is_head = head_name.as_deref() == Some(&full_name);
-
-        // Peel to commit to get the actual commit OID for annotated tags
-        let target_id = reference
-            .into_fully_peeled_id()
-            .map(|id| id.to_string())
-            .unwrap_or_default();
-
-        if !target_id.is_empty() {
-            map.entry(target_id).or_default().push(RefLabel {
-                name: short,
-                kind,
-                is_head,
-            });
-        }
-    }
-
-    Ok(map)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,17 +136,5 @@ mod tests {
         let head_refs: Vec<&RefLabel> = refs.iter().filter(|r| r.is_head).collect();
         assert_eq!(head_refs.len(), 1, "Exactly one ref should be HEAD");
         assert_eq!(head_refs[0].name, "main", "HEAD should point to main");
-    }
-
-    #[test]
-    fn test_ref_map_maps_oids_to_labels() {
-        let path = fixture_path();
-        let map = ref_map(&path).unwrap();
-
-        assert!(!map.is_empty(), "Ref map should not be empty");
-
-        // At least one OID should have a label
-        let total_labels: usize = map.values().map(|v| v.len()).sum();
-        assert!(total_labels >= 3, "Should have at least main, feature-branch, and v0.1.0");
     }
 }

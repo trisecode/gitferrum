@@ -26,7 +26,6 @@ thiserror = "2"
 gix = { version = "0.70", default-features = false, features = ["max-performance-safe", "zlib-ng", "revision", "status"] }
 notify = "8"
 notify-debouncer-mini = "0.6"
-rayon = "1.10"
 tokio = { version = "1", features = ["full"] }
 parking_lot = "0.12"
 tauri-plugin-updater = "2.10"

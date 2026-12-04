@@ -1,239 +1,468 @@
 use crate::error::AppError;
-use crate::types::{CommitGraph, CommitNode, GraphEdge};
+use crate::types::{CommitGraph, CommitNode, GraphEdge, RefKind, RefLabel};
 use gix::bstr::ByteSlice;
-use std::collections::HashMap;
-use std::path::Path;
+use gix::ObjectId;
+use parking_lot::Mutex;
+use std::collections::{BinaryHeap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
-/// Build the commit graph with lane (column) assignment.
+/// Number of distinct lane colors the frontend palette provides.
+const COLOR_COUNT: u8 = 8;
+
+/// Return one page of the commit graph.
 ///
-/// `skip` and `limit` support pagination for infinite scroll.
+/// The whole history is walked and laid out once per repository and kept in a
+/// cache keyed by the repository path. The cache is reused as long as HEAD and
+/// every branch/tag tip are unchanged, so paging and refreshes after
+/// working-tree-only changes cost nothing but slicing.
+///
+/// Rows and columns are global: page N continues exactly where page N-1 ended.
 pub fn build_commit_graph(
     repo_path: &Path,
     skip: usize,
     limit: usize,
 ) -> Result<CommitGraph, AppError> {
+    let layout = layout_for(repo_path)?;
+    Ok(layout.page(skip, limit))
+}
+
+/// Drop the cached layout for a repository (e.g. when it is closed).
+pub fn invalidate_cache(repo_path: &Path) {
+    cache().lock().remove(repo_path);
+}
+
+// ─── Cache ───────────────────────────────────────────────────────────────────
+
+fn cache() -> &'static Mutex<HashMap<PathBuf, Arc<GraphLayout>>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<GraphLayout>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn layout_for(repo_path: &Path) -> Result<Arc<GraphLayout>, AppError> {
     let repo = super::open_repo(repo_path)?;
+    let tips = collect_tips(&repo)?;
 
-    // Get all reference tips to start walking from
-    let mut tips: Vec<gix::ObjectId> = Vec::new();
-
-    // HEAD
-    if let Ok(head) = repo.head_id() {
-        tips.push(head.detach());
-    }
-
-    // All branch heads
-    if let Ok(refs) = repo.references() {
-        if let Ok(all) = refs.all() {
-            for r in all.flatten() {
-                if let Ok(id) = r.into_fully_peeled_id() {
-                    tips.push(id.detach());
-                }
-            }
+    if let Some(cached) = cache().lock().get(repo_path) {
+        if cached.signature == tips.signature {
+            return Ok(Arc::clone(cached));
         }
     }
 
-    tips.sort();
-    tips.dedup();
+    // Computed outside the lock: other repositories stay responsive.
+    let layout = Arc::new(GraphLayout::compute(&repo, tips)?);
+    cache()
+        .lock()
+        .insert(repo_path.to_path_buf(), Arc::clone(&layout));
+    Ok(layout)
+}
 
-    if tips.is_empty() {
-        return Ok(CommitGraph {
-            nodes: Vec::new(),
-            edges: Vec::new(),
-            total_count: 0,
-        });
+// ─── Ref tips ────────────────────────────────────────────────────────────────
+
+struct Tips {
+    /// Commits to start the walk from.
+    ids: Vec<ObjectId>,
+    /// Labels to show next to each commit.
+    labels: HashMap<ObjectId, Vec<RefLabel>>,
+    /// Everything that, if changed, invalidates the layout.
+    signature: Vec<(String, ObjectId)>,
+}
+
+/// Collect HEAD plus every local branch, remote branch and tag that points to
+/// a commit. Other refs (stash, notes, ...) are skipped on purpose: they would
+/// pull internal commits into the graph.
+fn collect_tips(repo: &gix::Repository) -> Result<Tips, AppError> {
+    let mut ids = Vec::new();
+    let mut labels: HashMap<ObjectId, Vec<RefLabel>> = HashMap::new();
+    let mut signature = Vec::new();
+
+    let head_name = repo
+        .head_name()
+        .ok()
+        .flatten()
+        .map(|n| n.as_bstr().to_string());
+
+    if let Ok(head_id) = repo.head_id() {
+        let id = head_id.detach();
+        ids.push(id);
+        signature.push((format!("HEAD:{}", head_name.as_deref().unwrap_or("")), id));
     }
 
-    // Walk all commits in topological order
-    let mut walk = repo
-        .rev_walk(tips)
-        .sorting(gix::revision::walk::Sorting::ByCommitTime(
-            gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
-        ))
-        .all()
+    let platform = repo
+        .references()
         .map_err(|e| AppError::Git(e.to_string()))?;
+    let all = platform.all().map_err(|e| AppError::Git(e.to_string()))?;
 
-    // Collect all commits (we need full traversal for accurate total_count)
-    let mut all_commits: Vec<CommitInfo> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    for reference in all.flatten() {
+        let full_name = reference.name().as_bstr().to_string();
+        let (short, kind) = if let Some(n) = full_name.strip_prefix("refs/heads/") {
+            (n.to_string(), RefKind::LocalBranch)
+        } else if let Some(n) = full_name.strip_prefix("refs/remotes/") {
+            // "origin/HEAD" is a symbolic pointer, not a branch of its own.
+            if n.ends_with("/HEAD") {
+                continue;
+            }
+            (n.to_string(), RefKind::RemoteBranch)
+        } else if let Some(n) = full_name.strip_prefix("refs/tags/") {
+            (n.to_string(), RefKind::Tag)
+        } else {
+            continue;
+        };
 
-    while let Some(Ok(info)) = walk.next() {
-        let oid = info.id.to_string();
-        if !seen.insert(oid.clone()) {
+        let Ok(peeled) = reference.into_fully_peeled_id() else {
+            continue;
+        };
+        let id = peeled.detach();
+
+        // Tags may point to trees or blobs; those cannot be walked.
+        let is_commit = repo
+            .find_header(id)
+            .map(|h| h.kind() == gix::object::Kind::Commit)
+            .unwrap_or(false);
+        if !is_commit {
             continue;
         }
 
+        let is_head = head_name.as_deref() == Some(full_name.as_str());
+        signature.push((full_name, id));
+        ids.push(id);
+        labels.entry(id).or_default().push(RefLabel {
+            name: short,
+            kind,
+            is_head,
+        });
+    }
+
+    ids.sort();
+    ids.dedup();
+    signature.sort();
+
+    Ok(Tips {
+        ids,
+        labels,
+        signature,
+    })
+}
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+struct LaidOutCommit {
+    oid: ObjectId,
+    parents: Vec<ObjectId>,
+    subject: String,
+    body: String,
+    author_name: String,
+    author_email: String,
+    author_timestamp: i64,
+    column: u32,
+    color: u8,
+    edges: Vec<LaidOutEdge>,
+}
+
+struct LaidOutEdge {
+    to_oid: ObjectId,
+    to_row: u32,
+    to_column: u32,
+    /// Column the line travels in between the two commits.
+    lane: u32,
+    color: u8,
+}
+
+struct GraphLayout {
+    signature: Vec<(String, ObjectId)>,
+    labels: HashMap<ObjectId, Vec<RefLabel>>,
+    commits: Vec<LaidOutCommit>,
+    max_column: u32,
+}
+
+struct RawCommit {
+    oid: ObjectId,
+    parents: Vec<ObjectId>,
+    subject: String,
+    body: String,
+    author_name: String,
+    author_email: String,
+    author_timestamp: i64,
+    commit_time: i64,
+}
+
+impl GraphLayout {
+    fn compute(repo: &gix::Repository, tips: Tips) -> Result<Self, AppError> {
+        if tips.ids.is_empty() {
+            return Ok(Self {
+                signature: tips.signature,
+                labels: tips.labels,
+                commits: Vec::new(),
+                max_column: 0,
+            });
+        }
+
+        let raw = walk_all(repo, tips.ids.clone())?;
+        let ordered = date_order(raw);
+        let (commits, max_column) = assign_lanes(ordered);
+
+        Ok(Self {
+            signature: tips.signature,
+            labels: tips.labels,
+            commits,
+            max_column,
+        })
+    }
+
+    fn page(&self, skip: usize, limit: usize) -> CommitGraph {
+        let start = skip.min(self.commits.len());
+        let end = skip.saturating_add(limit).min(self.commits.len());
+
+        let mut nodes = Vec::with_capacity(end - start);
+        let mut edges = Vec::new();
+
+        for (offset, c) in self.commits[start..end].iter().enumerate() {
+            let row = (start + offset) as u32;
+            let oid = c.oid.to_string();
+
+            for e in &c.edges {
+                edges.push(GraphEdge {
+                    from_oid: oid.clone(),
+                    to_oid: e.to_oid.to_string(),
+                    color_index: e.color,
+                    from_row: row,
+                    from_column: c.column,
+                    to_row: e.to_row,
+                    to_column: e.to_column,
+                    lane: e.lane,
+                });
+            }
+
+            nodes.push(CommitNode {
+                short_oid: oid[..7].to_string(),
+                oid,
+                message: c.subject.clone(),
+                body: c.body.clone(),
+                author_name: c.author_name.clone(),
+                author_email: c.author_email.clone(),
+                author_timestamp: c.author_timestamp,
+                parents: c.parents.iter().map(|p| p.to_string()).collect(),
+                refs: self.labels.get(&c.oid).cloned().unwrap_or_default(),
+                column: c.column,
+                row,
+                color_index: c.color,
+            });
+        }
+
+        CommitGraph {
+            nodes,
+            edges,
+            total_count: self.commits.len(),
+            max_column: self.max_column,
+        }
+    }
+}
+
+/// Read every commit reachable from the tips.
+fn walk_all(repo: &gix::Repository, tips: Vec<ObjectId>) -> Result<Vec<RawCommit>, AppError> {
+    let walk = repo
+        .rev_walk(tips)
+        .all()
+        .map_err(|e| AppError::Git(e.to_string()))?;
+
+    let mut out = Vec::new();
+    for info in walk {
+        let info = info.map_err(|e| AppError::Git(e.to_string()))?;
         let commit = info
             .id()
             .object()
             .map_err(|e| AppError::Git(e.to_string()))?
             .into_commit();
 
-        let parents: Vec<String> = commit.parent_ids().map(|id| id.to_string()).collect();
-
         let author = commit.author().map_err(|e| AppError::Git(e.to_string()))?;
+        let committer = commit
+            .committer()
+            .map_err(|e| AppError::Git(e.to_string()))?;
 
-        let message = commit
-            .message_raw_sloppy()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_str_lossy()
-            .to_string();
-
-        let author_name = author.name.to_str_lossy().to_string();
-        let author_email = author.email.to_str_lossy().to_string();
-        let author_timestamp = author.time.seconds;
-
-        all_commits.push(CommitInfo {
-            oid,
-            parents,
-            message,
-            author_name,
-            author_email,
-            author_timestamp,
-        });
-    }
-
-    let total_count = all_commits.len();
-
-    // Get ref map for labeling
-    let ref_map = super::refs::ref_map(repo_path).unwrap_or_default();
-
-    // Apply pagination
-    let page: Vec<&CommitInfo> = all_commits.iter().skip(skip).take(limit).collect();
-
-    // Assign lanes (columns) for the visible page
-    let (nodes, edges) = assign_lanes(&page, &ref_map);
-
-    Ok(CommitGraph {
-        nodes,
-        edges,
-        total_count,
-    })
-}
-
-struct CommitInfo {
-    oid: String,
-    parents: Vec<String>,
-    message: String,
-    author_name: String,
-    author_email: String,
-    author_timestamp: i64,
-}
-
-/// Lane assignment algorithm for commit graph visualization.
-///
-/// Assigns each commit to a column (lane) for visual layout.
-/// The algorithm walks commits in topological order and:
-/// - Inherits a lane from the first child that points to this commit
-/// - Creates new lanes for merge parents
-/// - Frees lanes when branches end
-fn assign_lanes(
-    commits: &[&CommitInfo],
-    ref_map: &HashMap<String, Vec<crate::types::RefLabel>>,
-) -> (Vec<CommitNode>, Vec<GraphEdge>) {
-    let mut nodes = Vec::with_capacity(commits.len());
-    let mut edges = Vec::new();
-
-    // Active lanes: each slot holds the OID of the next expected commit in that lane
-    let mut lanes: Vec<Option<String>> = Vec::new();
-    let mut color_counter: u8 = 0;
-    // Map from OID -> assigned lane color
-    let mut lane_colors: HashMap<String, u8> = HashMap::new();
-
-    for (row, commit) in commits.iter().enumerate() {
-        // Find which lane this commit occupies
-        let column = if let Some(pos) = lanes.iter().position(|l| l.as_deref() == Some(&commit.oid))
-        {
-            pos
-        } else {
-            // No lane reserved, allocate a new one
-            let pos = lanes
-                .iter()
-                .position(|l| l.is_none())
-                .unwrap_or_else(|| {
-                    lanes.push(None);
-                    lanes.len() - 1
-                });
-            lanes[pos] = Some(commit.oid.clone());
-            pos
+        let message = commit.message_raw_sloppy().to_str_lossy();
+        let (subject, body) = match message.split_once('\n') {
+            Some((s, b)) => (s.trim_end().to_string(), b.trim().to_string()),
+            None => (message.trim_end().to_string(), String::new()),
         };
 
-        // Assign color if not already set
-        let color = *lane_colors.entry(commit.oid.clone()).or_insert_with(|| {
-            let c = color_counter;
-            color_counter = (color_counter + 1) % 8;
-            c
+        out.push(RawCommit {
+            oid: info.id,
+            parents: commit.parent_ids().map(|id| id.detach()).collect(),
+            subject,
+            body,
+            author_name: author.name.to_str_lossy().to_string(),
+            author_email: author.email.to_str_lossy().to_string(),
+            author_timestamp: author.time.seconds,
+            commit_time: committer.time.seconds,
         });
+    }
+    Ok(out)
+}
 
-        // Process parents
-        let first_parent = commit.parents.first();
+/// Order commits like `git log --date-order`: newest first by committer date,
+/// but a parent is never shown before all of its children. Plain time order
+/// breaks the graph when clocks are skewed (a parent "newer" than its child).
+fn date_order(raw: Vec<RawCommit>) -> Vec<RawCommit> {
+    let index: HashMap<ObjectId, usize> = raw.iter().enumerate().map(|(i, c)| (c.oid, i)).collect();
 
-        // First parent inherits this lane
-        if let Some(parent_oid) = first_parent {
-            lanes[column] = Some(parent_oid.clone());
-            lane_colors.entry(parent_oid.clone()).or_insert(color);
+    let mut pending_children = vec![0u32; raw.len()];
+    for c in &raw {
+        for p in &c.parents {
+            if let Some(&pi) = index.get(p) {
+                pending_children[pi] += 1;
+            }
+        }
+    }
 
-            edges.push(GraphEdge {
-                from_oid: commit.oid.clone(),
-                to_oid: parent_oid.clone(),
-                color_index: color,
-            });
+    // Max-heap on (time, reverse index) → newest first, stable on ties.
+    let mut ready: BinaryHeap<(i64, std::cmp::Reverse<usize>)> = raw
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| pending_children[*i] == 0)
+        .map(|(i, c)| (c.commit_time, std::cmp::Reverse(i)))
+        .collect();
+
+    let mut order = Vec::with_capacity(raw.len());
+    while let Some((_, std::cmp::Reverse(i))) = ready.pop() {
+        order.push(i);
+        for p in &raw[i].parents {
+            if let Some(&pi) = index.get(p) {
+                pending_children[pi] -= 1;
+                if pending_children[pi] == 0 {
+                    ready.push((raw[pi].commit_time, std::cmp::Reverse(pi)));
+                }
+            }
+        }
+    }
+
+    let mut slots: Vec<Option<RawCommit>> = raw.into_iter().map(Some).collect();
+    order
+        .into_iter()
+        .filter_map(|i| slots[i].take())
+        .collect()
+}
+
+/// Assign a column to every commit and route every parent edge.
+///
+/// `lanes[i]` holds the commit that lane `i` is waiting for. A commit takes
+/// the leftmost lane waiting for it; other lanes waiting for it converge into
+/// it and are freed. The first parent continues in the commit's lane, extra
+/// (merge) parents reuse the lane already waiting for them or open a new one.
+fn assign_lanes(ordered: Vec<RawCommit>) -> (Vec<LaidOutCommit>, u32) {
+    let row_of: HashMap<ObjectId, u32> = ordered
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.oid, i as u32))
+        .collect();
+
+    let mut lanes: Vec<Option<ObjectId>> = Vec::new();
+    let mut lane_color: Vec<u8> = Vec::new();
+    let mut next_color: u8 = 0;
+    let mut max_column: u32 = 0;
+
+    let mut new_color = || {
+        let c = next_color;
+        next_color = (next_color + 1) % COLOR_COUNT;
+        c
+    };
+
+    fn free_lane(lanes: &mut Vec<Option<ObjectId>>, lane_color: &mut Vec<u8>) -> usize {
+        if let Some(i) = lanes.iter().position(|l| l.is_none()) {
+            i
         } else {
-            // Root commit, free the lane
-            lanes[column] = None;
+            lanes.push(None);
+            lane_color.push(0);
+            lanes.len() - 1
+        }
+    }
+
+    let mut out: Vec<LaidOutCommit> = Vec::with_capacity(ordered.len());
+
+    for c in ordered {
+        let waiting: Vec<usize> = lanes
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| **l == Some(c.oid))
+            .map(|(i, _)| i)
+            .collect();
+
+        let column = match waiting.first() {
+            Some(&i) => i,
+            None => {
+                let i = free_lane(&mut lanes, &mut lane_color);
+                lane_color[i] = new_color();
+                i
+            }
+        };
+        for &i in waiting.iter().skip(1) {
+            lanes[i] = None;
+        }
+        let color = lane_color[column];
+
+        // Parents outside the walked set (shallow clones) get no edge.
+        let known_parents: Vec<ObjectId> = c
+            .parents
+            .iter()
+            .copied()
+            .filter(|p| row_of.contains_key(p))
+            .collect();
+
+        let mut edges = Vec::with_capacity(known_parents.len());
+        match known_parents.split_first() {
+            None => lanes[column] = None,
+            Some((first, rest)) => {
+                lanes[column] = Some(*first);
+                edges.push((*first, column, color));
+
+                for p in rest {
+                    let (lane, lane_c) = match lanes.iter().position(|l| *l == Some(*p)) {
+                        Some(j) => (j, lane_color[j]),
+                        None => {
+                            let j = free_lane(&mut lanes, &mut lane_color);
+                            lanes[j] = Some(*p);
+                            lane_color[j] = new_color();
+                            (j, lane_color[j])
+                        }
+                    };
+                    edges.push((*p, lane, lane_c));
+                }
+            }
         }
 
-        // Additional parents (merge) get new lanes
-        for parent_oid in commit.parents.iter().skip(1) {
-            let parent_lane =
-                if let Some(pos) = lanes.iter().position(|l| l.as_deref() == Some(parent_oid)) {
-                    pos
-                } else {
-                    let pos = lanes
-                        .iter()
-                        .position(|l| l.is_none())
-                        .unwrap_or_else(|| {
-                            lanes.push(None);
-                            lanes.len() - 1
-                        });
-                    lanes[pos] = Some(parent_oid.clone());
-                    pos
-                };
+        max_column = max_column.max(lanes.len().saturating_sub(1) as u32);
 
-            let merge_color = *lane_colors.entry(parent_oid.clone()).or_insert_with(|| {
-                let c = color_counter;
-                color_counter = (color_counter + 1) % 8;
-                c
-            });
-
-            let _ = parent_lane; // lane position used for visual placement
-
-            edges.push(GraphEdge {
-                from_oid: commit.oid.clone(),
-                to_oid: parent_oid.clone(),
-                color_index: merge_color,
-            });
-        }
-
-        let refs = ref_map.get(&commit.oid).cloned().unwrap_or_default();
-
-        nodes.push(CommitNode {
-            oid: commit.oid.clone(),
-            short_oid: commit.oid[..7.min(commit.oid.len())].to_string(),
-            message: commit.message.clone(),
-            author_name: commit.author_name.clone(),
-            author_email: commit.author_email.clone(),
-            author_timestamp: commit.author_timestamp,
-            parents: commit.parents.clone(),
-            refs,
+        out.push(LaidOutCommit {
+            oid: c.oid,
+            parents: c.parents,
+            subject: c.subject,
+            body: c.body,
+            author_name: c.author_name,
+            author_email: c.author_email,
+            author_timestamp: c.author_timestamp,
             column: column as u32,
-            row: row as u32,
+            color,
+            edges: edges
+                .into_iter()
+                .map(|(to, lane, color)| LaidOutEdge {
+                    to_oid: to,
+                    to_row: row_of[&to],
+                    to_column: 0, // filled once the parent is laid out
+                    lane: lane as u32,
+                    color,
+                })
+                .collect(),
         });
     }
 
-    (nodes, edges)
+    // Parents come after their children, so columns are known only now.
+    let columns: Vec<u32> = out.iter().map(|c| c.column).collect();
+    for c in &mut out {
+        for e in &mut c.edges {
+            e.to_column = columns[e.to_row as usize];
+        }
+    }
+
+    (out, max_column)
 }
 
 #[cfg(test)]
@@ -348,5 +577,155 @@ mod tests {
         assert_eq!(node.author_email, "test@test.com");
         assert!(node.author_timestamp > 0, "Timestamp should be positive");
         assert!(!node.message.is_empty(), "Message should not be empty");
+    }
+
+    #[test]
+    fn test_pages_use_global_rows_and_columns() {
+        let path = fixture_path();
+        let full = build_commit_graph(&path, 0, 100).unwrap();
+        let page2 = build_commit_graph(&path, 3, 3).unwrap();
+
+        for (i, node) in page2.nodes.iter().enumerate() {
+            let same = &full.nodes[3 + i];
+            assert_eq!(node.oid, same.oid);
+            assert_eq!(node.row, (3 + i) as u32, "Rows must continue across pages");
+            assert_eq!(node.column, same.column, "Columns must not depend on the page");
+        }
+        assert_eq!(page2.max_column, full.max_column);
+    }
+
+    #[test]
+    fn test_edges_point_at_parent_rows() {
+        let path = fixture_path();
+        let graph = build_commit_graph(&path, 0, 100).unwrap();
+        for e in &graph.edges {
+            let parent = &graph.nodes[e.to_row as usize];
+            assert_eq!(parent.oid, e.to_oid);
+            assert_eq!(parent.column, e.to_column);
+            assert!(e.to_row > e.from_row, "Parents must come after children");
+        }
+    }
+
+    #[test]
+    fn test_skip_past_end_returns_empty_page() {
+        let path = fixture_path();
+        let graph = build_commit_graph(&path, 1000, 10).unwrap();
+        assert!(graph.nodes.is_empty());
+        assert_eq!(graph.total_count, 6);
+    }
+
+    #[test]
+    fn test_stash_is_not_part_of_the_graph() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .current_dir(repo)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["clone", "-q", fixture_path().to_str().unwrap(), "."]);
+        git(&["config", "user.name", "Test User"]);
+        git(&["config", "user.email", "test@test.com"]);
+        std::fs::write(repo.join("README.md"), "changed").unwrap();
+        git(&["stash", "push", "-q"]);
+
+        let graph = build_commit_graph(repo, 0, 100).unwrap();
+        assert!(
+            graph.nodes.iter().all(|n| !n.message.starts_with("WIP on") && !n.message.starts_with("index on")),
+            "Stash commits must not appear in the graph"
+        );
+    }
+
+    /// Manual benchmark: `GF_BENCH_REPO=/path/to/big/repo cargo test --release bench_ -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_large_repo_graph() {
+        let Ok(path) = std::env::var("GF_BENCH_REPO") else {
+            return;
+        };
+        let path = PathBuf::from(path);
+        let t = std::time::Instant::now();
+        let first = build_commit_graph(&path, 0, 200).unwrap();
+        let cold = t.elapsed();
+        let t = std::time::Instant::now();
+        let _ = build_commit_graph(&path, 50_000, 200).unwrap();
+        let warm = t.elapsed();
+        println!(
+            "commits={} lanes={} cold={:?} warm_page={:?}",
+            first.total_count,
+            first.max_column + 1,
+            cold,
+            warm
+        );
+    }
+
+    // ── Pure layout tests on synthetic histories ──
+
+    fn oid(n: u8) -> ObjectId {
+        ObjectId::from_bytes_or_panic(&[n; 20])
+    }
+
+    fn raw(n: u8, parents: &[u8], time: i64) -> RawCommit {
+        RawCommit {
+            oid: oid(n),
+            parents: parents.iter().map(|p| oid(*p)).collect(),
+            subject: format!("c{n}"),
+            body: String::new(),
+            author_name: String::new(),
+            author_email: String::new(),
+            author_timestamp: time,
+            commit_time: time,
+        }
+    }
+
+    #[test]
+    fn test_date_order_never_puts_parent_before_child() {
+        // Child 2 has an older timestamp than its parent 1 (clock skew).
+        let ordered = date_order(vec![raw(1, &[], 200), raw(2, &[1], 100), raw(3, &[2], 300)]);
+        let names: Vec<_> = ordered.iter().map(|c| c.subject.as_str()).collect();
+        assert_eq!(names, ["c3", "c2", "c1"]);
+    }
+
+    #[test]
+    fn test_lanes_are_released_after_branches_converge() {
+        // Many short branches forking from and merging back into a main line:
+        //   m_k = merge(m_{k-1}, f_k), f_k child of m_{k-1}
+        let mut commits = vec![raw(1, &[], 0)];
+        let mut prev = 1u8;
+        let mut t = 1;
+        for k in 0..20u8 {
+            let feature = 100 + k;
+            let merge = 200 + k;
+            commits.push(raw(feature, &[prev], t));
+            commits.push(raw(merge, &[prev, feature], t + 1));
+            prev = merge;
+            t += 2;
+        }
+        let ordered = date_order(commits);
+        let (laid, max_column) = assign_lanes(ordered);
+        assert_eq!(laid.len(), 41);
+        assert!(max_column <= 1, "Expected at most 2 lanes, got {}", max_column + 1);
+    }
+
+    #[test]
+    fn test_merge_edge_travels_in_second_lane() {
+        // 3 = merge(1, 2); 2 and 1 both children of 0
+        let ordered = date_order(vec![
+            raw(0, &[], 0),
+            raw(1, &[0], 1),
+            raw(2, &[0], 2),
+            raw(3, &[1, 2], 3),
+        ]);
+        let (laid, _) = assign_lanes(ordered);
+        let merge = &laid[0];
+        assert_eq!(merge.edges.len(), 2);
+        assert_eq!(merge.edges[0].lane, merge.column);
+        assert_ne!(merge.edges[1].lane, merge.column);
+        // The fork point (0) ends up in one column; the other lane converges.
+        let root = laid.last().unwrap();
+        assert!(root.edges.is_empty());
     }
 }
