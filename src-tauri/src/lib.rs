@@ -21,6 +21,7 @@ pub fn run() {
             commands::switch_repo,
             commands::get_open_repos,
             commands::get_commit_graph,
+            commands::search_commits,
             commands::get_diff,
             commands::get_staged_diff,
             commands::get_file_diff,

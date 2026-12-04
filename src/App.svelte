@@ -63,6 +63,13 @@
       return;
     }
 
+    // Cmd+F: Search commits
+    if (mod && e.key === "f" && repoStore.isRepoOpen) {
+      e.preventDefault();
+      uiStore.openSearch();
+      return;
+    }
+
     // Cmd+Enter: Open commit dialog
     if (mod && e.key === "Enter" && repoStore.isRepoOpen) {
       e.preventDefault();

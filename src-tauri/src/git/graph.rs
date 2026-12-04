@@ -27,6 +27,76 @@ pub fn build_commit_graph(
     Ok(layout.page(skip, limit))
 }
 
+/// Most rows a search returns; enough to navigate, bounded for huge repos.
+const MAX_SEARCH_RESULTS: usize = 10_000;
+
+/// Find graph rows matching `query`, in ascending order.
+///
+/// - `path:<pathspec>`: commits touching that file or directory (git log).
+/// - otherwise: case-insensitive match on subject, body, author name/email,
+///   or a SHA prefix (4+ hex characters).
+pub fn search(repo_path: &Path, query: &str) -> Result<Vec<u32>, AppError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let layout = layout_for(repo_path)?;
+
+    if let Some(pathspec) = query.strip_prefix("path:") {
+        return search_by_path(repo_path, &layout, pathspec.trim());
+    }
+
+    let needle = query.to_lowercase();
+    let sha_like = needle.len() >= 4 && needle.bytes().all(|b| b.is_ascii_hexdigit());
+    let contains = |hay: &str| hay.to_lowercase().contains(&needle);
+
+    Ok(layout
+        .commits
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| {
+            (sha_like && c.oid.to_string().starts_with(&needle))
+                || contains(&c.subject)
+                || contains(&c.author_name)
+                || contains(&c.author_email)
+                || (!c.body.is_empty() && contains(&c.body))
+        })
+        .map(|(row, _)| row as u32)
+        .take(MAX_SEARCH_RESULTS)
+        .collect())
+}
+
+fn search_by_path(repo_path: &Path, layout: &GraphLayout, pathspec: &str) -> Result<Vec<u32>, AppError> {
+    if pathspec.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Same starting points as the graph (HEAD, branches, remotes, tags).
+    let output = std::process::Command::new("git")
+        .current_dir(repo_path)
+        .args(["log", "--format=%H", "HEAD", "--branches", "--remotes", "--tags", "--"])
+        .arg(pathspec)
+        .output()?;
+    if !output.status.success() {
+        return Err(AppError::Git(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+    }
+
+    let row_of: HashMap<ObjectId, u32> = layout
+        .commits
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.oid, i as u32))
+        .collect();
+
+    let mut rows: Vec<u32> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|l| ObjectId::from_hex(l.trim().as_bytes()).ok())
+        .filter_map(|id| row_of.get(&id).copied())
+        .collect();
+    rows.sort_unstable();
+    rows.truncate(MAX_SEARCH_RESULTS);
+    Ok(rows)
+}
+
 /// Drop the cached layout for a repository (e.g. when it is closed).
 pub fn invalidate_cache(repo_path: &Path) {
     cache().lock().remove(repo_path);
@@ -653,6 +723,9 @@ mod tests {
         let t = std::time::Instant::now();
         let _ = build_commit_graph(&path, 50_000, 200).unwrap();
         let warm = t.elapsed();
+        let t = std::time::Instant::now();
+        let hits = search(&path, "fix").unwrap().len();
+        println!("search 'fix': {hits} hits in {:?}", t.elapsed());
         println!(
             "commits={} lanes={} cold={:?} warm_page={:?}",
             first.total_count,
@@ -727,5 +800,32 @@ mod tests {
         // The fork point (0) ends up in one column; the other lane converges.
         let root = laid.last().unwrap();
         assert!(root.edges.is_empty());
+    }
+
+    #[test]
+    fn test_search_by_message_author_and_sha() {
+        let path = fixture_path();
+        let graph = build_commit_graph(&path, 0, 100).unwrap();
+
+        let rows = search(&path, "ADD FILE").unwrap();
+        let msgs: Vec<_> = rows.iter().map(|r| graph.nodes[*r as usize].message.as_str()).collect();
+        assert_eq!(msgs, ["Add file2", "Add file1"]);
+
+        assert_eq!(search(&path, "test user").unwrap().len(), 6);
+
+        let target = &graph.nodes[3];
+        assert_eq!(search(&path, &target.oid[..8]).unwrap(), vec![3]);
+
+        assert!(search(&path, "   ").unwrap().is_empty());
+        assert!(search(&path, "no such text").unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_search_by_path() {
+        let path = fixture_path();
+        let graph = build_commit_graph(&path, 0, 100).unwrap();
+        let rows = search(&path, "path:feature.txt").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(graph.nodes[rows[0] as usize].message, "Add feature");
     }
 }

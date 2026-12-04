@@ -38,6 +38,11 @@ export async function getCommitGraph(
   return invoke<CommitGraph>("get_commit_graph", { repoPath, skip, limit });
 }
 
+/** Graph rows matching a query (message, author, SHA, or `path:<pathspec>`). */
+export async function searchCommits(repoPath: string, query: string): Promise<number[]> {
+  return invoke<number[]>("search_commits", { repoPath, query });
+}
+
 export async function getDiff(
   repoPath: string,
   fromHash?: string,

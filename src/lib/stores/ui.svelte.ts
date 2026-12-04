@@ -30,6 +30,14 @@ class UIStore {
   deleteRemoteBranchConfirm = $state<{ fullName: string; remote: string; branch: string } | null>(null);
   discardFileConfirm = $state<{ paths: string[]; untrackedPaths: string[] } | null>(null);
   discardAllConfirm = $state(false);
+  searchOpen = $state(false);
+  /** Bumped to ask the search box to take focus again. */
+  searchFocusRequest = $state(0);
+
+  openSearch() {
+    this.searchOpen = true;
+    this.searchFocusRequest++;
+  }
 
   setRightPanelWidth(px: number) {
     const max = Math.max(MIN_RIGHT_WIDTH, window.innerWidth * 0.7);

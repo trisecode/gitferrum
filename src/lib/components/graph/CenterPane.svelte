@@ -1,7 +1,8 @@
 <script lang="ts">
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
-  import { getDiff, getCommitGraph, checkPushStatus, fetchRepo, pullRepo, cherryPick, revertCommit, resetToCommit } from "$lib/services/git";
+  import { getDiff, getCommitGraph, checkPushStatus, fetchRepo, pullRepo, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
+  import { tick } from "svelte";
   import { executePush, refreshRepo } from "$lib/services/repo-actions";
   import { toastStore } from "$lib/stores/toast.svelte";
   import CommitRow from "./CommitRow.svelte";
@@ -11,7 +12,7 @@
   import ContextMenuItem from "../ContextMenuItem.svelte";
   import type { CommitNode } from "$lib/types";
   import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
-  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge } from "lucide-svelte";
+  import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
@@ -199,7 +200,12 @@
       uiStore.detailPaneOpen = false;
       return;
     }
+    await selectCommit(commit);
+  }
 
+  async function selectCommit(commit: CommitNode) {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
     repo.selectedCommit = commit;
     repo.diffContext = null;
     uiStore.openDetailPane();
@@ -223,26 +229,115 @@
     // Prefetch well before the end so fast scrolling rarely hits a blank area.
     const nearBottom = scrollHeight - scrollTop - clientHeight < ROW_HEIGHT * 100;
 
-    if (nearBottom && repo.commitGraph) {
-      const loaded = repo.commitGraph.nodes.length;
-      if (loaded < repo.commitGraph.total_count) {
-        isLoadingMore = true;
-        try {
-          const more = await getCommitGraph(repo.repoPath, loaded, PAGE_SIZE);
-          // Ignore the page if the graph was replaced (refresh) meanwhile.
-          if (repo.commitGraph && repo.commitGraph.nodes.length === loaded && more.nodes.length > 0) {
-            repo.commitGraph = {
-              nodes: repo.commitGraph.nodes.concat(more.nodes),
-              edges: repo.commitGraph.edges.concat(more.edges),
-              total_count: more.total_count,
-              max_column: more.max_column,
-            };
-          }
-        } finally {
-          isLoadingMore = false;
-        }
+    if (nearBottom) await loadMore(PAGE_SIZE);
+  }
+
+  /** Append up to `count` rows to the loaded graph. */
+  async function loadMore(count: number) {
+    const repo = repoStore.activeRepo;
+    if (!repo?.commitGraph || isLoadingMore) return;
+    const loaded = repo.commitGraph.nodes.length;
+    if (loaded >= repo.commitGraph.total_count) return;
+    isLoadingMore = true;
+    try {
+      const more = await getCommitGraph(repo.repoPath, loaded, count);
+      // Ignore the page if the graph was replaced (refresh) meanwhile.
+      if (repo.commitGraph && repo.commitGraph.nodes.length === loaded && more.nodes.length > 0) {
+        repo.commitGraph = {
+          nodes: repo.commitGraph.nodes.concat(more.nodes),
+          edges: repo.commitGraph.edges.concat(more.edges),
+          total_count: more.total_count,
+          max_column: more.max_column,
+        };
       }
+    } finally {
+      isLoadingMore = false;
     }
+  }
+
+  // ─── Search ───
+
+  let searchInput: HTMLInputElement | undefined = $state();
+  let query = $state("");
+  let matches = $state<number[]>([]);
+  let matchIdx = $state(-1);
+  let searching = $state(false);
+  let lastQuery = "";
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let matchSet = $derived(new Set(matches));
+
+  $effect(() => {
+    uiStore.searchFocusRequest;
+    if (uiStore.searchOpen) tick().then(() => searchInput?.select());
+  });
+
+  // Re-run (debounced) when the query changes, and when the graph is
+  // refreshed, since new commits shift the rows.
+  $effect(() => {
+    const q = query.trim();
+    const repo = repoStore.activeRepo;
+    repoStore.commitGraph;
+    clearTimeout(searchTimer);
+    if (!uiStore.searchOpen || !q || !repo) {
+      matches = [];
+      matchIdx = -1;
+      searching = false;
+      lastQuery = "";
+      return;
+    }
+    searching = true;
+    searchTimer = setTimeout(() => runSearch(repo.repoPath, q), 250);
+  });
+
+  async function runSearch(path: string, q: string) {
+    try {
+      const rows = await searchCommits(path, q);
+      if (query.trim() !== q || repoStore.activeRepo?.repoPath !== path) return;
+      const isNewQuery = q !== lastQuery;
+      const previousRow = matches[matchIdx];
+      matches = rows;
+      lastQuery = q;
+      if (isNewQuery) {
+        matchIdx = rows.length ? 0 : -1;
+        if (rows.length) await goToMatch(0);
+      } else {
+        matchIdx = previousRow === undefined ? -1 : rows.indexOf(previousRow);
+      }
+    } catch (e) {
+      toastStore.error(String(e));
+    } finally {
+      searching = false;
+    }
+  }
+
+  async function goToMatch(i: number) {
+    if (!matches.length) return;
+    matchIdx = (i + matches.length) % matches.length;
+    const row = matches[matchIdx];
+
+    const loaded = repoStore.commitGraph?.nodes.length ?? 0;
+    if (row >= loaded) await loadMore(row - loaded + PAGE_SIZE);
+
+    const commit = repoStore.commitGraph?.nodes[row];
+    if (!commit || !scrollContainer) return;
+    scrollContainer.scrollTop = Math.max(0, row * ROW_HEIGHT - viewportHeight / 2 + ROW_HEIGHT / 2);
+    scrollTop = scrollContainer.scrollTop;
+    await selectCommit(commit);
+  }
+
+  function onSearchKeydown(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      goToMatch(matchIdx + (e.shiftKey ? -1 : 1));
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      closeSearch();
+    }
+  }
+
+  function closeSearch() {
+    uiStore.searchOpen = false;
+    query = "";
   }
 </script>
 
@@ -256,6 +351,15 @@
     </span>
 
     <div class="flex items-center gap-1">
+      <button
+        onclick={() => (uiStore.searchOpen ? closeSearch() : uiStore.openSearch())}
+        class="flex items-center rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-bg-hover hover:text-text-primary"
+        class:text-accent={uiStore.searchOpen}
+        class:text-text-secondary={!uiStore.searchOpen}
+        title="{i18n.t.searchCommits} (⌘F)"
+      >
+        <Search size={13} />
+      </button>
       <button onclick={() => (uiStore.mergeDialogOpen = {})} class="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary" title={i18n.t.mergeBranches}>
         <GitMerge size={13} />
         {i18n.t.mergeAction}
@@ -282,6 +386,47 @@
     </div>
   </div>
 
+  {#if uiStore.searchOpen}
+    <div class="flex items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1">
+      <Search size={13} class="shrink-0 text-text-muted" />
+      <input
+        bind:this={searchInput}
+        bind:value={query}
+        onkeydown={onSearchKeydown}
+        placeholder={i18n.t.searchPlaceholder}
+        spellcheck="false"
+        class="min-w-0 flex-1 bg-transparent py-0.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
+      />
+      {#if query.trim()}
+        <span class="shrink-0 text-[11px] text-text-muted">
+          {#if searching}
+            {i18n.t.searching}
+          {:else if matches.length === 0}
+            {i18n.t.noSearchResults}
+          {:else}
+            {i18n.t.searchResults(matchIdx + 1, matches.length)}
+          {/if}
+        </span>
+      {/if}
+      <button
+        onclick={() => goToMatch(matchIdx - 1)}
+        disabled={!matches.length}
+        title={i18n.t.previousMatch}
+        class="rounded p-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
+      ><ChevronUp size={13} /></button>
+      <button
+        onclick={() => goToMatch(matchIdx + 1)}
+        disabled={!matches.length}
+        title={i18n.t.nextMatch}
+        class="rounded p-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary disabled:opacity-30"
+      ><ChevronDown size={13} /></button>
+      <button
+        onclick={closeSearch}
+        class="rounded p-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+      ><X size={13} /></button>
+    </div>
+  {/if}
+
   <div
     bind:this={scrollContainer}
     bind:clientHeight={viewportHeight}
@@ -295,6 +440,7 @@
           <CommitRow
             {commit}
             selected={repoStore.selectedCommit?.oid === commit.oid}
+            matched={matchSet.has(commit.row)}
             graphWidth={width}
             onclick={() => handleSelectCommit(commit)}
             oncontextmenu={(e) => openCommitMenu(e, commit)}

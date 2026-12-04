@@ -84,6 +84,14 @@ pub async fn get_commit_graph(
     .map_err(|e| AppError::Other(e.to_string()))?
 }
 
+/// Rows of the commit graph matching a query (see `graph::search`).
+#[tauri::command]
+pub async fn search_commits(repo_path: String, query: String) -> Result<Vec<u32>, AppError> {
+    tokio::task::spawn_blocking(move || crate::git::graph::search(&PathBuf::from(&repo_path), &query))
+        .await
+        .map_err(|e| AppError::Other(e.to_string()))?
+}
+
 #[tauri::command]
 pub async fn get_diff(
     repo_path: String,

@@ -7,12 +7,15 @@
   let {
     commit,
     selected = false,
+    matched = false,
     graphWidth,
     onclick,
     oncontextmenu,
   }: {
     commit: CommitNode;
     selected?: boolean;
+    /** Matches the current search. */
+    matched?: boolean;
     graphWidth: number;
     onclick: () => void;
     oncontextmenu?: (e: MouseEvent) => void;
@@ -24,6 +27,7 @@
   {oncontextmenu}
   class="absolute left-0 flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
   class:bg-bg-tertiary={selected}
+  class:search-match={matched}
   style="top: {commit.row * ROW_HEIGHT}px; height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
 >
   <span class="shrink-0 w-[72px] font-mono text-xs text-accent">{commit.short_oid}</span>
@@ -45,6 +49,10 @@
 </button>
 
 <style>
+  .search-match {
+    box-shadow: inset -3px 0 0 #facc15;
+    background-color: rgba(250, 204, 21, 0.08);
+  }
   :global(.ref-local) {
     background-color: rgba(249, 115, 22, 0.2);
     color: #f97316;
