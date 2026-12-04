@@ -17,6 +17,10 @@
   import { ROW_HEIGHT, graphWidth, visibleRange } from "$lib/utils/graph-layout";
   import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Tag, Cherry, Undo2, RotateCcw, Copy, GitMerge, Search, ChevronUp, ChevronDown, X, ListOrdered, Undo, Redo, GitBranchPlus } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { toggleSelected, rangeSelect, selectedNodes, pickOrder, revertOrder, squashPlan } from "$lib/utils/selection";
+  import { isFiltered } from "$lib/utils/graph-filter";
+  import GraphFilterBar from "./GraphFilterBar.svelte";
+  import { Filter, Layers } from "lucide-svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
   const PAGE_SIZE = 500;
@@ -35,7 +39,65 @@
 
   function openCommitMenu(e: MouseEvent, commit: CommitNode) {
     e.preventDefault();
+    // Right-click outside the selection starts over with that commit.
+    const repo = repoStore.activeRepo;
+    if (repo && repo.multiSelect.length > 0 && !repo.multiSelect.includes(commit.oid)) repo.multiSelect = [];
     commitMenu = { x: e.clientX, y: e.clientY, commit };
+  }
+
+  // ─── Multi-selection ───
+
+  let multiSet = $derived(new Set(repoStore.activeRepo?.multiSelect ?? []));
+  let picked = $derived(selectedNodes(repoStore.commitGraph?.nodes ?? [], repoStore.activeRepo?.multiSelect ?? []));
+  let squash = $derived(squashPlan(picked));
+  let batchMenu = $derived(!!commitMenu && picked.length > 1 && multiSet.has(commitMenu.commit.oid));
+
+  function clearSelection() {
+    const repo = repoStore.activeRepo;
+    if (repo) repo.multiSelect = [];
+  }
+
+  async function runBatch(run: (path: string) => Promise<import("$lib/types").PullResult>, success: string) {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
+    closeCommitMenu();
+    try {
+      const result = await run(repo.repoPath);
+      repo.multiSelect = [];
+      await refreshRepo();
+      if (result.has_conflicts) {
+        uiStore.mergeConflict = { files: result.conflict_files, repoPath: repo.repoPath };
+      } else {
+        toastStore.success(success);
+      }
+    } catch (e) {
+      toastStore.error(String(e));
+      await refreshRepo();
+    }
+  }
+
+  function batchCherryPick() {
+    const oids = pickOrder(picked);
+    return runBatch((path) => cherryPick(path, oids), i18n.t.cherryPickedN(oids.length));
+  }
+
+  function batchRevert() {
+    const oids = revertOrder(picked);
+    return runBatch((path) => revertCommit(path, oids), i18n.t.revertedN(oids.length));
+  }
+
+  function batchSquash() {
+    if (!squash) return;
+    closeCommitMenu();
+    uiStore.rebaseDialog = squash;
+    clearSelection();
+  }
+
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (e.key !== "Escape" || picked.length === 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select, [role=dialog]")) return;
+    clearSelection();
   }
 
   function closeCommitMenu() {
@@ -49,7 +111,7 @@
     const oid = commitMenu.commit.oid;
     closeCommitMenu();
     try {
-      const result = await cherryPick(repo.repoPath, oid);
+      const result = await cherryPick(repo.repoPath, [oid]);
       await refreshRepo();
       if (result.has_conflicts) {
         uiStore.mergeConflict = { files: result.conflict_files, repoPath: repo.repoPath };
@@ -68,7 +130,7 @@
     const oid = commitMenu.commit.oid;
     closeCommitMenu();
     try {
-      const result = await revertCommit(repo.repoPath, oid);
+      const result = await revertCommit(repo.repoPath, [oid]);
       await refreshRepo();
       if (result.has_conflicts) {
         uiStore.mergeConflict = { files: result.conflict_files, repoPath: repo.repoPath };
@@ -130,6 +192,7 @@
   const handlePush = () => pushAction();
 
   let nodes = $derived(repoStore.commitGraph?.nodes ?? []);
+  let graphFiltered = $derived(!!repoStore.activeRepo && isFiltered(repoStore.activeRepo.graphFilter));
   let edges = $derived(repoStore.commitGraph?.edges ?? []);
   let width = $derived(graphWidth(repoStore.commitGraph?.max_column ?? 0));
   let range = $derived(visibleRange(scrollTop, viewportHeight, nodes.length));
@@ -145,9 +208,30 @@
     scrollTop = 0;
   });
 
-  async function handleSelectCommit(commit: CommitNode) {
+  /** Where a Shift-click range starts. */
+  let selectionAnchor: string | null = null;
+
+  async function handleSelectCommit(commit: CommitNode, e?: MouseEvent) {
     const repo = repoStore.activeRepo;
     if (!repo) return;
+
+    if (e && (e.metaKey || e.ctrlKey)) {
+      let list = repo.multiSelect;
+      // Start from the commit already open in the detail pane.
+      if (list.length === 0 && repo.selectedCommit && repo.selectedCommit.oid !== commit.oid) {
+        list = [repo.selectedCommit.oid];
+      }
+      repo.multiSelect = toggleSelected(list, commit.oid);
+      selectionAnchor = commit.oid;
+      return;
+    }
+    if (e?.shiftKey) {
+      const anchor = selectionAnchor ?? repo.selectedCommit?.oid ?? commit.oid;
+      repo.multiSelect = rangeSelect(nodes, anchor, commit.oid);
+      return;
+    }
+    repo.multiSelect = [];
+    selectionAnchor = commit.oid;
 
     if (repoStore.selectedCommit?.oid === commit.oid) {
       repo.selectedCommit = null;
@@ -197,7 +281,7 @@
     if (loaded >= repo.commitGraph.total_count) return;
     isLoadingMore = true;
     try {
-      const more = await getCommitGraph(repo.repoPath, loaded, count);
+      const more = await getCommitGraph(repo.repoPath, loaded, count, repo.graphFilter);
       // Ignore the page if the graph was replaced (refresh) meanwhile.
       if (repo.commitGraph && repo.commitGraph.nodes.length === loaded && more.nodes.length > 0) {
         repo.commitGraph = {
@@ -248,7 +332,7 @@
 
   async function runSearch(path: string, q: string) {
     try {
-      const rows = await searchCommits(path, q);
+      const rows = await searchCommits(path, q, repoStore.activeRepo?.graphFilter);
       if (query.trim() !== q || repoStore.activeRepo?.repoPath !== path) return;
       const isNewQuery = q !== lastQuery;
       const previousRow = matches[matchIdx];
@@ -303,7 +387,7 @@
     const req = uiStore.revealRequest;
     const repo = repoStore.activeRepo;
     if (!req || !repo) return;
-    searchCommits(repo.repoPath, req.oid)
+    searchCommits(repo.repoPath, req.oid, repo.graphFilter)
       .then(async (rows) => {
         if (uiStore.revealRequest !== req || !rows.length) return;
         const row = rows[0];
@@ -318,6 +402,8 @@
       .catch((e) => toastStore.error(String(e)));
   });
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 <main class="@container relative flex flex-col overflow-hidden bg-bg-primary">
   <div class="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
@@ -337,6 +423,20 @@
         title="{i18n.t.searchCommits} (⌘F)"
       >
         <Search size={13} />
+      </button>
+      <button
+        onclick={() => (uiStore.filterBarOpen = !uiStore.filterBarOpen)}
+        class="relative flex items-center rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-bg-hover hover:text-text-primary"
+        class:text-accent={uiStore.filterBarOpen || graphFiltered}
+        class:text-text-secondary={!uiStore.filterBarOpen && !graphFiltered}
+        title={i18n.t.filterGraph}
+        aria-label={i18n.t.filterGraph}
+        aria-pressed={uiStore.filterBarOpen}
+      >
+        <Filter size={13} />
+        {#if graphFiltered}
+          <span class="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-accent"></span>
+        {/if}
       </button>
       <button
         onclick={() => undoAction()}
@@ -431,6 +531,34 @@
     </div>
   {/if}
 
+  {#if uiStore.filterBarOpen}
+    <GraphFilterBar />
+  {/if}
+
+  {#if picked.length > 1}
+    <div class="flex items-center gap-2 border-b border-border bg-accent/10 px-3 py-1 text-xs" role="toolbar" aria-label={i18n.t.selectionActions}>
+      <Layers size={13} class="shrink-0 text-accent" />
+      <span class="min-w-0 flex-1 truncate text-text-primary">{i18n.t.nSelected(picked.length)}</span>
+      <button onclick={batchCherryPick} class="flex items-center gap-1 rounded px-2 py-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+        <Cherry size={12} /> {i18n.t.cherryPickAction}
+      </button>
+      <button onclick={batchRevert} class="flex items-center gap-1 rounded px-2 py-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+        <Undo2 size={12} /> {i18n.t.revertAction}
+      </button>
+      <button
+        onclick={batchSquash}
+        disabled={!squash}
+        title={squash ? i18n.t.squashSelected(picked.length) : i18n.t.squashNotContiguous}
+        class="flex items-center gap-1 rounded px-2 py-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary disabled:opacity-40"
+      >
+        <ListOrdered size={12} /> {i18n.t.squashAction}
+      </button>
+      <button onclick={clearSelection} title={i18n.t.clearSelection} aria-label={i18n.t.clearSelection} class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary">
+        <X size={12} />
+      </button>
+    </div>
+  {/if}
+
   <div
     bind:this={scrollContainer}
     bind:clientHeight={viewportHeight}
@@ -444,9 +572,10 @@
           <CommitRow
             {commit}
             selected={repoStore.selectedCommit?.oid === commit.oid}
+            multiSelected={multiSet.has(commit.oid)}
             matched={matchSet.has(commit.row)}
             graphWidth={width}
-            onclick={() => handleSelectCommit(commit)}
+            onclick={(e) => handleSelectCommit(commit, e)}
             oncontextmenu={(e) => openCommitMenu(e, commit)}
           />
         {/each}
@@ -468,6 +597,17 @@
 
   {#if commitMenu}
     <ContextMenu x={commitMenu.x} y={commitMenu.y} onclose={closeCommitMenu}>
+      {#if batchMenu}
+      <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{i18n.t.nSelected(picked.length)}</div>
+      <div class="my-1 border-t border-border"></div>
+      <ContextMenuItem label={i18n.t.cherryPickN(picked.length)} icon={Cherry} onclick={batchCherryPick} />
+      <ContextMenuItem label={i18n.t.revertN(picked.length)} icon={Undo2} onclick={batchRevert} />
+      {#if squash}
+        <ContextMenuItem label={i18n.t.squashSelected(picked.length)} icon={ListOrdered} onclick={batchSquash} />
+      {/if}
+      <div class="my-1 border-t border-border"></div>
+      <ContextMenuItem label={i18n.t.clearSelection} icon={X} onclick={() => { clearSelection(); closeCommitMenu(); }} />
+      {:else}
       <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{commitMenu.commit.short_oid}</div>
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.createBranchLabel} icon={GitBranchPlus} onclick={handleCreateBranch} />
@@ -481,6 +621,7 @@
       <ContextMenuItem label={i18n.t.resetHard} icon={RotateCcw} onclick={() => handleReset("hard")} danger />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.copySha} icon={Copy} onclick={handleCopySha} />
+      {/if}
     </ContextMenu>
   {/if}
 </main>

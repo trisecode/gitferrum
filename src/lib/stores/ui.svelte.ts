@@ -53,10 +53,26 @@ class UIStore {
   discardFileConfirm = $state<{ paths: string[]; untrackedPaths: string[] } | null>(null);
   discardAllConfirm = $state(false);
   searchOpen = $state(false);
-  /** Interactive rebase dialog: rewrite the commits after `base`. */
-  rebaseDialog = $state<{ base: string; shortBase: string } | null>(null);
+  /** Interactive rebase from `base`; `preset` pre-selects actions (e.g. squash). */
+  rebaseDialog = $state<{
+    base: string;
+    shortBase: string;
+    preset?: Record<string, import("$lib/types").RebaseAction>;
+  } | null>(null);
   /** Confirmation for rebasing the current branch onto `target`. */
   rebaseOntoConfirm = $state<{ target: string } | null>(null);
+  /** Menu shown after dropping one branch on another. */
+  branchDrop = $state<{
+    x: number;
+    y: number;
+    source: import("$lib/services/branch-drop").DragRef;
+    target: import("$lib/services/branch-drop").DragRef;
+    options: import("$lib/services/branch-drop").DropOption[];
+  } | null>(null);
+  /** Command palette (Cmd+K). */
+  paletteOpen = $state(false);
+  /** Graph filter bar. */
+  filterBarOpen = $state(false);
   /** Bumped to ask the search box to take focus again. */
   searchFocusRequest = $state(0);
 

@@ -1,4 +1,5 @@
-import type { CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import { loadFilter } from "$lib/utils/graph-filter";
+import type { GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, GithubRepo, PullRequest, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -29,6 +30,10 @@ export class RepoState {
   pullRequests = $state<PullRequest[] | null>(null);
   /** GitHub needs a token before pull requests can be listed. */
   githubNeedsAuth = $state(false);
+  /** Which branches the graph shows and which commits it dims. */
+  graphFilter = $state<GraphFilter>(loadFilter(""));
+  /** Commits picked with Cmd/Shift-click, in click order. */
+  multiSelect = $state<string[]>([]);
   isLoading = $state(false);
   error = $state<string | null>(null);
 
@@ -41,6 +46,7 @@ export class RepoState {
 
   constructor(path: string) {
     this.repoPath = path;
+    this.graphFilter = loadFilter(path);
   }
 }
 

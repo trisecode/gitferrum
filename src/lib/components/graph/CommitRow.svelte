@@ -3,10 +3,17 @@
   import { relativeTime } from "$lib/utils/time";
   import { ROW_HEIGHT } from "$lib/utils/graph-layout";
   import { i18n } from "$lib/stores/i18n.svelte";
+  import { startRefDrag, allowRefDrop, dropRef } from "$lib/services/branch-drop";
+  import type { RefLabel } from "$lib/types";
+
+  /** Label a drag is hovering. */
+  let dropOver = $state<string | null>(null);
+  const draggable = (ref: RefLabel) => ref.kind !== "tag";
 
   let {
     commit,
     selected = false,
+    multiSelected = false,
     matched = false,
     graphWidth,
     onclick,
@@ -14,10 +21,12 @@
   }: {
     commit: CommitNode;
     selected?: boolean;
+    /** Part of a Cmd/Shift-click selection. */
+    multiSelected?: boolean;
     /** Matches the current search. */
     matched?: boolean;
     graphWidth: number;
-    onclick: () => void;
+    onclick: (e: MouseEvent) => void;
     oncontextmenu?: (e: MouseEvent) => void;
   } = $props();
 </script>
@@ -28,6 +37,9 @@
   {oncontextmenu}
   class="@container absolute left-0 flex w-full items-center border-b border-border text-left transition-colors hover:bg-bg-hover"
   class:bg-bg-tertiary={selected}
+  class:multi-selected={multiSelected}
+  class:opacity-35={commit.dimmed && !selected && !multiSelected}
+  data-selected={selected || multiSelected ? "" : undefined}
   class:search-match={matched}
   style="top: {commit.row * ROW_HEIGHT}px; height: {ROW_HEIGHT}px; padding-left: {graphWidth}px"
 >
@@ -37,8 +49,17 @@
     {commit.message}
 
     {#each commit.refs as ref}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span
+        data-ref={ref.name}
+        draggable={draggable(ref)}
+        ondragstart={(e) => { e.stopPropagation(); startRefDrag(e, { name: ref.name, kind: ref.kind }); }}
+        ondragover={(e) => { if (draggable(ref) && allowRefDrop(e)) dropOver = ref.name; }}
+        ondragleave={() => dropOver === ref.name && (dropOver = null)}
+        ondrop={(e) => { dropOver = null; if (draggable(ref)) dropRef(e, { name: ref.name, kind: ref.kind }); }}
         class="ml-1 inline-block rounded px-1 py-0 text-[10px] font-medium leading-4 {ref.kind === 'localbranch' ? 'ref-local' : ref.kind === 'remotebranch' ? 'ref-remote' : 'ref-tag'}"
+        class:cursor-grab={draggable(ref)}
+        class:ref-drop-target={dropOver === ref.name}
       >
         {ref.name}
       </span>
@@ -51,6 +72,10 @@
 </button>
 
 <style>
+  .multi-selected {
+    background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
   .search-match {
     box-shadow: inset -3px 0 0 #facc15;
     background-color: rgba(250, 204, 21, 0.08);

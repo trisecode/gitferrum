@@ -148,6 +148,82 @@ pub fn create_branch(
     Ok(())
 }
 
+/// Commits passed to cherry-pick / revert: at least one, none an option.
+fn check_revs(commits: &[String]) -> Result<(), AppError> {
+    if commits.is_empty() {
+        return Err(AppError::Other("No commits given".into()));
+    }
+    if let Some(bad) = commits.iter().find(|c| c.is_empty() || c.starts_with('-')) {
+        return Err(AppError::Other(format!("Invalid commit: {bad}")));
+    }
+    Ok(())
+}
+
+/// Move local `branch` forward to `to` (a branch, remote branch or commit),
+/// refusing anything that is not a fast-forward. Works whether or not
+/// `branch` is checked out.
+pub fn fast_forward(repo_path: &Path, branch: &str, to: &str) -> Result<(), AppError> {
+    if branch.is_empty() || branch.starts_with('-') || to.is_empty() || to.starts_with('-') {
+        return Err(AppError::Other("Invalid branch".into()));
+    }
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .current_dir(repo_path)
+            .args(args)
+            .output()
+    };
+    let fail = |o: std::process::Output| {
+        AppError::Git(String::from_utf8_lossy(&o.stderr).trim().to_string())
+    };
+
+    let current = git(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    if current.status.success() && String::from_utf8_lossy(&current.stdout).trim() == branch {
+        let out = git(&["merge", "--ff-only", to])?;
+        return if out.status.success() {
+            Ok(())
+        } else {
+            Err(fail(out))
+        };
+    }
+
+    let ancestor = git(&[
+        "merge-base",
+        "--is-ancestor",
+        &format!("refs/heads/{branch}"),
+        to,
+    ])?;
+    if !ancestor.status.success() {
+        return Err(AppError::Other(format!(
+            "{branch} cannot be fast-forwarded to {to}: they have diverged"
+        )));
+    }
+    let target = git(&["rev-parse", "--verify", &format!("{to}^{{commit}}")])?;
+    if !target.status.success() {
+        return Err(fail(target));
+    }
+    let oid = String::from_utf8_lossy(&target.stdout).trim().to_string();
+    let old = git(&["rev-parse", "--verify", &format!("refs/heads/{branch}")])?;
+    if !old.status.success() {
+        return Err(fail(old));
+    }
+    let old = String::from_utf8_lossy(&old.stdout).trim().to_string();
+    let reason = format!("gitferrum: fast-forward to {to}");
+    // Passing the old value makes the update fail if the branch moved meanwhile.
+    let out = git(&[
+        "update-ref",
+        "-m",
+        &reason,
+        &format!("refs/heads/{branch}"),
+        &oid,
+        &old,
+    ])?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(fail(out))
+    }
+}
+
 /// Get list of files with merge conflicts.
 fn get_conflict_files(repo_path: &Path) -> Vec<String> {
     super::operation::conflict_files(repo_path)
@@ -479,10 +555,17 @@ pub fn merge_branch(repo_path: &Path, branch: &str) -> Result<crate::types::Pull
 }
 
 /// Cherry-pick a commit.
-pub fn cherry_pick(repo_path: &Path, commit: &str) -> Result<crate::types::PullResult, AppError> {
+/// Cherry-pick `commits` in the order given (oldest first). On a conflict
+/// git stops and the rest follow on continue.
+pub fn cherry_pick(
+    repo_path: &Path,
+    commits: &[String],
+) -> Result<crate::types::PullResult, AppError> {
+    check_revs(commits)?;
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["cherry-pick", commit])
+        .arg("cherry-pick")
+        .args(commits)
         .output()?;
 
     if output.status.success() {
@@ -616,10 +699,16 @@ pub fn set_git_config(name: &str, email: &str) -> Result<(), AppError> {
 }
 
 /// Revert a commit.
-pub fn revert_commit(repo_path: &Path, commit: &str) -> Result<crate::types::PullResult, AppError> {
+/// Revert `commits` in the order given (newest first), one commit each.
+pub fn revert_commits(
+    repo_path: &Path,
+    commits: &[String],
+) -> Result<crate::types::PullResult, AppError> {
+    check_revs(commits)?;
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["revert", "--no-edit", commit])
+        .args(["revert", "--no-edit"])
+        .args(commits)
         .output()?;
 
     if output.status.success() {
@@ -810,5 +899,67 @@ mod tests {
         assert!(create_branch(r, "bad..name", "", false).is_err());
         assert!(create_branch(r, "-x", "", false).is_err());
         assert!(create_branch(r, "  ", "", false).is_err());
+    }
+
+    #[test]
+    fn fast_forward_current_and_other_branches() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "one");
+        run(r, &["branch", "behind"]);
+        commit_file(r, "a.txt", "2\n", "two");
+        let tip = |b: &str| run(r, &["rev-parse", b]).trim().to_string();
+
+        // Not checked out: the ref moves, HEAD stays on main.
+        fast_forward(r, "behind", "main").unwrap();
+        assert_eq!(tip("behind"), tip("main"));
+        assert_eq!(run(r, &["symbolic-ref", "--short", "HEAD"]).trim(), "main");
+
+        // Checked out: a real ff merge that updates the working tree.
+        run(r, &["switch", "-q", "-c", "ahead"]);
+        commit_file(r, "a.txt", "3\n", "three");
+        run(r, &["switch", "-q", "main"]);
+        fast_forward(r, "main", "ahead").unwrap();
+        assert_eq!(tip("main"), tip("ahead"));
+        assert_eq!(std::fs::read_to_string(r.join("a.txt")).unwrap(), "3\n");
+
+        // Diverged: refused, nothing moves.
+        run(r, &["switch", "-q", "-c", "diverged", "HEAD~2"]);
+        commit_file(r, "b.txt", "x\n", "elsewhere");
+        run(r, &["switch", "-q", "main"]);
+        let before = tip("diverged");
+        assert!(fast_forward(r, "diverged", "main").is_err());
+        assert_eq!(tip("diverged"), before);
+        assert!(fast_forward(r, "-x", "main").is_err());
+    }
+
+    #[test]
+    fn cherry_pick_and_revert_several_commits() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "base");
+        run(r, &["switch", "-q", "-c", "src"]);
+        commit_file(r, "b.txt", "b\n", "add b");
+        commit_file(r, "c.txt", "c\n", "add c");
+        let b = run(r, &["rev-parse", "HEAD~1"]).trim().to_string();
+        let c = run(r, &["rev-parse", "HEAD"]).trim().to_string();
+        run(r, &["switch", "-q", "main"]);
+
+        let res = cherry_pick(r, &[b.clone(), c.clone()]).unwrap();
+        assert!(res.success);
+        let log = run(r, &["log", "--format=%s"]);
+        assert_eq!(log.lines().collect::<Vec<_>>(), ["add c", "add b", "base"]);
+
+        let head = run(r, &["rev-parse", "HEAD"]).trim().to_string();
+        let prev = run(r, &["rev-parse", "HEAD~1"]).trim().to_string();
+        let res = revert_commits(r, &[head, prev]).unwrap();
+        assert!(res.success);
+        assert!(!r.join("b.txt").exists() && !r.join("c.txt").exists());
+        assert_eq!(run(r, &["rev-list", "--count", "HEAD"]).trim(), "5");
+
+        assert!(cherry_pick(r, &[]).is_err());
+        assert!(revert_commits(r, &["--abort".into()]).is_err());
     }
 }

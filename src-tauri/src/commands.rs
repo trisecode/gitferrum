@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::git::graph::GraphFilter;
 use crate::git::network::{Credentials, NetOptions, PullMode};
 use crate::git::remote::RemoteInfo;
 use crate::state::AppState;
@@ -91,10 +92,16 @@ pub async fn get_commit_graph(
     repo_path: String,
     skip: usize,
     limit: usize,
+    filter: Option<GraphFilter>,
 ) -> Result<CommitGraph, AppError> {
     // The first call walks the whole history: keep it off the async runtime.
     tokio::task::spawn_blocking(move || {
-        crate::git::graph::build_commit_graph(&PathBuf::from(&repo_path), skip, limit)
+        crate::git::graph::build_filtered_graph(
+            &PathBuf::from(&repo_path),
+            skip,
+            limit,
+            &filter.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
@@ -102,9 +109,17 @@ pub async fn get_commit_graph(
 
 /// Rows of the commit graph matching a query (see `graph::search`).
 #[tauri::command]
-pub async fn search_commits(repo_path: String, query: String) -> Result<Vec<u32>, AppError> {
+pub async fn search_commits(
+    repo_path: String,
+    query: String,
+    filter: Option<GraphFilter>,
+) -> Result<Vec<u32>, AppError> {
     tokio::task::spawn_blocking(move || {
-        crate::git::graph::search(&PathBuf::from(&repo_path), &query)
+        crate::git::graph::search_filtered(
+            &PathBuf::from(&repo_path),
+            &query,
+            &filter.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))?
@@ -352,17 +367,18 @@ pub async fn merge_branch(
 #[tauri::command]
 pub async fn cherry_pick(
     repo_path: String,
-    commit: String,
+    commits: Vec<String>,
 ) -> Result<crate::types::PullResult, AppError> {
-    crate::git::actions::cherry_pick(&PathBuf::from(&repo_path), &commit)
+    blocking(move || crate::git::actions::cherry_pick(&PathBuf::from(&repo_path), &commits)).await
 }
 
 #[tauri::command]
 pub async fn revert_commit(
     repo_path: String,
-    commit: String,
+    commits: Vec<String>,
 ) -> Result<crate::types::PullResult, AppError> {
-    crate::git::actions::revert_commit(&PathBuf::from(&repo_path), &commit)
+    blocking(move || crate::git::actions::revert_commits(&PathBuf::from(&repo_path), &commits))
+        .await
 }
 
 #[tauri::command]
@@ -449,6 +465,18 @@ pub async fn git_action(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true);
             crate::git::actions::create_branch(&repo, name, start, checkout)?;
+            Ok(serde_json::json!({"success": true}))
+        }
+        "fast_forward" => {
+            let branch = args
+                .get("branch")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| AppError::Other("Missing branch".into()))?;
+            let to = args
+                .get("to")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| AppError::Other("Missing target".into()))?;
+            crate::git::actions::fast_forward(&repo, branch, to)?;
             Ok(serde_json::json!({"success": true}))
         }
         "create_branch_from_remote" => {

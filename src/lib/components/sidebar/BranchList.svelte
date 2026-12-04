@@ -9,6 +9,29 @@
   import { GitBranch, Pencil, GitMerge, Trash2, GitPullRequestArrow } from "lucide-svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
+  import { startRefDrag, allowRefDrop, dropRef } from "$lib/services/branch-drop";
+  import { fullRefName } from "$lib/utils/graph-filter";
+  import { setGraphFilter } from "$lib/services/repo-actions";
+  import { toggleHidden, toggleSolo } from "$lib/utils/graph-filter";
+  import { Eye, EyeOff, Crosshair } from "lucide-svelte";
+
+  /** Branch a drag is hovering, for the drop highlight. */
+  let dropOver = $state<string | null>(null);
+  let filter = $derived(repoStore.activeRepo?.graphFilter);
+  function isHidden(b: RefLabel) {
+    return !!filter?.hidden.includes(fullRefName(b));
+  }
+  function isSolo(b: RefLabel) {
+    return !!filter?.solo.includes(fullRefName(b));
+  }
+  function toggleHide(b: RefLabel) {
+    const repo = repoStore.activeRepo;
+    if (repo) setGraphFilter(repo, toggleHidden(repo.graphFilter, fullRefName(b)));
+  }
+  function toggleSoloBranch(b: RefLabel) {
+    const repo = repoStore.activeRepo;
+    if (repo) setGraphFilter(repo, toggleSolo(repo.graphFilter, fullRefName(b)));
+  }
 
   let { branches }: { branches: RefLabel[] } = $props();
 
@@ -91,10 +114,23 @@
 </script>
 
 {#each branches as branch}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    data-branch={branch.name}
+    class="group/branch relative flex items-center"
+    class:ref-drop-target={dropOver === branch.name}
+    ondragover={(e) => { if (allowRefDrop(e)) dropOver = branch.name; }}
+    ondragleave={() => dropOver === branch.name && (dropOver = null)}
+    ondrop={(e) => { dropOver = null; dropRef(e, { name: branch.name, kind: "localbranch" }); }}
+  >
   <button
+    draggable="true"
+    ondragstart={(e) => startRefDrag(e, { name: branch.name, kind: "localbranch" })}
     ondblclick={() => handleCheckout(branch.name)}
     oncontextmenu={(e) => openMenu(e, branch)}
-    class="flex w-full items-center gap-2 px-4 py-1 text-sm transition-colors hover:bg-bg-hover"
+    title={i18n.t.dragToMergeHint}
+    class="flex min-w-0 flex-1 items-center gap-2 py-1 pl-4 pr-14 text-sm transition-colors hover:bg-bg-hover"
+    class:opacity-40={isHidden(branch)}
     class:text-accent={branch.is_head}
     class:font-medium={branch.is_head}
     class:text-text-primary={!branch.is_head}
@@ -105,6 +141,24 @@
       <span class="ml-auto text-[10px] text-accent">{i18n.t.head}</span>
     {/if}
   </button>
+  <!-- Graph visibility: show/hide and solo -->
+  <div class="absolute right-2 flex items-center gap-0.5 {isHidden(branch) || isSolo(branch) ? '' : 'invisible group-hover/branch:visible group-focus-within/branch:visible'}">
+    <button
+      onclick={() => toggleSoloBranch(branch)}
+      class="rounded p-0.5 hover:bg-bg-tertiary {isSolo(branch) ? 'text-accent' : 'text-text-muted hover:text-text-primary'}"
+      title={isSolo(branch) ? i18n.t.unsoloBranch : i18n.t.soloBranch}
+      aria-label={isSolo(branch) ? i18n.t.unsoloBranch : i18n.t.soloBranch}
+      aria-pressed={isSolo(branch)}
+    ><Crosshair size={12} /></button>
+    <button
+      onclick={() => toggleHide(branch)}
+      class="rounded p-0.5 text-text-muted hover:bg-bg-tertiary hover:text-text-primary"
+      title={isHidden(branch) ? i18n.t.showInGraph : i18n.t.hideInGraph}
+      aria-label={isHidden(branch) ? i18n.t.showInGraph : i18n.t.hideInGraph}
+      aria-pressed={isHidden(branch)}
+    >{#if isHidden(branch)}<EyeOff size={12} />{:else}<Eye size={12} />{/if}</button>
+  </div>
+  </div>
 {:else}
   <p class="px-4 py-2 text-xs text-text-muted">{i18n.t.noBranches}</p>
 {/each}

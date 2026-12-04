@@ -1,0 +1,272 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { repoStore } from "$lib/stores/repo.svelte";
+  import { uiStore } from "$lib/stores/ui.svelte";
+  import { toastStore } from "$lib/stores/toast.svelte";
+  import { i18n } from "$lib/stores/i18n.svelte";
+  import { gitAction } from "$lib/services/git";
+  import {
+    fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo,
+    openAndLoadRepo, refreshRepo, refreshStashes, setGraphFilter,
+  } from "$lib/services/repo-actions";
+  import { EMPTY_FILTER, isFiltered } from "$lib/utils/graph-filter";
+  import { fuzzyFilter } from "$lib/utils/fuzzy";
+  import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
+
+  type Group = "recent" | "action" | "branch" | "repo" | "commit";
+  interface Command {
+    id: string;
+    label: string;
+    group: Group;
+    hint?: string;
+    run: () => unknown;
+  }
+
+  const RECENT_KEY = "gitferrum-palette-recent";
+  const MAX_RECENT = 5;
+  const isMac = navigator.platform.toLowerCase().includes("mac");
+  const mod = isMac ? "⌘" : "Ctrl+";
+
+  let query = $state("");
+  let active = $state(0);
+  let input: HTMLInputElement | undefined = $state();
+  let list: HTMLDivElement | undefined = $state();
+
+  function loadRecent(): string[] {
+    try {
+      const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  let recent = $state(loadRecent());
+
+  async function stash(push: boolean) {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
+    try {
+      await gitAction(repo.repoPath, push ? "stash_push" : "stash_pop", {});
+      await refreshRepo();
+      await refreshStashes();
+      toastStore.success(push ? i18n.t.stashSaved : i18n.t.stashPopped);
+    } catch (e) {
+      toastStore.error(String(e));
+    }
+  }
+
+  async function checkout(branch: string) {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
+    try {
+      await gitAction(repo.repoPath, "checkout", { branch });
+      await refreshRepo();
+      toastStore.success(i18n.t.checkedOut(branch));
+    } catch (e) {
+      toastStore.error(String(e));
+    }
+  }
+
+  async function openRepository() {
+    const selected = await open({ directory: true, multiple: false });
+    const path = typeof selected === "string" ? selected : selected?.[0];
+    if (path) await openAndLoadRepo(path);
+  }
+
+  let commands = $derived.by((): Command[] => {
+    const repo = repoStore.activeRepo;
+    const t = i18n.t;
+    const out: Command[] = [];
+    const action = (id: string, label: string, run: () => unknown, hint?: string) =>
+      out.push({ id, label, group: "action", run, hint });
+
+    if (repo) {
+      action("fetch", t.fetch, () => fetchAction());
+      action("pull", t.pull, () => pullAction());
+      action("push", t.push, () => pushAction());
+      action("commit", t.paletteCommit, () => (uiStore.commitDialogOpen = true), `${mod}↵`);
+      action("new-branch", t.createBranchTitle, () => (uiStore.createBranch = { startPoint: "", label: "HEAD" }));
+      action("merge", t.mergeBranches, () => (uiStore.mergeDialogOpen = {}));
+      if (repo.undo) action("undo", t.undoTooltip(describeUndo(repo.undo)), () => undoAction(), `${mod}Z`);
+      if (repo.redo) action("redo", t.redoTooltip(describeUndo(repo.redo)), () => redoAction());
+      action("stash", t.paletteStash, () => stash(true));
+      action("stash-pop", t.palettePopStash, () => stash(false));
+      action("search", t.searchCommits, () => uiStore.openSearch(), `${mod}F`);
+      action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true));
+      if (isFiltered(repo.graphFilter)) action("clear-filters", t.clearFilters, () => setGraphFilter(repo, { ...EMPTY_FILTER }));
+      action("only-mine", t.filterMine, () => setGraphFilter(repo, { ...repo.graphFilter, mine: !repo.graphFilter.mine }));
+      action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true));
+      action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
+    }
+    action("open-repo", t.openRepository, openRepository, `${mod}O`);
+    action("clone", t.cloneRepository, () => (uiStore.cloneDialogOpen = true));
+    action("sidebar", t.paletteToggleSidebar, () => uiStore.toggleSidebar());
+    action("settings", t.settings, () => (uiStore.settingsOpen = true));
+
+    if (repo) {
+      for (const b of repo.branches) {
+        if (b.kind === "localbranch" && !b.is_head) {
+          out.push({ id: `checkout:${b.name}`, label: t.paletteCheckout(b.name), group: "branch", run: () => checkout(b.name) });
+        }
+      }
+      // A SHA-looking query jumps to that commit.
+      const sha = query.trim();
+      if (/^[0-9a-f]{4,40}$/i.test(sha)) {
+        out.push({
+          id: "goto-commit",
+          label: t.paletteGoToCommit(sha),
+          group: "commit",
+          run: () => (uiStore.revealRequest = { oid: sha.toLowerCase(), seq: Date.now() }),
+        });
+      }
+    }
+    for (const r of repoStore.openRepos) {
+      if (r !== repo) {
+        out.push({ id: `repo:${r.repoPath}`, label: t.paletteSwitchRepo(r.displayName), group: "repo", run: () => repoStore.switchTo(r.repoPath) });
+      }
+    }
+    return out;
+  });
+
+  let results = $derived.by(() => {
+    const matched = fuzzyFilter(commands, query, (c) => c.label);
+    if (query.trim()) return matched;
+    // Empty query: recently used first, then everything else.
+    const byId = new Map(commands.map((c) => [c.id, c]));
+    const rec = recent
+      .map((id) => byId.get(id))
+      .filter((c): c is Command => !!c)
+      .map((c) => ({ item: { ...c, group: "recent" as Group }, match: { score: 0, indices: [] as number[] } }));
+    const recIds = new Set(rec.map((r) => r.item.id));
+    return [...rec, ...matched.filter((m) => !recIds.has(m.item.id))];
+  });
+
+  $effect(() => {
+    query;
+    active = 0;
+  });
+
+  $effect(() => {
+    if (uiStore.paletteOpen) {
+      query = "";
+      recent = loadRecent();
+      tick().then(() => input?.focus());
+    }
+  });
+
+  function close() {
+    uiStore.paletteOpen = false;
+  }
+
+  function run(c: Command) {
+    close();
+    recent = [c.id, ...recent.filter((id) => id !== c.id)].slice(0, MAX_RECENT);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+    c.run();
+  }
+
+  function scrollActive() {
+    tick().then(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      active = Math.min(active + 1, results.length - 1);
+      scrollActive();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      active = Math.max(active - 1, 0);
+      scrollActive();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const r = results[active];
+      if (r) run(r.item);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  }
+
+  const groupLabel = (g: Group) =>
+    ({
+      recent: i18n.t.paletteRecent,
+      action: i18n.t.paletteActions,
+      branch: i18n.t.branches,
+      repo: i18n.t.paletteRepositories,
+      commit: i18n.t.paletteCommits,
+    })[g];
+  const groupIcon = { recent: Clock, action: Zap, branch: GitBranch, repo: FolderGit2, commit: GitCommitVertical };
+
+  /** Label split into plain and matched parts. */
+  function parts(label: string, indices: number[]): { text: string; hit: boolean }[] {
+    const hits = new Set(indices);
+    const out: { text: string; hit: boolean }[] = [];
+    for (let i = 0; i < label.length; i++) {
+      const hit = hits.has(i);
+      const last = out[out.length - 1];
+      if (last && last.hit === hit) last.text += label[i];
+      else out.push({ text: label[i], hit });
+    }
+    return out;
+  }
+</script>
+
+{#if uiStore.paletteOpen}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="fixed inset-0 z-[90] flex justify-center bg-black/40 pt-[12vh]" onclick={close}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      role="dialog"
+      aria-label={i18n.t.commandPalette}
+      tabindex="-1"
+      class="flex h-fit max-h-[60vh] w-[560px] max-w-[92vw] flex-col overflow-hidden rounded-lg border border-border bg-bg-secondary shadow-2xl"
+      onclick={(e) => e.stopPropagation()}
+    >
+      <div class="flex items-center gap-2 border-b border-border px-3 py-2">
+        <Search size={15} class="shrink-0 text-text-muted" />
+        <input
+          bind:this={input}
+          bind:value={query}
+          onkeydown={onKeydown}
+          placeholder={i18n.t.palettePlaceholder}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={results[active] ? `palette-${active}` : undefined}
+          spellcheck="false"
+          class="min-w-0 flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
+        />
+        <kbd class="rounded border border-border px-1 text-[10px] text-text-muted">esc</kbd>
+      </div>
+      <div bind:this={list} id="palette-list" role="listbox" class="overflow-y-auto py-1">
+        {#each results as { item, match }, i (item.group + item.id)}
+          {#if i === 0 || results[i - 1].item.group !== item.group}
+            <div class="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{groupLabel(item.group)}</div>
+          {/if}
+          {@const Icon = groupIcon[item.group]}
+          <div
+            id="palette-{i}"
+            role="option"
+            aria-selected={i === active}
+            tabindex="-1"
+            onclick={() => run(item)}
+            onmousemove={() => (active = i)}
+            class="mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm"
+            class:bg-bg-hover={i === active}
+            class:text-text-primary={i === active}
+            class:text-text-secondary={i !== active}
+          >
+            <Icon size={13} class="shrink-0 text-text-muted" />
+            <span class="min-w-0 flex-1 truncate">{#each parts(item.label, match.indices) as p}{#if p.hit}<span class="text-accent">{p.text}</span>{:else}{p.text}{/if}{/each}</span>
+            {#if item.hint}<kbd class="shrink-0 text-[10px] text-text-muted">{item.hint}</kbd>{/if}
+          </div>
+        {:else}
+          <div class="px-3 py-4 text-center text-xs text-text-muted">{i18n.t.paletteNoResults}</div>
+        {/each}
+      </div>
+    </div>
+  </div>
+{/if}

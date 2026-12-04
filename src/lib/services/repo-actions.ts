@@ -4,7 +4,8 @@ import { i18n } from "$lib/stores/i18n.svelte";
 import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, githubRepo, githubPullRequests, checkoutPullRequest } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
-import type { FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
+import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
+import type { GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 
 /** Rows loaded when a repository is opened. */
@@ -21,7 +22,7 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
   const [status, graph, branches, operation, undo] = await Promise.all([
     getStatus(path),
-    getCommitGraph(path, 0, rows),
+    getCommitGraph(path, 0, rows, repo.graphFilter),
     getBranches(path),
     getRepoState(path),
     getUndoState(path),
@@ -33,10 +34,31 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   if (repo.redo && repo.redo.head !== undo.head) repo.redo = null;
   repo.commitGraph = graph;
   repo.branches = branches;
+  // Forget hidden / solo branches that no longer exist.
+  const pruned = pruneFilter(repo.graphFilter, new Set(branches.map(fullRefName)));
+  if (pruned !== repo.graphFilter) setGraphFilter(repo, pruned);
   repo.operation = operation;
   // The file in the conflict editor may have been resolved elsewhere.
   if (repo.conflictPath && !status.conflicted.includes(repo.conflictPath)) {
     repo.conflictPath = null;
+  }
+}
+
+/** Change what the graph shows, remember it for the repository, and reload. */
+let filterGeneration = 0;
+
+export async function setGraphFilter(repo: RepoState, filter: GraphFilter): Promise<void> {
+  repo.graphFilter = filter;
+  saveFilter(repo.repoPath, filter);
+  repo.multiSelect = [];
+  const generation = ++filterGeneration;
+  const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
+  try {
+    const graph = await getCommitGraph(repo.repoPath, 0, rows, filter);
+    // A newer filter may have been applied while this one loaded.
+    if (generation === filterGeneration) repo.commitGraph = graph;
+  } catch (e) {
+    toastStore.error(String(e));
   }
 }
 
@@ -56,7 +78,6 @@ export async function handleOperationResult(result: PullResult, successMessage: 
   }
 }
 
-/** Open a conflicted file in the conflict editor, widening the panel. */
 /** Space the commit list keeps when the detail pane widens itself. */
 const MIN_CENTER_WIDTH = 420;
 
@@ -68,6 +89,7 @@ function widenDetailPane(share: number): void {
   if (uiStore.rightPanelWidth < Math.max(MIN_RIGHT_WIDTH, wide - 100)) uiStore.setRightPanelWidth(wide);
 }
 
+/** Open a conflicted file in the conflict editor, widening the panel. */
 export function openConflictEditor(path: string): void {
   const repo = repoStore.activeRepo;
   if (!repo) return;

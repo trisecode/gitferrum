@@ -22,6 +22,7 @@ import type {
   GithubRepo,
   PullRequest,
   NewPullRequest,
+  GraphFilter,
 } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
@@ -53,13 +54,15 @@ export async function getCommitGraph(
   repoPath: string,
   skip: number,
   limit: number,
+  filter?: GraphFilter | null,
 ): Promise<CommitGraph> {
-  return invoke<CommitGraph>("get_commit_graph", { repoPath, skip, limit });
+  return invoke<CommitGraph>("get_commit_graph", { repoPath, skip, limit, filter: filter ?? null });
 }
 
-/** Graph rows matching a query (message, author, SHA, or `path:<pathspec>`). */
-export async function searchCommits(repoPath: string, query: string): Promise<number[]> {
-  return invoke<number[]>("search_commits", { repoPath, query });
+/** Graph rows matching a query (message, author, SHA, or `path:<pathspec>`),
+ *  numbered as `filter` lays the graph out. */
+export async function searchCommits(repoPath: string, query: string, filter?: GraphFilter | null): Promise<number[]> {
+  return invoke<number[]>("search_commits", { repoPath, query, filter: filter ?? null });
 }
 
 export async function getDiff(
@@ -248,12 +251,19 @@ export async function mergeBranch(repoPath: string, branch: string): Promise<Pul
   return invoke<PullResult>("merge_branch", { repoPath, branch });
 }
 
-export async function cherryPick(repoPath: string, commit: string): Promise<PullResult> {
-  return invoke<PullResult>("cherry_pick", { repoPath, commit });
+/** Cherry-pick commits, applied in the order given (oldest first). */
+export async function cherryPick(repoPath: string, commits: string[]): Promise<PullResult> {
+  return invoke<PullResult>("cherry_pick", { repoPath, commits });
 }
 
-export async function revertCommit(repoPath: string, commit: string): Promise<PullResult> {
-  return invoke<PullResult>("revert_commit", { repoPath, commit });
+/** Revert commits, in the order given (newest first). */
+export async function revertCommit(repoPath: string, commits: string[]): Promise<PullResult> {
+  return invoke<PullResult>("revert_commit", { repoPath, commits });
+}
+
+/** Move a local branch forward to `to`; refused unless it is a fast-forward. */
+export async function fastForward(repoPath: string, branch: string, to: string): Promise<void> {
+  await gitAction(repoPath, "fast_forward", { branch, to });
 }
 
 export async function pushBranch(

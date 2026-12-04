@@ -18,13 +18,108 @@ const COLOR_COUNT: u8 = 8;
 /// working-tree-only changes cost nothing but slicing.
 ///
 /// Rows and columns are global: page N continues exactly where page N-1 ended.
+#[cfg(test)]
 pub fn build_commit_graph(
     repo_path: &Path,
     skip: usize,
     limit: usize,
 ) -> Result<CommitGraph, AppError> {
-    let layout = layout_for(repo_path)?;
-    Ok(layout.page(skip, limit))
+    build_filtered_graph(repo_path, skip, limit, &GraphFilter::default())
+}
+
+/// What the graph shows. Hidden / solo refs change which history is walked;
+/// author and dates only dim the commits that do not match.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GraphFilter {
+    /// Full ref names (`refs/heads/x`, `refs/remotes/o/x`, `refs/tags/t`) left out.
+    pub hidden: Vec<String>,
+    /// When not empty, only these refs are walked (HEAD too if it is one of them).
+    pub solo: Vec<String>,
+    /// Dim commits whose author name or email does not contain this.
+    pub author: Option<String>,
+    /// Dim commits not authored by the repository's `user.email`.
+    pub mine: bool,
+    /// Dim commits authored before / after these Unix times.
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+}
+
+impl GraphFilter {
+    fn includes(&self, full_name: &str) -> bool {
+        if self.solo.is_empty() {
+            !self.hidden.iter().any(|h| h == full_name)
+        } else {
+            self.solo.iter().any(|s| s == full_name)
+        }
+    }
+
+    fn walk_key(&self) -> (Vec<String>, Vec<String>) {
+        let mut hidden = self.hidden.clone();
+        let mut solo = self.solo.clone();
+        hidden.sort();
+        solo.sort();
+        (hidden, solo)
+    }
+}
+
+/// Decides which commits are dimmed.
+struct Highlight {
+    author: Option<String>,
+    email: Option<String>,
+    since: Option<i64>,
+    until: Option<i64>,
+}
+
+impl Highlight {
+    fn new(repo_path: &Path, filter: &GraphFilter) -> Self {
+        let email = filter.mine.then(|| {
+            std::process::Command::new("git")
+                .current_dir(repo_path)
+                .args(["config", "user.email"])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_lowercase())
+                .unwrap_or_default()
+        });
+        Self {
+            author: filter
+                .author
+                .as_deref()
+                .map(|a| a.trim().to_lowercase())
+                .filter(|a| !a.is_empty()),
+            email,
+            since: filter.since,
+            until: filter.until,
+        }
+    }
+
+    fn dims(&self, c: &LaidOutCommit) -> bool {
+        let lower = |s: &str| s.to_lowercase();
+        if let Some(a) = &self.author {
+            if !lower(&c.author_name).contains(a) && !lower(&c.author_email).contains(a) {
+                return true;
+            }
+        }
+        if let Some(e) = &self.email {
+            if e.is_empty() || lower(&c.author_email) != *e {
+                return true;
+            }
+        }
+        self.since.is_some_and(|t| c.author_timestamp < t)
+            || self.until.is_some_and(|t| c.author_timestamp > t)
+    }
+}
+
+/// One page of the graph as `filter` shows it.
+pub fn build_filtered_graph(
+    repo_path: &Path,
+    skip: usize,
+    limit: usize,
+    filter: &GraphFilter,
+) -> Result<CommitGraph, AppError> {
+    let layout = layout_for(repo_path, filter)?;
+    Ok(layout.page(skip, limit, &Highlight::new(repo_path, filter)))
 }
 
 /// Most rows a search returns; enough to navigate, bounded for huge repos.
@@ -35,12 +130,22 @@ const MAX_SEARCH_RESULTS: usize = 10_000;
 /// - `path:<pathspec>`: commits touching that file or directory (git log).
 /// - otherwise: case-insensitive match on subject, body, author name/email,
 ///   or a SHA prefix (4+ hex characters).
+#[cfg(test)]
 pub fn search(repo_path: &Path, query: &str) -> Result<Vec<u32>, AppError> {
+    search_filtered(repo_path, query, &GraphFilter::default())
+}
+
+/// Like [`search`], with rows numbered as `filter` lays the graph out.
+pub fn search_filtered(
+    repo_path: &Path,
+    query: &str,
+    filter: &GraphFilter,
+) -> Result<Vec<u32>, AppError> {
     let query = query.trim();
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let layout = layout_for(repo_path)?;
+    let layout = layout_for(repo_path, filter)?;
 
     if let Some(pathspec) = query.strip_prefix("path:") {
         return search_by_path(repo_path, &layout, pathspec.trim());
@@ -123,18 +228,19 @@ fn cache() -> &'static Mutex<HashMap<PathBuf, Arc<GraphLayout>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn layout_for(repo_path: &Path) -> Result<Arc<GraphLayout>, AppError> {
+fn layout_for(repo_path: &Path, filter: &GraphFilter) -> Result<Arc<GraphLayout>, AppError> {
     let repo = super::open_repo(repo_path)?;
-    let tips = collect_tips(&repo)?;
+    let tips = collect_tips(&repo, filter)?;
+    let walk_key = filter.walk_key();
 
     if let Some(cached) = cache().lock().get(repo_path) {
-        if cached.signature == tips.signature {
+        if cached.signature == tips.signature && cached.walk_key == walk_key {
             return Ok(Arc::clone(cached));
         }
     }
 
     // Computed outside the lock: other repositories stay responsive.
-    let layout = Arc::new(GraphLayout::compute(&repo, tips)?);
+    let layout = Arc::new(GraphLayout::compute(&repo, tips, walk_key)?);
     cache()
         .lock()
         .insert(repo_path.to_path_buf(), Arc::clone(&layout));
@@ -155,7 +261,7 @@ struct Tips {
 /// Collect HEAD plus every local branch, remote branch and tag that points to
 /// a commit. Other refs (stash, notes, ...) are skipped on purpose: they would
 /// pull internal commits into the graph.
-fn collect_tips(repo: &gix::Repository) -> Result<Tips, AppError> {
+fn collect_tips(repo: &gix::Repository, filter: &GraphFilter) -> Result<Tips, AppError> {
     let mut ids = Vec::new();
     let mut labels: HashMap<ObjectId, Vec<RefLabel>> = HashMap::new();
     let mut signature = Vec::new();
@@ -166,9 +272,16 @@ fn collect_tips(repo: &gix::Repository) -> Result<Tips, AppError> {
         .flatten()
         .map(|n| n.as_bstr().to_string());
 
+    // HEAD is always walked, unless only other branches are soloed.
+    let head_walked = filter.solo.is_empty()
+        || head_name
+            .as_deref()
+            .is_some_and(|n| filter.solo.iter().any(|s| s == n));
     if let Ok(head_id) = repo.head_id() {
         let id = head_id.detach();
-        ids.push(id);
+        if head_walked {
+            ids.push(id);
+        }
         signature.push((format!("HEAD:{}", head_name.as_deref().unwrap_or("")), id));
     }
 
@@ -208,8 +321,12 @@ fn collect_tips(repo: &gix::Repository) -> Result<Tips, AppError> {
         }
 
         let is_head = head_name.as_deref() == Some(full_name.as_str());
+        // Labels stay for every ref: a hidden branch on a shown commit is
+        // still worth seeing.
+        if filter.includes(&full_name) || (is_head && head_walked) {
+            ids.push(id);
+        }
         signature.push((full_name, id));
-        ids.push(id);
         labels.entry(id).or_default().push(RefLabel {
             name: short,
             kind,
@@ -254,6 +371,8 @@ struct LaidOutEdge {
 
 struct GraphLayout {
     signature: Vec<(String, ObjectId)>,
+    /// Hidden and solo refs this layout was walked with.
+    walk_key: (Vec<String>, Vec<String>),
     labels: HashMap<ObjectId, Vec<RefLabel>>,
     commits: Vec<LaidOutCommit>,
     max_column: u32,
@@ -271,10 +390,15 @@ struct RawCommit {
 }
 
 impl GraphLayout {
-    fn compute(repo: &gix::Repository, tips: Tips) -> Result<Self, AppError> {
+    fn compute(
+        repo: &gix::Repository,
+        tips: Tips,
+        walk_key: (Vec<String>, Vec<String>),
+    ) -> Result<Self, AppError> {
         if tips.ids.is_empty() {
             return Ok(Self {
                 signature: tips.signature,
+                walk_key,
                 labels: tips.labels,
                 commits: Vec::new(),
                 max_column: 0,
@@ -287,13 +411,14 @@ impl GraphLayout {
 
         Ok(Self {
             signature: tips.signature,
+            walk_key,
             labels: tips.labels,
             commits,
             max_column,
         })
     }
 
-    fn page(&self, skip: usize, limit: usize) -> CommitGraph {
+    fn page(&self, skip: usize, limit: usize, highlight: &Highlight) -> CommitGraph {
         let start = skip.min(self.commits.len());
         let end = skip.saturating_add(limit).min(self.commits.len());
 
@@ -330,6 +455,7 @@ impl GraphLayout {
                 column: c.column,
                 row,
                 color_index: c.color,
+                dimmed: highlight.dims(c),
             });
         }
 
@@ -854,5 +980,107 @@ mod tests {
         let rows = search(&path, "path:feature.txt").unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(graph.nodes[rows[0] as usize].message, "Add feature");
+    }
+
+    #[test]
+    fn filters_hide_and_solo_branches() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "base");
+        run(r, &["switch", "-q", "-c", "side"]);
+        commit_file(r, "s.txt", "s\n", "on side");
+        run(r, &["switch", "-q", "-c", "other", "main"]);
+        commit_file(r, "o.txt", "o\n", "on other");
+        run(r, &["switch", "-q", "main"]);
+        commit_file(r, "m.txt", "m\n", "on main");
+
+        let subjects = |f: &GraphFilter| {
+            let mut v: Vec<String> = build_filtered_graph(r, 0, 100, f)
+                .unwrap()
+                .nodes
+                .into_iter()
+                .map(|n| n.message)
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(subjects(&GraphFilter::default()).len(), 4);
+
+        let hide = GraphFilter {
+            hidden: vec!["refs/heads/side".into()],
+            ..Default::default()
+        };
+        assert_eq!(subjects(&hide), ["base", "on main", "on other"]);
+
+        let solo = GraphFilter {
+            solo: vec!["refs/heads/side".into()],
+            ..Default::default()
+        };
+        assert_eq!(subjects(&solo), ["base", "on side"]);
+
+        // Hiding the checked-out branch keeps it: HEAD is always walked.
+        let hide_head = GraphFilter {
+            hidden: vec!["refs/heads/main".into()],
+            ..Default::default()
+        };
+        assert_eq!(subjects(&hide_head).len(), 4);
+
+        // Rows in search follow the filtered layout.
+        let rows = search_filtered(r, "on side", &solo).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(search_filtered(r, "on side", &hide).unwrap().is_empty());
+    }
+
+    #[test]
+    fn filters_dim_by_author_mine_and_date() {
+        use crate::git::operation::tests::{new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        let commit = |name: &str, email: &str, date: &str, msg: &str| {
+            std::fs::write(r.join(format!("{msg}.txt")), msg).unwrap();
+            run(r, &["add", "."]);
+            std::process::Command::new("git")
+                .current_dir(r)
+                .args(["commit", "-q", "-m", msg])
+                .env("GIT_AUTHOR_NAME", name)
+                .env("GIT_AUTHOR_EMAIL", email)
+                .env("GIT_AUTHOR_DATE", date)
+                .status()
+                .unwrap();
+        };
+        commit("Ana", "ana@example.com", "@1000000000 +0000", "old by ana");
+        commit("Bo", "bo@example.com", "@1500000000 +0000", "mid by bo");
+        commit("Ana", "ana@example.com", "@1700000000 +0000", "new by ana");
+        run(r, &["config", "user.email", "bo@example.com"]);
+
+        let dimmed = |f: &GraphFilter| {
+            let g = build_filtered_graph(r, 0, 100, f).unwrap();
+            let mut v: Vec<String> = g
+                .nodes
+                .into_iter()
+                .filter(|n| !n.dimmed)
+                .map(|n| n.message)
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(dimmed(&GraphFilter::default()).len(), 3);
+        let by_ana = GraphFilter {
+            author: Some(" ANA ".into()),
+            ..Default::default()
+        };
+        assert_eq!(dimmed(&by_ana), ["new by ana", "old by ana"]);
+        let mine = GraphFilter {
+            mine: true,
+            ..Default::default()
+        };
+        assert_eq!(dimmed(&mine), ["mid by bo"]);
+        let range = GraphFilter {
+            since: Some(1_200_000_000),
+            until: Some(1_600_000_000),
+            ..Default::default()
+        };
+        assert_eq!(dimmed(&range), ["mid by bo"]);
     }
 }

@@ -12,7 +12,7 @@ test("interactive rebase drops one commit and squashes another", async ({ page, 
   await page.getByRole("button", { name: "Interactive rebase from here…" }).click();
 
   // Rows are oldest first: c2, c3, c4.
-  const rows = page.locator("[draggable=true]");
+  const rows = page.getByRole("dialog", { name: "Interactive rebase" }).locator("[draggable=true]");
   await expect(rows).toHaveCount(3);
   await rows.filter({ has: page.getByText("c3", { exact: true }) }).locator("select").selectOption("drop");
   await rows.filter({ has: page.getByText("c4", { exact: true }) }).locator("select").selectOption("squash");
@@ -36,7 +36,7 @@ test("rebase stops on a conflict and can be aborted from the banner", async ({ p
   // Swapping two commits that edit the same line conflicts.
   await commitRow(page, "c1").click({ button: "right" });
   await page.getByRole("button", { name: "Interactive rebase from here…" }).click();
-  await page.locator("[draggable=true]").filter({ has: page.getByText("c3", { exact: true }) }).getByTitle("Move up").click();
+  await page.getByRole("dialog", { name: "Interactive rebase" }).locator("[draggable=true]").filter({ has: page.getByText("c3", { exact: true }) }).getByTitle("Move up").click();
   await page.getByRole("button", { name: "Start rebase" }).click();
 
   await expect(page.getByText("Rebase in progress")).toBeVisible();

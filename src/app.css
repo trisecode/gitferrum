@@ -53,3 +53,10 @@ body,
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-border-active);
 }
+
+/* A branch under a dragged branch (sidebar and graph labels). */
+.ref-drop-target {
+  outline: 1px dashed var(--color-accent);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}

@@ -2,6 +2,7 @@
   import AppShell from "$lib/components/AppShell.svelte";
   import Toast from "$lib/components/Toast.svelte";
   import UpdateChecker from "$lib/components/UpdateChecker.svelte";
+  import CommandPalette from "$lib/components/CommandPalette.svelte";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
@@ -77,6 +78,13 @@
   async function handleKeydown(e: KeyboardEvent) {
     const mod = e.metaKey || e.ctrlKey;
 
+    // Cmd+K or Shift+Cmd+P: command palette
+    if (mod && (e.key.toLowerCase() === "k" || (e.shiftKey && e.key.toLowerCase() === "p"))) {
+      e.preventDefault();
+      uiStore.paletteOpen = !uiStore.paletteOpen;
+      return;
+    }
+
     // Cmd+O: Open repository (adds, doesn't replace)
     if (mod && e.key === "o") {
       e.preventDefault();
@@ -133,3 +141,4 @@
 <AppShell />
 <Toast />
 <UpdateChecker />
+<CommandPalette />

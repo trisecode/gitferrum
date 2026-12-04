@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { startRefDrag, allowRefDrop, dropRef } from "$lib/services/branch-drop";
+  let dropOver = $state<string | null>(null);
   import type { RefLabel } from "$lib/types";
   import { gitAction } from "$lib/services/git";
   import { refreshRepo } from "$lib/services/repo-actions";
@@ -99,9 +101,15 @@
 
 {#each branches as branch}
   <button
+    draggable="true"
+    ondragstart={(e) => startRefDrag(e, { name: branch.name, kind: "remotebranch" })}
+    ondragover={(e) => { if (allowRefDrop(e)) dropOver = branch.name; }}
+    ondragleave={() => dropOver === branch.name && (dropOver = null)}
+    ondrop={(e) => { dropOver = null; dropRef(e, { name: branch.name, kind: "remotebranch" }); }}
     onclick={(e) => openMenu(e, branch.name)}
     oncontextmenu={(e) => openMenu(e, branch.name)}
     class="flex w-full items-center gap-2 px-4 py-1 text-sm text-text-primary transition-colors hover:bg-bg-hover"
+    class:ref-drop-target={dropOver === branch.name}
   >
     <Globe size={14} class="text-text-muted" />
     <span class="truncate">{branch.name}</span>

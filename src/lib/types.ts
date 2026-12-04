@@ -13,6 +13,23 @@ export interface CommitNode {
   column: number;
   row: number;
   color_index: number;
+  /** Outside the author / date filter: drawn faded. */
+  dimmed: boolean;
+}
+
+/** What the graph shows (see `GraphFilter` in graph.rs). */
+export interface GraphFilter {
+  /** Full ref names left out of the graph. */
+  hidden: string[];
+  /** When not empty, only these refs are shown. */
+  solo: string[];
+  /** Dim commits whose author does not contain this. */
+  author: string | null;
+  /** Dim commits not by the repository's user.email. */
+  mine: boolean;
+  /** Unix seconds; dim commits outside the range. */
+  since: number | null;
+  until: number | null;
 }
 
 export interface RefLabel {

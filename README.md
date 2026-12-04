@@ -32,15 +32,19 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 ## Features
 
 - **Commit Graph Visualization** - SVG-based branch graph with color-coded lanes, merge curves, and infinite scroll
+- **Drag and Drop** - Drop a branch on another (sidebar or graph labels) to merge, rebase or fast-forward it, or on a remote branch to push
+- **Multi-Select** - `Cmd`/`Shift`-click commits to cherry-pick or revert them together, or squash consecutive ones
+- **Graph Filters** - Hide branches or show only some, and fade commits by author ("only mine") or date range; remembered per repository
+- **Command Palette** - `Cmd+K` to run any action, check out a branch, switch repository or jump to a commit by SHA
 - **Multi-Repository** - Open, switch between, and close multiple repos from the sidebar
 - **Changes Panel** - View staged, modified, and untracked files with one-click staging and inline commit
 - **Discard Changes** - Discard individual file changes via right-click context menu or discard all unstaged/untracked changes at once, with confirmation dialog
 - **Smart Push** - Automatically detects when a branch has no upstream and offers to create it on the remote
 - **Diff Viewer** - Unified diff view with syntax-colored additions/deletions and line numbers
 - **Clone Repositories** - Clone from any URL directly from the app
-- **Branch Management** - Create, rename, delete (local and remote), merge, and checkout branches via context menu
+- **Branch Management** - Create (at HEAD or any commit), rename, delete (local and remote), merge, and checkout branches
 - **Tag Management** - Create (lightweight and annotated), delete (local and remote) tags
-- **Stash Management** - Push, apply, and drop stashes
+- **Stash Management** - Stash and pop from the command palette; apply and drop from the sidebar
 - **Merge & Conflict Resolution** - Merge branches with automatic conflict detection and abort support
 - **Cherry-pick & Revert** - Cherry-pick commits or revert them with conflict handling
 - **Amend Commits** - Amend the last commit message
@@ -51,7 +55,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
 - **File Watcher** - Automatic status refresh when files change externally (500ms debounce)
 - **Multi-Language** - English, Spanish, and Portuguese with auto-detection
-- **Keyboard Shortcuts** - `Cmd+O` open repo, `Cmd+Enter` commit, `Escape` close panels
+- **Keyboard Shortcuts** - `Cmd+K` command palette, `Cmd+O` open repo, `Cmd+F` search, `Cmd+Z` / `Shift+Cmd+Z` undo / redo, `Cmd+Enter` commit, `Escape` close panels
 
 ## Tech Stack
 

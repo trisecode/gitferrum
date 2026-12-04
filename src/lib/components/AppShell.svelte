@@ -19,6 +19,7 @@
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
   import CreateTagDialog from "./CreateTagDialog.svelte";
   import CreateBranchDialog from "./CreateBranchDialog.svelte";
+  import BranchDropMenu from "./BranchDropMenu.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import RebaseDialog from "./RebaseDialog.svelte";
   import CredentialsDialog from "./CredentialsDialog.svelte";
@@ -265,6 +266,7 @@
   <MergeConflictDialog />
 {/if}
 
+<BranchDropMenu />
 {#if uiStore.createBranch}
   <CreateBranchDialog />
 {/if}

@@ -22,6 +22,7 @@ describe("TypeScript types", () => {
       column: 0,
       row: 0,
       color_index: 0,
+      dimmed: false,
     };
     expect(node.oid).toHaveLength(40);
     expect(node.short_oid).toHaveLength(7);

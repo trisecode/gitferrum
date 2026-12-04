@@ -29,7 +29,20 @@
     loadError = null;
     getRebasePlan(repo.repoPath, b.base)
       .then((plan) => {
-        rows = plan.map((commit) => ({ commit, oid: commit.oid, action: "pick", message: commit.subject }));
+        const preset = b.preset ?? {};
+        // A preset (squash from the graph) only works on the current branch.
+        const missing = Object.keys(preset).some((oid) => !plan.some((c) => c.oid === oid));
+        if (missing) {
+          loadError = i18n.t.squashNotOnBranch;
+          rows = [];
+          return;
+        }
+        rows = plan.map((commit) => ({
+          commit,
+          oid: commit.oid,
+          action: preset[commit.oid] ?? "pick",
+          message: commit.subject,
+        }));
       })
       .catch((e) => (loadError = String(e)))
       .finally(() => (loading = false));
@@ -97,7 +110,7 @@
   class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
   onkeydown={(e) => e.key === "Escape" && close()}
 >
-  <div class="flex max-h-[80vh] w-[720px] max-w-[95vw] flex-col rounded-lg border border-border bg-bg-secondary shadow-2xl">
+  <div role="dialog" aria-label={i18n.t.interactiveRebase} class="flex max-h-[80vh] w-[720px] max-w-[95vw] flex-col rounded-lg border border-border bg-bg-secondary shadow-2xl">
     <div class="flex items-center gap-2 border-b border-border px-4 py-3">
       <GitCommitVertical size={16} class="text-accent" />
       <span class="text-sm font-semibold text-text-primary">{i18n.t.interactiveRebase}</span>

@@ -16,6 +16,8 @@ pub struct CommitNode {
     pub column: u32,
     pub row: u32,
     pub color_index: u8,
+    /// Outside the author / date filter: shown faded.
+    pub dimmed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

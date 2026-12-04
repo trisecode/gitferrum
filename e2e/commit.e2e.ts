@@ -36,6 +36,12 @@ test("refreshes when files change on disk", async ({ page, makeRepo, openRepo })
   await expect(page.getByRole("button", { name: "later.txt" })).toHaveCount(0);
 
   // The file watcher (real backend) emits repo-changed through the bridge.
-  repo.write("later.txt", "hello\n");
-  await expect(page.getByRole("button", { name: "later.txt" })).toBeVisible();
+  // It starts just after the repository opens and the OS needs a moment
+  // before it reports changes, so write again until one is seen.
+  await expect.poll(() => page.evaluate(() => window.__e2e.calls.some((c) => c.cmd === "watch_repo"))).toBe(true);
+  let n = 0;
+  await expect(async () => {
+    repo.write("later.txt", `hello ${n++}\n`);
+    await expect(page.getByRole("button", { name: "later.txt" })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 });
