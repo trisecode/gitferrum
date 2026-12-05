@@ -47,6 +47,7 @@
       const message = await generateCommitMessage(
         repo.repoPath,
         hint,
+        aiPaths(),
         (t) => {
           streamed += t;
           commitMessage = streamed.trimStart();
@@ -77,6 +78,18 @@
   let staged = $derived(repoStore.status?.staged ?? []);
   let unstaged = $derived(repoStore.status?.unstaged ?? []);
   let untracked = $derived(repoStore.status?.untracked ?? []);
+
+  /**
+   * Files the message covers besides the staged ones: those selected (the
+   * commit stages them), or every change when nothing is staged yet.
+   */
+  function aiPaths(): string[] | null {
+    if (selectedFiles.size > 0) return Array.from(selectedFiles);
+    if (staged.length > 0) return null;
+    return [...unstaged.map((f) => f.path), ...untracked];
+  }
+
+  let canGenerate = $derived(!isAmend && staged.length + unstaged.length + untracked.length > 0);
   let conflicted = $derived(repoStore.status?.conflicted ?? []);
   let conflictedExpanded = $state(true);
   let totalChanges = $derived(staged.length + unstaged.length + untracked.length + conflicted.length);
@@ -451,9 +464,9 @@
       {:else}
         <button
           onclick={handleGenerate}
-          disabled={staged.length === 0 || isAmend}
+          disabled={!canGenerate}
           data-ai-generate
-          title={staged.length === 0 ? i18n.t.aiStageFirst(aiStore.label()) : i18n.t.aiGenerateMessage(aiStore.label())}
+          title={isAmend ? i18n.t.aiNotForAmend : canGenerate ? i18n.t.aiGenerateMessage(aiStore.label()) : i18n.t.aiNoChanges}
           aria-label={i18n.t.aiGenerateMessage(aiStore.label())}
           class="absolute right-1.5 top-1.5 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-muted"
         ><Sparkles size={12} /></button>

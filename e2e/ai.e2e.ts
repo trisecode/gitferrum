@@ -94,9 +94,11 @@ test("writes a commit message for the staged changes", async ({ page, makeRepo, 
   repo.write("a.txt", "one\ntwo\n");
   await openRepo(repo);
 
-  // Nothing staged: nothing to describe.
   const generate = page.locator("[data-ai-generate]");
+  // Amending: not offered.
+  await page.getByLabel("Amend last commit").check();
   await expect(generate).toBeDisabled();
+  await page.getByLabel("Amend last commit").uncheck();
 
   repo.git("add", "a.txt");
   await expect(generate).toBeEnabled();
@@ -121,6 +123,33 @@ test("writes a commit message for the staged changes", async ({ page, makeRepo, 
   // The message commits like a typed one.
   await page.getByRole("button", { name: "Commit", exact: true }).click();
   await expect(commitRow(page, "feat: add a second line")).toBeVisible();
+});
+
+test("writes a message for changes that are not staged yet, without staging them", async ({
+  page,
+  makeRepo,
+  openRepo,
+}) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "feat: first");
+  await openRepo(repo);
+  const generate = page.locator("[data-ai-generate]");
+  // No changes: nothing to describe.
+  await expect(generate).toBeDisabled();
+
+  repo.write("a.txt", "one\ntwo\n");
+  repo.write("b.txt", "brand new\n");
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await expect(page.locator("[data-commit-message]")).toHaveValue(
+    "feat: add a second line\n\nThe file now ends with two.",
+  );
+  expect(seen).toHaveLength(1);
+  const prompt: string = seen[0].body.messages[0].content;
+  expect(prompt).toContain("+two");
+  expect(prompt).toContain("+brand new");
+  // Nothing was staged.
+  expect(repo.git("diff", "--cached", "--name-only").trim()).toBe("");
 });
 
 test("explains a commit with the model chosen in Settings", async ({ page, makeRepo, openRepo }) => {

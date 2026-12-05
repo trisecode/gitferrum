@@ -1204,9 +1204,16 @@ pub async fn ai_commit_message<R: tauri::Runtime>(
     request_id: String,
     provider: Provider,
     hint: Option<String>,
+    paths: Option<Vec<String>>,
 ) -> Result<String, AppError> {
-    let task = blocking(move || crate::ai::commit_task(&PathBuf::from(repo_path), hint.as_deref()))
-        .await?;
+    let task = blocking(move || {
+        crate::ai::commit_task(
+            &PathBuf::from(repo_path),
+            hint.as_deref(),
+            &paths.unwrap_or_default(),
+        )
+    })
+    .await?;
     let text = crate::ai::run(&app, &request_id, &provider, task).await?;
     Ok(crate::ai::clean_message(&text))
 }

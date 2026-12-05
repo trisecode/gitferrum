@@ -656,7 +656,7 @@ printf 'feat: final\n' > "$out"
         )
         .unwrap();
         git(&["add", "."]);
-        let task = crate::ai::commit_task(dir.path(), None).unwrap();
+        let task = crate::ai::commit_task(dir.path(), None, &[]).unwrap();
         let msg = run(kind, None, None, &task, &Notify::new(), |_| {})
             .await
             .unwrap();

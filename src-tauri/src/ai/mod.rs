@@ -18,7 +18,7 @@ mod sse;
 
 use crate::error::AppError;
 use crate::git::forge::credential;
-use crate::git::operation::git_ok;
+use crate::git::operation::{git_ok, stderr_or};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -241,18 +241,91 @@ fn check_size(text: &str) -> Result<(), AppError> {
 
 const DIFF_ARGS: &[&str] = &["--no-color", "--no-ext-diff", "--find-renames"];
 
+/// Git with an optional index file in place of the repository's own.
+fn git_index(repo: &Path, index: Option<&Path>, args: &[&str]) -> Result<String, AppError> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.current_dir(repo)
+        .args(args)
+        .env("GIT_EDITOR", "true")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    if let Some(i) = index {
+        cmd.env("GIT_INDEX_FILE", i);
+    }
+    let out = cmd.output()?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(AppError::Git(stderr_or(&out, "git failed")))
+    }
+}
+
+/// A copy of the index with `paths` added too, removed when dropped: what
+/// a commit would hold once those files are staged, without staging them.
+struct TempIndex(std::path::PathBuf);
+
+impl TempIndex {
+    fn new(repo: &Path, paths: &[String]) -> Result<Self, AppError> {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let base = std::env::temp_dir().join(format!(
+            "gitferrum-index-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let tmp = TempIndex(base.with_extension("idx"));
+        let real = repo.join(git_ok(repo, &["rev-parse", "--git-path", "index"])?.trim());
+        if real.is_file() {
+            std::fs::copy(&real, &tmp.0)?;
+        }
+        // Paths go through a file: there may be more than a command line holds.
+        let list = base.with_extension("paths");
+        let mut nul = Vec::new();
+        for p in paths {
+            nul.extend_from_slice(p.as_bytes());
+            nul.push(0);
+        }
+        std::fs::write(&list, nul)?;
+        let spec = format!("--pathspec-from-file={}", list.display());
+        let added = git_index(
+            repo,
+            Some(&tmp.0),
+            &["add", "-A", &spec, "--pathspec-file-nul"],
+        );
+        let _ = std::fs::remove_file(&list);
+        added?;
+        Ok(tmp)
+    }
+}
+
+impl Drop for TempIndex {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// The material for a commit message: branch, recent subjects (for the
-/// style) and the staged diff.
-pub fn commit_message_prompt(repo: &Path, hint: Option<&str>) -> Result<String, AppError> {
+/// style) and the diff to commit. That is the staged changes, plus
+/// `paths` (files the commit will stage) when given.
+pub fn commit_message_prompt(
+    repo: &Path,
+    hint: Option<&str>,
+    paths: &[String],
+) -> Result<String, AppError> {
+    let tmp = if paths.is_empty() {
+        None
+    } else {
+        Some(TempIndex::new(repo, paths)?)
+    };
+    let index = tmp.as_ref().map(|t| t.0.as_path());
     let mut args = vec!["diff", "--cached"];
     args.extend(DIFF_ARGS);
     let mut stat_args = args.clone();
     stat_args.push("--stat");
-    let stat = git_ok(repo, &stat_args)?;
+    let stat = git_index(repo, index, &stat_args)?;
     if stat.trim().is_empty() {
-        return Err(ai_err("ai-nothing-staged", "Nothing is staged"));
+        return Err(ai_err("ai-nothing-staged", "Nothing to commit"));
     }
-    let diff = git_ok(repo, &args)?;
+    let diff = git_index(repo, index, &args)?;
+    drop(tmp);
     check_size(&diff)?;
     let branch = git_ok(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     // An unborn branch has no log.
@@ -285,10 +358,10 @@ pub fn explain_prompt(repo: &Path, oid: &str) -> Result<String, AppError> {
     Ok(format!("<commit>\n{show}</commit>\nExplain this commit."))
 }
 
-pub fn commit_task(repo: &Path, hint: Option<&str>) -> Result<Task, AppError> {
+pub fn commit_task(repo: &Path, hint: Option<&str>, paths: &[String]) -> Result<Task, AppError> {
     Ok(Task {
         system: COMMIT_SYSTEM.into(),
-        prompt: commit_message_prompt(repo, hint)?,
+        prompt: commit_message_prompt(repo, hint, paths)?,
         short: true,
     })
 }
@@ -481,17 +554,49 @@ mod tests {
         let repo = dir.path();
         commit_file(repo, "a.txt", "one\n", "feat: first");
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
-        let err = commit_message_prompt(repo, None).unwrap_err();
+        let err = commit_message_prompt(repo, None, &[]).unwrap_err();
         assert!(err.to_string().starts_with("ai-nothing-staged"));
 
         git_run(repo, &["add", "a.txt"]);
-        let p = commit_message_prompt(repo, Some("closes #4")).unwrap();
+        let p = commit_message_prompt(repo, Some("closes #4"), &[]).unwrap();
         assert!(p.contains("feat: first"));
         assert!(p.contains("+two"));
         assert!(p.contains("<developer_note>closes #4</developer_note>"));
         let e = explain_prompt(repo, "HEAD").unwrap();
         assert!(e.contains("feat: first"));
         assert!(explain_prompt(repo, "--output=x").is_err());
+    }
+
+    #[test]
+    fn describes_files_the_commit_will_stage_without_staging_them() {
+        let dir = new_repo();
+        let repo = dir.path();
+        commit_file(repo, "a.txt", "one\n", "feat: first");
+        commit_file(repo, "gone.txt", "bye\n", "feat: second");
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+        std::fs::write(repo.join("new file.txt"), "fresh\n").unwrap();
+        std::fs::write(repo.join("staged.txt"), "kept\n").unwrap();
+        std::fs::write(repo.join("other.txt"), "not picked\n").unwrap();
+        std::fs::remove_file(repo.join("gone.txt")).unwrap();
+        git_run(repo, &["add", "staged.txt"]);
+        let before = git_ok(repo, &["status", "--porcelain"]).unwrap();
+
+        let paths = ["a.txt", "new file.txt", "gone.txt"].map(String::from);
+        let p = commit_message_prompt(repo, None, &paths).unwrap();
+        assert!(p.contains("+two"));
+        assert!(p.contains("+fresh"));
+        assert!(p.contains("-bye"));
+        // What is already staged goes too, as in the commit.
+        assert!(p.contains("+kept"));
+        assert!(!p.contains("not picked"));
+        // The real index is untouched.
+        assert_eq!(git_ok(repo, &["status", "--porcelain"]).unwrap(), before);
+
+        // Works before the first commit too.
+        let dir = new_repo();
+        std::fs::write(dir.path().join("x.txt"), "x\n").unwrap();
+        let p = commit_message_prompt(dir.path(), None, &["x.txt".into()]).unwrap();
+        assert!(p.contains("+x"));
     }
 
     #[test]

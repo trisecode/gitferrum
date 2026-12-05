@@ -76,14 +76,19 @@ function activeSpec(): ProviderSpec {
   return spec;
 }
 
+/**
+ * A message for what the commit will hold: the staged changes, plus
+ * `paths` (files the commit stages first), which are not staged here.
+ */
 export function generateCommitMessage(
   repoPath: string,
   hint: string | null,
+  paths: string[] | null,
   onText: (text: string) => void,
   onId?: (id: string) => void,
 ): Promise<string> {
   const spec = activeSpec();
-  return aiStore.stream((id) => aiCommitMessage(repoPath, id, spec, hint), onText, onId);
+  return aiStore.stream((id) => aiCommitMessage(repoPath, id, spec, hint, paths), onText, onId);
 }
 
 export function explainCommit(

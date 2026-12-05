@@ -622,8 +622,9 @@ export async function aiCommitMessage(
   requestId: string,
   provider: ProviderSpec,
   hint: string | null,
+  paths: string[] | null = null,
 ): Promise<string> {
-  return invoke<string>("ai_commit_message", { repoPath, requestId, provider, hint });
+  return invoke<string>("ai_commit_message", { repoPath, requestId, provider, hint, paths });
 }
 
 export async function aiExplainCommit(
