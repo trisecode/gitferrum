@@ -477,4 +477,69 @@ printf 'feat: final\n' > "$out"
         assert_eq!(codex.path.as_deref(), Some(bin.as_str()));
         assert_eq!(codex.version.as_deref(), Some("codex-cli 1.2.3"));
     }
+
+    /// Calls the real CLI on the user's own subscription. Run with
+    /// `GF_REAL_CLI=claude cargo test real_cli -- --ignored --nocapture`
+    /// (or codex / gemini).
+    #[tokio::test]
+    #[ignore]
+    async fn real_cli_answers_and_writes_a_commit_message() {
+        let kind = match std::env::var("GF_REAL_CLI").as_deref() {
+            Ok("codex") => CliKind::Codex,
+            Ok("gemini") => CliKind::Gemini,
+            Ok("claude") => CliKind::Claude,
+            _ => return,
+        };
+        let mut streamed = String::new();
+        let ok = run(
+            kind,
+            None,
+            None,
+            &crate::ai::test_task(),
+            &Notify::new(),
+            |t| streamed.push_str(t),
+        )
+        .await
+        .unwrap();
+        eprintln!("test reply: {ok:?} (streamed {streamed:?})");
+        assert!(ok.to_uppercase().contains("OK"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(args)
+                .current_dir(dir.path())
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.name", "T"]);
+        git(&["config", "user.email", "t@example.com"]);
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "def greet():\n    print('hi')\n",
+        )
+        .unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "feat: add greet"]);
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "def greet(name):\n    print(f'hi {name}')\n",
+        )
+        .unwrap();
+        git(&["add", "."]);
+        let task = crate::ai::commit_task(dir.path(), None).unwrap();
+        let msg = run(kind, None, None, &task, &Notify::new(), |_| {})
+            .await
+            .unwrap();
+        let msg = crate::ai::clean_message(&msg);
+        eprintln!("commit message:\n{msg}");
+        assert!(!msg.trim().is_empty());
+        assert!(msg.lines().next().unwrap().chars().count() <= 100);
+    }
 }
