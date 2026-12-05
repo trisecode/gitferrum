@@ -147,7 +147,7 @@ fn require(repo: &Path) -> Result<ForgeRepo, AppError> {
 // ─── Credentials ───
 
 /// Run `git credential <action>` without ever prompting.
-fn credential(action: &str, input: &str) -> Option<String> {
+pub(crate) fn credential(action: &str, input: &str) -> Option<String> {
     let mut child = Command::new("git")
         .args(["-c", "credential.interactive=false", "credential", action])
         .env("GIT_TERMINAL_PROMPT", "0")

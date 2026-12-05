@@ -11,6 +11,8 @@ const APP_PORT = 1430;
 export const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`;
 /** Stand-in for the GitHub / GitLab / Bitbucket APIs (e2e/forge.e2e.ts). */
 export const FORGE_PORT = 1432;
+/** Stand-in for the Anthropic Messages API (e2e/ai.e2e.ts). */
+export const AI_PORT = 1433;
 
 export default defineConfig({
   testDir: "e2e",
@@ -48,6 +50,9 @@ export default defineConfig({
         // Hosting-service API calls go to the local mock, with a fixed token.
         GITFERRUM_FORGE_API: `http://127.0.0.1:${FORGE_PORT}`,
         GITFERRUM_FORGE_TOKEN: "test",
+        // Claude requests go to a local mock, with a fixed key.
+        GITFERRUM_AI_API: `http://127.0.0.1:${AI_PORT}`,
+        GITFERRUM_AI_KEY: "test-key",
       },
     },
     {

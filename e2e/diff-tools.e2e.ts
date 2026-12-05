@@ -199,3 +199,22 @@ test("rebinds a keyboard shortcut", async ({ page, makeRepo, openRepo }) => {
 
   await page.evaluate(() => localStorage.removeItem("gitferrum-shortcuts"));
 });
+
+test("cuts one huge hunk to the line budget until asked", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  const lines = Array.from({ length: 3000 }, (_, i) => `line ${i}`);
+  repo.commit("big.txt", lines.join("\n") + "\n", "base");
+  repo.write("big.txt", lines.map((l) => `${l} changed`).join("\n") + "\n");
+  await openRepo(repo);
+
+  await page.getByRole("button", { name: "big.txt" }).click();
+  const hunk = page.locator("[data-hunk]");
+  await expect(hunk).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Show all 6000 lines" })).toBeVisible();
+  await expect(hunk.locator(".bg-diff-add-bg, .bg-diff-remove-bg")).toHaveCount(2000);
+  // Hunk actions still apply to the whole hunk.
+  await expect(hunk.getByRole("button", { name: "Stage hunk" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Show all 6000 lines" }).click();
+  await expect(hunk.locator(".bg-diff-add-bg, .bg-diff-remove-bg")).toHaveCount(6000, { timeout: 20_000 });
+});

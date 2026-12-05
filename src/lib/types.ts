@@ -43,6 +43,8 @@ export interface RefLabel {
 export type RefKind = "localbranch" | "remotebranch" | "tag";
 
 export interface CommitGraph {
+  /** Layout identity: equal versions mean the same rows and labels. */
+  version: number;
   nodes: CommitNode[];
   edges: GraphEdge[];
   total_count: number;

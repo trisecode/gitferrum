@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -17,18 +17,26 @@ const INITIAL_ROWS = 200;
  * default). Keeps as many graph rows as were already loaded so the view does
  * not jump back to the top; the backend serves them from its cache.
  */
+/** Latest refresh started per repository: an older one finishing later is stale. */
+const refreshGeneration = new Map<string, number>();
+
 export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
   if (!repo) return;
   const path = repo.repoPath;
+  const generation = (refreshGeneration.get(path) ?? 0) + 1;
+  refreshGeneration.set(path, generation);
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
   const [status, graph, branches, operation, undo, bisect] = await Promise.all([
     getStatus(path),
-    getCommitGraph(path, 0, rows, repo.graphFilter),
+    // Unchanged refs (most watcher events): keep the rows already shown.
+    refreshCommitGraph(path, rows, repo.graphFilter, repo.commitGraph?.version ?? null),
     getBranches(path),
     getRepoState(path),
     getUndoState(path),
     bisectState(path).catch(() => null),
   ]);
+  // Read before a change a newer refresh already saw (e.g. bisect reset).
+  if (refreshGeneration.get(path) !== generation) return;
   repo.bisect = bisect?.active ? bisect : null;
   // Worktrees, submodules and LFS feed the sidebar: no need to wait.
   void refreshRepoExtras(repo);
@@ -37,7 +45,7 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   repo.undo = undo.undo;
   // A redo only applies while HEAD is where the undo left it.
   if (repo.redo && repo.redo.head !== undo.head) repo.redo = null;
-  repo.commitGraph = graph;
+  if (graph) repo.commitGraph = graph;
   repo.branches = branches;
   // Forget hidden / solo branches that no longer exist.
   const pruned = pruneFilter(repo.graphFilter, new Set(branches.map(fullRefName)));

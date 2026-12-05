@@ -75,6 +75,16 @@ export async function getCommitGraph(
 
 /** Graph rows matching a query (message, author, SHA, or `path:<pathspec>`),
  *  numbered as `filter` lays the graph out. */
+/** The first `rows` rows, or null when the graph is still `knownVersion`. */
+export async function refreshCommitGraph(
+  repoPath: string,
+  rows: number,
+  filter: GraphFilter | null,
+  knownVersion: number | null,
+): Promise<CommitGraph | null> {
+  return invoke<CommitGraph | null>("refresh_commit_graph", { repoPath, rows, filter, knownVersion });
+}
+
 export async function searchCommits(repoPath: string, query: string, filter?: GraphFilter | null): Promise<number[]> {
   return invoke<number[]>("search_commits", { repoPath, query, filter: filter ?? null });
 }
@@ -555,4 +565,48 @@ export async function terminalResize(id: number, cols: number, rows: number): Pr
 
 export async function terminalClose(id: number): Promise<void> {
   return invoke("terminal_close", { id });
+}
+
+// ─── AI (Claude) ───
+
+export interface AiStatus {
+  configured: boolean;
+  /** "store" (git credential store / keychain) or "env" (ANTHROPIC_API_KEY). */
+  source: "store" | "env" | null;
+}
+
+export async function aiStatus(): Promise<AiStatus> {
+  return invoke<AiStatus>("ai_status");
+}
+
+export async function aiSetKey(key: string): Promise<void> {
+  return invoke("ai_set_key", { key });
+}
+
+export async function aiClearKey(): Promise<void> {
+  return invoke("ai_clear_key");
+}
+
+/** Text also streams as "ai-delta" events `{id, text}` for `requestId`. */
+export async function aiCommitMessage(
+  repoPath: string,
+  requestId: string,
+  model: string,
+  hint: string | null,
+): Promise<string> {
+  return invoke<string>("ai_commit_message", { repoPath, requestId, model, hint });
+}
+
+export async function aiExplainCommit(
+  repoPath: string,
+  oid: string,
+  requestId: string,
+  model: string,
+  locale: string,
+): Promise<string> {
+  return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, model, locale });
+}
+
+export async function aiCancel(requestId: string): Promise<void> {
+  return invoke("ai_cancel", { requestId });
 }

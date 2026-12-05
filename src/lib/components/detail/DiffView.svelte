@@ -65,26 +65,36 @@
     });
   });
 
-  /** Hunks to render per file, honoring the line budget. */
+  /**
+   * Hunks to render per file, honoring the line budget. One huge hunk is
+   * cut too (`lines` shown of it): DOM size, not the diff, is what is slow.
+   */
   let visibleHunks = $derived.by(() => {
     let budget = truncated ? LINE_BUDGET : Infinity;
     return files.map((file) => {
-      const out: number[] = [];
-      file.hunks.forEach((h, i) => {
+      const out: { idx: number; lines: number }[] = [];
+      file.hunks.forEach((h, idx) => {
         if (budget <= 0) return;
-        out.push(i);
-        budget -= h.lines.length;
+        const lines = Math.min(h.lines.length, budget);
+        out.push({ idx, lines });
+        budget -= lines;
       });
       return out;
     });
   });
+
+  /** The lines of a hunk that are rendered. */
+  function shownLines(lines: DiffLine[], count: number): DiffLine[] {
+    return count >= lines.length ? lines : lines.slice(0, count);
+  }
 
   /** Changed words per line, per visible hunk ("file:hunk" → line → ranges). */
   let wordMarks = $derived.by(() => {
     const out = new Map<string, Map<number, Range[]>>();
     if (!uiStore.wordDiff) return out;
     files.forEach((file, f) => {
-      for (const h of visibleHunks[f] ?? []) out.set(`${f}:${h}`, hunkWordDiff(file.hunks[h].lines));
+      for (const h of visibleHunks[f] ?? [])
+        out.set(`${f}:${h.idx}`, hunkWordDiff(shownLines(file.hunks[h.idx].lines, h.lines)));
     });
     return out;
   });
@@ -259,8 +269,9 @@
           {/if}
         </div>
 
-        {#each visibleHunks[fileIdx] ?? [] as hunkIdx (file.hunks[hunkIdx].header)}
+        {#each visibleHunks[fileIdx] ?? [] as { idx: hunkIdx, lines: shown } (file.hunks[hunkIdx].header)}
           {@const hunk = file.hunks[hunkIdx]}
+          {@const lines = shownLines(hunk.lines, shown)}
           {@const picked = selectedIn(fileIdx, hunkIdx)}
           <div data-hunk={hunk.header} class="mb-2 overflow-hidden rounded-b border border-border">
             <div class="flex items-center gap-1 bg-bg-tertiary px-3 py-0.5">
@@ -288,7 +299,7 @@
 
             <div class="font-mono text-xs leading-5">
               {#if uiStore.diffMode === "split"}
-                {#each toSplitRows(hunk.lines) as row}
+                {#each toSplitRows(lines) as row}
                   <div class="grid grid-cols-2">
                     {#each [row.left, row.right] as cell, side}
                       {#if cell}
@@ -309,7 +320,7 @@
                   </div>
                 {/each}
               {:else}
-                {#each hunk.lines as line, lineIdx}
+                {#each lines as line, lineIdx}
                   <div
                     class="flex px-1"
                     class:bg-diff-add-bg={line.kind === "add"}

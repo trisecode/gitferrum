@@ -20,6 +20,7 @@ const EVENTS: &[&str] = &[
     "network-progress",
     "terminal-output",
     "terminal-exit",
+    "ai-delta",
 ];
 
 pub fn serve(addr: &str) {

@@ -108,6 +108,25 @@ pub async fn get_commit_graph(
 }
 
 /// Rows of the commit graph matching a query (see `graph::search`).
+/// The first `rows` rows, or `None` when the layout is still `known_version`.
+#[tauri::command]
+pub async fn refresh_commit_graph(
+    repo_path: String,
+    rows: usize,
+    filter: Option<GraphFilter>,
+    known_version: Option<u64>,
+) -> Result<Option<CommitGraph>, AppError> {
+    blocking(move || {
+        crate::git::graph::refresh_graph(
+            &PathBuf::from(&repo_path),
+            rows,
+            &filter.unwrap_or_default(),
+            known_version,
+        )
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn search_commits(
     repo_path: String,
@@ -1141,5 +1160,71 @@ pub async fn terminal_close(
     id: u32,
 ) -> Result<(), AppError> {
     terminals.close(id);
+    Ok(())
+}
+
+// ─── AI (Claude) ───
+
+#[tauri::command]
+pub async fn ai_status() -> Result<crate::ai::AiStatus, AppError> {
+    blocking(|| Ok(crate::ai::status())).await
+}
+
+#[tauri::command]
+pub async fn ai_set_key(key: String) -> Result<(), AppError> {
+    blocking(move || crate::ai::set_key(&key)).await
+}
+
+#[tauri::command]
+pub async fn ai_clear_key() -> Result<(), AppError> {
+    blocking(|| {
+        crate::ai::clear_key();
+        Ok(())
+    })
+    .await
+}
+
+/// A commit message for the staged changes; the text also streams as
+/// "ai-delta" events under `request_id`.
+#[tauri::command]
+pub async fn ai_commit_message<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    request_id: String,
+    model: Option<String>,
+    hint: Option<String>,
+) -> Result<String, AppError> {
+    let req = blocking(move || {
+        crate::ai::commit_request(&PathBuf::from(repo_path), model.as_deref(), hint.as_deref())
+    })
+    .await?;
+    let text = crate::ai::run(&app, &request_id, req).await?;
+    Ok(crate::ai::clean_message(&text))
+}
+
+#[tauri::command]
+pub async fn ai_explain_commit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    oid: String,
+    request_id: String,
+    model: Option<String>,
+    locale: Option<String>,
+) -> Result<String, AppError> {
+    let req = blocking(move || {
+        crate::ai::explain_request(
+            &PathBuf::from(repo_path),
+            &oid,
+            model.as_deref(),
+            locale.as_deref(),
+        )
+    })
+    .await?;
+    crate::ai::run(&app, &request_id, req).await
+}
+
+#[tauri::command]
+pub async fn ai_cancel(request_id: String) -> Result<(), AppError> {
+    crate::ai::cancel(&request_id);
     Ok(())
 }

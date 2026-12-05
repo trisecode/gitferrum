@@ -293,9 +293,16 @@
     isLoadingMore = true;
     try {
       const more = await getCommitGraph(repo.repoPath, loaded, count, repo.graphFilter);
-      // Ignore the page if the graph was replaced (refresh) meanwhile.
-      if (repo.commitGraph && repo.commitGraph.nodes.length === loaded && more.nodes.length > 0) {
+      // Ignore the page if the graph was replaced (refresh) meanwhile, or
+      // comes from another layout (a ref moved): rows would not line up.
+      if (
+        repo.commitGraph &&
+        repo.commitGraph.nodes.length === loaded &&
+        repo.commitGraph.version === more.version &&
+        more.nodes.length > 0
+      ) {
         repo.commitGraph = {
+          version: more.version,
           nodes: repo.commitGraph.nodes.concat(more.nodes),
           edges: repo.commitGraph.edges.concat(more.edges),
           total_count: more.total_count,

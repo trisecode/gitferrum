@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { CommitNode, SignatureInfo } from "$lib/types";
   import { relativeTime } from "$lib/utils/time";
   import { i18n } from "$lib/stores/i18n.svelte";
@@ -8,7 +9,10 @@
   import { ciColor } from "$lib/utils/forge";
   import { open } from "@tauri-apps/plugin-shell";
   import CiBadge from "../CiBadge.svelte";
-  import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2 } from "lucide-svelte";
+  import Markdown from "../ai/Markdown.svelte";
+  import { explainCommit, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { aiStore } from "$lib/stores/ai.svelte";
+  import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Sparkles, Square, X } from "lucide-svelte";
 
   let { commit }: { commit: CommitNode } = $props();
 
@@ -30,6 +34,42 @@
       stale = true;
     };
   });
+
+  /** Claude's explanation of this commit, kept per commit while the app runs. */
+  let explanation = $state<{ oid: string; text: string; error: string | null; running: string | null } | null>(null);
+  const explained = new Map<string, string>();
+
+  $effect(() => {
+    const oid = commit.oid;
+    untrack(() => {
+      const prev = explanation;
+      if (prev?.oid === oid) return;
+      if (prev?.running) aiStore.cancel(prev.running);
+      const cached = explained.get(oid);
+      explanation = cached ? { oid, text: cached, error: null, running: null } : null;
+    });
+  });
+
+  async function explain() {
+    const repoPath = repoStore.activeRepo?.repoPath;
+    if (!repoPath) return;
+    const oid = commit.oid;
+    explanation = { oid, text: "", error: null, running: "" };
+    const current = () => explanation?.oid === oid;
+    try {
+      const text = await explainCommit(
+        repoPath,
+        oid,
+        (t) => current() && explanation && (explanation.text += t),
+        (id) => current() && explanation && (explanation.running = id),
+      );
+      explained.set(oid, text);
+      if (current()) explanation = { oid, text, error: null, running: null };
+    } catch (e) {
+      if (!current()) return;
+      explanation = isCancelled(e) ? null : { oid, text: "", error: aiErrorMessage(e), running: null };
+    }
+  }
 
   let ci = $derived(repoStore.activeRepo?.ci[commit.oid] ?? null);
 
@@ -126,6 +166,44 @@
       {/each}
     </div>
   {/if}
+
+  <div data-ai-explanation class="mt-3">
+    {#if !explanation}
+      <button
+        onclick={explain}
+        data-ai-explain
+        class="flex items-center gap-1.5 rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-bg-hover hover:text-accent"
+      ><Sparkles size={12} /> {i18n.t.aiExplainCommit}</button>
+    {:else}
+      <div class="rounded border border-border bg-bg-primary/40 p-2">
+        <div class="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
+          <Sparkles size={11} class="text-accent" />
+          {i18n.t.aiExplanation}
+          {#if explanation.running !== null}
+            <Loader2 size={11} class="animate-spin" />
+            <button
+              onclick={() => explanation?.running && aiStore.cancel(explanation.running)}
+              title={i18n.t.aiStop}
+              aria-label={i18n.t.aiStop}
+              class="ml-auto rounded p-0.5 hover:bg-bg-hover hover:text-text-primary"
+            ><Square size={10} /></button>
+          {:else}
+            <button
+              onclick={() => (explained.delete(commit.oid), (explanation = null))}
+              title={i18n.t.close}
+              aria-label={i18n.t.close}
+              class="ml-auto rounded p-0.5 hover:bg-bg-hover hover:text-text-primary"
+            ><X size={11} /></button>
+          {/if}
+        </div>
+        {#if explanation.error}
+          <p class="whitespace-pre-wrap text-xs text-diff-remove">{explanation.error}</p>
+        {:else}
+          <Markdown text={explanation.text} />
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   {#if commit.parents.length > 0}
     <div class="mt-2 text-xs text-text-muted">

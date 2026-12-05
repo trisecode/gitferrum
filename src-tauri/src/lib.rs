@@ -1,3 +1,4 @@
+mod ai;
 mod commands;
 #[cfg(feature = "e2e")]
 pub mod e2e;
@@ -24,6 +25,7 @@ macro_rules! app_commands {
             crate::commands::get_open_repos,
             crate::commands::get_commit_graph,
             crate::commands::search_commits,
+            crate::commands::refresh_commit_graph,
             crate::commands::get_diff,
             crate::commands::get_staged_diff,
             crate::commands::get_file_diff,
@@ -114,6 +116,12 @@ macro_rules! app_commands {
             crate::commands::terminal_write,
             crate::commands::terminal_resize,
             crate::commands::terminal_close,
+            crate::commands::ai_status,
+            crate::commands::ai_set_key,
+            crate::commands::ai_clear_key,
+            crate::commands::ai_commit_message,
+            crate::commands::ai_explain_commit,
+            crate::commands::ai_cancel,
         ]
     };
 }

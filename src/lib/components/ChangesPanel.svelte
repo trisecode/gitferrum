@@ -5,11 +5,13 @@
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, Square } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
+  import { generateCommitMessage, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { aiStore } from "$lib/stores/ai.svelte";
 
   let commitMessage = $state("");
   let isCommitting = $state(false);
@@ -29,6 +31,42 @@
       }
     }
   });
+  /** A message being written by Claude (its request id while it streams). */
+  let aiRequest = $state<string | null>(null);
+  let generating = $state(false);
+
+  async function handleGenerate() {
+    const repo = repoStore.activeRepo;
+    if (!repo || generating) return;
+    // What the user typed guides the message (e.g. "fixes #12").
+    const hint = commitMessage.trim() || null;
+    const before = commitMessage;
+    generating = true;
+    let streamed = "";
+    try {
+      const message = await generateCommitMessage(
+        repo.repoPath,
+        hint,
+        (t) => {
+          streamed += t;
+          commitMessage = streamed.trimStart();
+        },
+        (id) => (aiRequest = id),
+      );
+      commitMessage = message;
+    } catch (e) {
+      commitMessage = before;
+      if (!isCancelled(e)) toastStore.error(aiErrorMessage(e));
+    } finally {
+      generating = false;
+      aiRequest = null;
+    }
+  }
+
+  function stopGenerating() {
+    if (aiRequest) aiStore.cancel(aiRequest);
+  }
+
   let selectedFiles = $state(new Set<string>());
   let stagedExpanded = $state(true);
   let unstagedExpanded = $state(true);
@@ -393,12 +431,34 @@
       </button>
     {/if}
 
-    <textarea
-      bind:value={commitMessage}
-      placeholder={i18n.t.commitMessage}
-      rows={3}
-      class="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-    ></textarea>
+    <div class="relative">
+      <textarea
+        bind:value={commitMessage}
+        placeholder={i18n.t.commitMessage}
+        rows={3}
+        readonly={generating}
+        data-commit-message
+        class="w-full resize-none rounded border border-border bg-bg-primary py-2 pl-3 pr-8 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+      ></textarea>
+      {#if generating}
+        <button
+          onclick={stopGenerating}
+          data-ai-stop
+          title={i18n.t.aiStop}
+          aria-label={i18n.t.aiStop}
+          class="absolute right-1.5 top-1.5 rounded p-1 text-accent hover:bg-bg-hover"
+        ><Square size={12} class="animate-pulse" /></button>
+      {:else}
+        <button
+          onclick={handleGenerate}
+          disabled={staged.length === 0 || isAmend}
+          data-ai-generate
+          title={staged.length === 0 ? i18n.t.aiStageFirst : i18n.t.aiGenerateMessage}
+          aria-label={i18n.t.aiGenerateMessage}
+          class="absolute right-1.5 top-1.5 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-muted"
+        ><Sparkles size={12} /></button>
+      {/if}
+    </div>
 
     <div class="mt-1.5 flex items-center gap-4">
       <label class="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
@@ -416,7 +476,7 @@
 
     <button
       onclick={handleCommit}
-      disabled={!commitMessage.trim() || (!isAmend && staged.length === 0 && selectedFiles.size === 0) || isCommitting}
+      disabled={generating || !commitMessage.trim() || (!isAmend && staged.length === 0 && selectedFiles.size === 0) || isCommitting}
       class="mt-2 flex w-full items-center justify-center gap-1 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
     >
       <Check size={13} />

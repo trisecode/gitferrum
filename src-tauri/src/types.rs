@@ -44,6 +44,9 @@ pub struct CommitGraph {
     pub total_count: usize,
     /// Highest lane index used anywhere in the history (for a stable width).
     pub max_column: u32,
+    /// Identifies the layout these rows come from: equal versions mean the
+    /// same history, rows and labels (see `refresh_commit_graph`).
+    pub version: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

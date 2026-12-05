@@ -99,6 +99,21 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 42 | Light theme: go through graph, diff (with word diff), blame, conflict editor, dialogs. | Everything is readable; no dark-only colors left. |
 | 43 | Rebind Push to a shortcut, use it; Reset all. | Push runs from the keys; after Reset all, defaults are back and Push has none. |
 
+## Claude (AI) and performance
+
+The e2e suite covers the commit message, the explanation, the model setting and a rejected key against a stand-in for the API. These need a real key.
+
+| # | Steps | Expected |
+|---|-------|----------|
+| 44 | Settings → AI: paste a real Anthropic API key, Save. Close and reopen the app. | "Key saved"; the key is in the keychain (Keychain Access → api.anthropic.com), not in any app file. |
+| 45 | Stage a real change, click ✨ in the commit box. | The message streams in; the subject is ≤72 characters and follows the repo's style (e.g. Conventional Commits). Stop interrupts it and puts back what was there. |
+| 46 | Type "fixes #12" in the commit box, then ✨. | The message mentions the issue. |
+| 47 | Select a commit, Explain with Claude, in Spanish and Portuguese too. | An explanation in the app's language; it stays when going to another commit and back. |
+| 48 | Remove the key; with `ANTHROPIC_API_KEY` set in the shell, run `pnpm tauri dev`. | Settings shows the key comes from the environment; generating works. |
+| 49 | Stage a very large change (e.g. a generated lockfile of several MB). | A message says it is too large to send; nothing is sent. |
+| 50 | A repository with 100k+ commits: open it, scroll fast to the bottom, edit a file. | Rows within ~1 s; scrolling stays smooth; saving a file does not reload or flicker the graph. |
+| 51 | Open a single file diff of 10k+ changed lines. | It shows within a fraction of a second with "Show all N lines"; clicking it renders the rest. |
+
 ## Before merging into `main`
 
 - [ ] All of the above pass, or failures have an issue.

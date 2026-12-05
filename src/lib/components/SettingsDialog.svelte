@@ -7,8 +7,9 @@
   import { i18n } from "$lib/stores/i18n.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { availableLocales, localeNames, type Locale } from "$lib/i18n";
-  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi, UsersRound, Wrench, Keyboard, Palette } from "lucide-svelte";
+  import { X, Globe, Info, RefreshCw, Download, GitBranch, User, ExternalLink, Wifi, UsersRound, Wrench, Keyboard, Palette, Sparkles } from "lucide-svelte";
   import ToolsSettings from "./settings/ToolsSettings.svelte";
+  import AiSettings from "./settings/AiSettings.svelte";
   import ShortcutsEditor from "./settings/ShortcutsEditor.svelte";
   import { themeStore, type ThemePref } from "$lib/stores/theme.svelte";
   import logoSvg from "$lib/assets/logo.svg";
@@ -16,7 +17,7 @@
   import { identityStore } from "$lib/stores/identity.svelte";
   import ProfilesEditor from "./settings/ProfilesEditor.svelte";
 
-  type Tab = "general" | "git" | "tools" | "shortcuts" | "profiles" | "about";
+  type Tab = "general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "about";
   let activeTab = $state<Tab>(uiStore.settingsTab ?? "general");
 
   const themes: { value: ThemePref; label: () => string }[] = [
@@ -120,6 +121,7 @@
     { id: "general" as const, label: () => i18n.t.general, icon: Globe },
     { id: "git" as const, label: () => "Git", icon: GitBranch },
     { id: "tools" as const, label: () => i18n.t.tools, icon: Wrench },
+    { id: "ai" as const, label: () => i18n.t.aiTab, icon: Sparkles },
     { id: "shortcuts" as const, label: () => i18n.t.shortcuts, icon: Keyboard },
     { id: "profiles" as const, label: () => i18n.t.profiles, icon: UsersRound },
     { id: "about" as const, label: () => i18n.t.about, icon: Info },
@@ -214,6 +216,8 @@
         </div>
       {:else if activeTab === "tools"}
         <ToolsSettings />
+      {:else if activeTab === "ai"}
+        <AiSettings />
       {:else if activeTab === "shortcuts"}
         <ShortcutsEditor />
       {:else if activeTab === "git"}

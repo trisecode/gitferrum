@@ -36,6 +36,7 @@ describe("TypeScript types", () => {
       edges: [],
       total_count: 0,
       max_column: 0,
+      version: 1,
     };
     expect(graph.nodes).toEqual([]);
     expect(graph.total_count).toBe(0);

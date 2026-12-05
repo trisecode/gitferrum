@@ -5,6 +5,7 @@ use gix::ObjectId;
 use parking_lot::Mutex;
 use std::collections::{BinaryHeap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 /// Number of distinct lane colors the frontend palette provides.
@@ -120,6 +121,27 @@ pub fn build_filtered_graph(
 ) -> Result<CommitGraph, AppError> {
     let layout = layout_for(repo_path, filter)?;
     Ok(layout.page(skip, limit, &Highlight::new(repo_path, filter)))
+}
+
+/// The first `rows` rows again, unless the layout is still `known_version`
+/// (`None`: what the caller has is current). Refreshes after working-tree
+/// changes, which leave every ref alone, then send nothing.
+pub fn refresh_graph(
+    repo_path: &Path,
+    rows: usize,
+    filter: &GraphFilter,
+    known_version: Option<u64>,
+) -> Result<Option<CommitGraph>, AppError> {
+    let layout = layout_for(repo_path, filter)?;
+    // "Mine" depends on user.email, which is not part of the layout.
+    if known_version == Some(layout.version) && !filter.mine {
+        return Ok(None);
+    }
+    Ok(Some(layout.page(
+        0,
+        rows,
+        &Highlight::new(repo_path, filter),
+    )))
 }
 
 /// Most rows a search returns; enough to navigate, bounded for huge repos.
@@ -378,6 +400,13 @@ struct GraphLayout {
     labels: HashMap<ObjectId, Vec<RefLabel>>,
     commits: Vec<LaidOutCommit>,
     max_column: u32,
+    /// Unique per computed layout.
+    version: u64,
+}
+
+fn next_version() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 struct RawCommit {
@@ -405,6 +434,7 @@ impl GraphLayout {
                 labels: tips.labels,
                 commits: Vec::new(),
                 max_column: 0,
+                version: next_version(),
             });
         }
 
@@ -418,6 +448,7 @@ impl GraphLayout {
             labels: tips.labels,
             commits,
             max_column,
+            version: next_version(),
         })
     }
 
@@ -468,6 +499,7 @@ impl GraphLayout {
             edges,
             total_count: self.commits.len(),
             max_column: self.max_column,
+            version: self.version,
         }
     }
 }
@@ -689,6 +721,41 @@ mod tests {
 
     fn fixture_path() -> PathBuf {
         crate::test_support::fixture_repo().to_path_buf()
+    }
+
+    #[test]
+    fn refresh_sends_nothing_until_a_ref_moves() {
+        use crate::git::operation::tests::{commit_file, new_repo};
+        let dir = new_repo();
+        let repo = dir.path();
+        commit_file(repo, "a.txt", "a", "first");
+        let filter = GraphFilter::default();
+        let first = refresh_graph(repo, 100, &filter, None).unwrap().unwrap();
+        assert_eq!(first.nodes.len(), 1);
+
+        // Working-tree edits leave the layout as it was.
+        std::fs::write(repo.join("a.txt"), "edited").unwrap();
+        assert!(refresh_graph(repo, 100, &filter, Some(first.version))
+            .unwrap()
+            .is_none());
+
+        commit_file(repo, "a.txt", "b", "second");
+        let second = refresh_graph(repo, 100, &filter, Some(first.version))
+            .unwrap()
+            .unwrap();
+        assert_ne!(second.version, first.version);
+        assert_eq!(second.nodes.len(), 2);
+        // "Mine" reads user.email each time.
+        let mine = GraphFilter {
+            mine: true,
+            ..Default::default()
+        };
+        let v = refresh_graph(repo, 100, &mine, None)
+            .unwrap()
+            .unwrap()
+            .version;
+        assert!(refresh_graph(repo, 100, &mine, Some(v)).unwrap().is_some());
+        invalidate_cache(repo);
     }
 
     #[test]
