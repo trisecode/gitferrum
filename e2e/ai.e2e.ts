@@ -152,6 +152,56 @@ test("writes a message for changes that are not staged yet, without staging them
   expect(repo.git("diff", "--cached", "--name-only").trim()).toBe("");
 });
 
+test("writes the message in the language chosen in Settings", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "feat: first");
+  repo.write("a.txt", "one\ntwo\n");
+  await openRepo(repo);
+
+  const generate = page.locator("[data-ai-generate]");
+  // By default the language follows the history.
+  await generate.click();
+  await expect(page.locator("[data-commit-message]")).toHaveValue(/feat: add/);
+  expect(String(seen[0].body.system)).toContain("language, capitalization");
+
+  await page.keyboard.press("ControlOrMeta+,");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "AI" }).click();
+  await dialog.getByLabel("Commit message language").selectOption("es");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await page.locator("[data-commit-message]").fill("");
+  await generate.click();
+  await expect(page.locator("[data-commit-message]")).toHaveValue(/feat: add/);
+  expect(seen).toHaveLength(2);
+  expect(String(seen[1].body.system)).toContain("write the message in Spanish");
+});
+
+test("asks before sending a large diff", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "feat: first");
+  repo.write("big.txt", "a fairly long generated line of text\n".repeat(5000));
+  await openRepo(repo);
+
+  const generate = page.locator("[data-ai-generate]");
+  await generate.click();
+  const confirm = page.getByText("Send a large diff?");
+  await expect(confirm).toBeVisible();
+  await expect(page.getByText(/about [\d,.]+ tokens/)).toBeVisible();
+  // Declining sends nothing and leaves the box as it was.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(generate).toBeEnabled();
+  expect(seen).toHaveLength(0);
+  await expect(page.locator("[data-commit-message]")).toHaveValue("");
+
+  await generate.click();
+  await page.getByRole("button", { name: "Send anyway" }).click();
+  await expect(page.locator("[data-commit-message]")).toHaveValue(/feat: add/);
+  expect(seen).toHaveLength(1);
+  expect(seen[0].body.messages[0].content).toContain("+a fairly long generated line");
+});
+
 test("explains a commit with the model chosen in Settings", async ({ page, makeRepo, openRepo }) => {
   const repo = makeRepo();
   repo.commit("a.txt", "one\n", "first");

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
-  import { aiStore, CLIS, CLI_KINDS, ANTHROPIC_MODELS, OPENAI_PRESETS, type CustomProvider } from "$lib/stores/ai.svelte";
+  import { aiStore, CLIS, CLI_KINDS, ANTHROPIC_MODELS, OPENAI_PRESETS, COMMIT_LANGUAGES, type CommitLanguage, type CustomProvider } from "$lib/stores/ai.svelte";
   import { aiListModels } from "$lib/services/git";
   import { aiErrorMessage, isCancelled, testProvider } from "$lib/services/ai";
   import { i18n } from "$lib/stores/i18n.svelte";
@@ -9,6 +9,23 @@
   import { Terminal, KeyRound, Server, Plus, Trash2, RefreshCw, ChevronDown, ChevronRight, CircleCheck, CircleAlert, Loader2, Plug } from "lucide-svelte";
   import SettingsCard from "./SettingsCard.svelte";
   import AiKeyField from "./AiKeyField.svelte";
+  import SettingRow from "./SettingRow.svelte";
+
+  /** Language names in their own language. */
+  const LANGUAGE_NAMES: Record<string, string> = {
+    en: "English",
+    es: "Español",
+    pt: "Português",
+    fr: "Français",
+    de: "Deutsch",
+    it: "Italiano",
+  };
+
+  function languageLabel(l: CommitLanguage): string {
+    if (l === "auto") return i18n.t.aiLanguageAuto;
+    if (l === "app") return i18n.t.aiLanguageApp(LANGUAGE_NAMES[i18n.locale] ?? i18n.locale);
+    return LANGUAGE_NAMES[l];
+  }
   import { input, primaryButton, secondaryButton } from "./styles";
 
   /** Providers whose settings are open (the active one always is). */
@@ -312,6 +329,23 @@
       {/snippet}
       {@render provider(id, p.name, p.baseUrl || i18n.t.aiNoBaseUrl, status, body, remove)}
     {/each}
+  </SettingsCard>
+
+  <!-- What the assistant writes -->
+  <SettingsCard title={i18n.t.aiWriting} description={i18n.t.aiWritingHint}>
+    <SettingRow label={i18n.t.aiCommitLanguage} hint={i18n.t.aiCommitLanguageHint} for="ai-commit-language">
+      <select
+        id="ai-commit-language"
+        value={aiStore.commitLanguage}
+        onchange={(e) => {
+          aiStore.commitLanguage = e.currentTarget.value as CommitLanguage;
+          aiStore.save();
+        }}
+        class={input}
+      >
+        {#each COMMIT_LANGUAGES as l}<option value={l}>{languageLabel(l)}</option>{/each}
+      </select>
+    </SettingRow>
   </SettingsCard>
 
   <p class="flex items-start gap-1.5 text-[11px] leading-snug text-text-muted">

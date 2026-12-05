@@ -331,7 +331,11 @@
       uiStore.confirmAction = null;
       run?.();
     }}
-    oncancel={() => (uiStore.confirmAction = null)}
+    oncancel={() => {
+      const cancel = uiStore.confirmAction?.cancel;
+      uiStore.confirmAction = null;
+      cancel?.();
+    }}
   />
 {/if}
 

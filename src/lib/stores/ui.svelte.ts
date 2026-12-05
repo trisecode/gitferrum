@@ -59,7 +59,14 @@ class UIStore {
   pushConfirm = $state<{ branch: string; remote: string } | null>(null);
   settingsOpen = $state(false);
   /** Generic confirmation (worktree / submodule removal…). */
-  confirmAction = $state<{ title: string; message: string; confirmLabel: string; run: () => Promise<void> } | null>(null);
+  confirmAction = $state<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    run: () => Promise<void>;
+    /** Called when the user dismisses the dialog instead. */
+    cancel?: () => void;
+  } | null>(null);
   /** New-worktree dialog; `start` pre-fills the branch or commit. */
   addWorktree = $state<{ start: string } | null>(null);
   addSubmoduleOpen = $state(false);

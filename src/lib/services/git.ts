@@ -623,8 +623,10 @@ export async function aiCommitMessage(
   provider: ProviderSpec,
   hint: string | null,
   paths: string[] | null = null,
+  language: string | null = null,
+  allowLarge = false,
 ): Promise<string> {
-  return invoke<string>("ai_commit_message", { repoPath, requestId, provider, hint, paths });
+  return invoke<string>("ai_commit_message", { repoPath, requestId, provider, hint, paths, language, allowLarge });
 }
 
 export async function aiExplainCommit(
@@ -633,8 +635,9 @@ export async function aiExplainCommit(
   requestId: string,
   provider: ProviderSpec,
   locale: string,
+  allowLarge = false,
 ): Promise<string> {
-  return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale });
+  return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale, allowLarge });
 }
 
 export async function aiTest(requestId: string, provider: ProviderSpec): Promise<string> {

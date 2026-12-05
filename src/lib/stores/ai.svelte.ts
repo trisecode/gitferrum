@@ -63,8 +63,13 @@ export interface CustomProvider {
   model: string;
 }
 
+/** Commit message language: follow the history, the app's language, or a code. */
+export const COMMIT_LANGUAGES = ["auto", "app", "en", "es", "pt", "fr", "de", "it"] as const;
+export type CommitLanguage = (typeof COMMIT_LANGUAGES)[number];
+
 interface Saved {
   active: string;
+  commitLanguage: CommitLanguage;
   anthropicModel: string;
   cli: Record<CliKind, { model: string; path: string }>;
   custom: CustomProvider[];
@@ -75,6 +80,7 @@ const STORAGE_KEY = "gitferrum-ai";
 function load(): Saved {
   const defaults: Saved = {
     active: "anthropic",
+    commitLanguage: "auto",
     anthropicModel: localStorage.getItem("gitferrum-ai-model") ?? ANTHROPIC_MODELS[0].id,
     cli: { claude: { model: "", path: "" }, codex: { model: "", path: "" }, antigravity: { model: "", path: "" } },
     custom: [],
@@ -91,8 +97,12 @@ function load(): Saved {
       const c = s.cli?.[k];
       if (c && typeof c.model === "string" && typeof c.path === "string") cli[k] = { model: c.model, path: c.path };
     }
+    const lang = (COMMIT_LANGUAGES as readonly string[]).includes(s.commitLanguage as string)
+      ? (s.commitLanguage as CommitLanguage)
+      : defaults.commitLanguage;
     return {
       active,
+      commitLanguage: lang,
       anthropicModel: s.anthropicModel ?? defaults.anthropicModel,
       cli,
       custom: Array.isArray(s.custom) ? s.custom : [],
@@ -120,6 +130,7 @@ type Sink = (text: string) => void;
 class AiStore {
   #saved = load();
   active = $state(this.#saved.active);
+  commitLanguage = $state<CommitLanguage>(this.#saved.commitLanguage);
   anthropicModel = $state(this.#saved.anthropicModel);
   cli = $state(this.#saved.cli);
   custom = $state<CustomProvider[]>(this.#saved.custom);
@@ -136,6 +147,7 @@ class AiStore {
   save() {
     const data: Saved = {
       active: this.active,
+      commitLanguage: this.commitLanguage,
       anthropicModel: this.anthropicModel,
       cli: $state.snapshot(this.cli),
       custom: $state.snapshot(this.custom),

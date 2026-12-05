@@ -1198,6 +1198,7 @@ pub async fn ai_list_models(id: String, base_url: String) -> Result<Vec<String>,
 /// A commit message for the staged changes; the text also streams as
 /// "ai-delta" events under `request_id`.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.
 pub async fn ai_commit_message<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     repo_path: String,
@@ -1205,12 +1206,19 @@ pub async fn ai_commit_message<R: tauri::Runtime>(
     provider: Provider,
     hint: Option<String>,
     paths: Option<Vec<String>>,
+    language: Option<String>,
+    allow_large: Option<bool>,
 ) -> Result<String, AppError> {
     let task = blocking(move || {
+        let paths = paths.unwrap_or_default();
         crate::ai::commit_task(
             &PathBuf::from(repo_path),
-            hint.as_deref(),
-            &paths.unwrap_or_default(),
+            &crate::ai::CommitOptions {
+                hint: hint.as_deref(),
+                paths: &paths,
+                language: language.as_deref(),
+                allow_large: allow_large.unwrap_or(false),
+            },
         )
     })
     .await?;
@@ -1226,9 +1234,15 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     request_id: String,
     provider: Provider,
     locale: Option<String>,
+    allow_large: Option<bool>,
 ) -> Result<String, AppError> {
     let task = blocking(move || {
-        crate::ai::explain_task(&PathBuf::from(repo_path), &oid, locale.as_deref())
+        crate::ai::explain_task(
+            &PathBuf::from(repo_path),
+            &oid,
+            locale.as_deref(),
+            allow_large.unwrap_or(false),
+        )
     })
     .await?;
     crate::ai::run(&app, &request_id, &provider, task).await

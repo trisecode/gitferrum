@@ -208,9 +208,23 @@ const COMMIT_SYSTEM: &str = "You write git commit messages for changes a develop
 Reply with the commit message only: no preamble, no quotes, no code fences. \
 The first line is a summary in the imperative mood of at most 72 characters. \
 When the change needs explaining, add a blank line and a short body, wrapped at 72 columns, \
-that says what changed and why; do not list every file. \
-Follow the conventions the repository's recent commit messages show \
-(prefixes such as Conventional Commits, language, capitalization).";
+that says what changed and why; do not list every file.";
+
+/// The commit-message instructions; `language` (a code such as "es")
+/// overrides the language the recent commits use.
+fn commit_system(language: Option<&str>) -> String {
+    match language.and_then(language_name) {
+        Some(name) => format!(
+            "{COMMIT_SYSTEM} Follow the conventions the repository's recent commit messages show \
+(prefixes such as Conventional Commits, capitalization), but write the message in {name}, \
+whatever language they use."
+        ),
+        None => format!(
+            "{COMMIT_SYSTEM} Follow the conventions the repository's recent commit messages show \
+(prefixes such as Conventional Commits, language, capitalization)."
+        ),
+    }
+}
 
 fn explain_system(language: &str) -> String {
     format!(
@@ -221,20 +235,33 @@ without restating the diff line by line. Write in {language}."
     )
 }
 
-fn language_name(locale: &str) -> &'static str {
-    match locale.split(['-', '_']).next().unwrap_or("") {
+fn language_name(locale: &str) -> Option<&'static str> {
+    Some(match locale.split(['-', '_']).next().unwrap_or("") {
+        "en" => "English",
         "es" => "Spanish",
         "pt" => "Portuguese",
-        _ => "English",
-    }
+        "fr" => "French",
+        "de" => "German",
+        "it" => "Italian",
+        _ => return None,
+    })
 }
 
-fn check_size(text: &str) -> Result<(), AppError> {
+/// Past this much, the user is asked before the diff is sent (about 30k
+/// tokens: a big share of a subscription's limits, or of an API bill).
+const WARN_INPUT_BYTES: usize = 120_000;
+
+/// Refuses what no model takes; asks about what is merely large
+/// ("ai-diff-large: <bytes>") unless `allow_large`.
+fn check_size(text: &str, allow_large: bool) -> Result<(), AppError> {
     if text.len() > MAX_INPUT_BYTES {
         return Err(ai_err(
             "ai-diff-too-large",
             format!("{} KB of changes", text.len() / 1024),
         ));
+    }
+    if text.len() > WARN_INPUT_BYTES && !allow_large {
+        return Err(ai_err("ai-diff-large", text.len().to_string()));
     }
     Ok(())
 }
@@ -309,6 +336,7 @@ pub fn commit_message_prompt(
     repo: &Path,
     hint: Option<&str>,
     paths: &[String],
+    allow_large: bool,
 ) -> Result<String, AppError> {
     let tmp = if paths.is_empty() {
         None
@@ -326,7 +354,7 @@ pub fn commit_message_prompt(
     }
     let diff = git_index(repo, index, &args)?;
     drop(tmp);
-    check_size(&diff)?;
+    check_size(&diff, allow_large)?;
     let branch = git_ok(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     // An unborn branch has no log.
     let recent =
@@ -345,7 +373,7 @@ pub fn commit_message_prompt(
     Ok(prompt)
 }
 
-pub fn explain_prompt(repo: &Path, oid: &str) -> Result<String, AppError> {
+pub fn explain_prompt(repo: &Path, oid: &str, allow_large: bool) -> Result<String, AppError> {
     if oid.starts_with('-') {
         return Err(AppError::Other("Invalid commit".into()));
     }
@@ -354,22 +382,39 @@ pub fn explain_prompt(repo: &Path, oid: &str) -> Result<String, AppError> {
     args.push(oid);
     args.push("--");
     let show = git_ok(repo, &args)?;
-    check_size(&show)?;
+    check_size(&show, allow_large)?;
     Ok(format!("<commit>\n{show}</commit>\nExplain this commit."))
 }
 
-pub fn commit_task(repo: &Path, hint: Option<&str>, paths: &[String]) -> Result<Task, AppError> {
+/// What the commit-message request needs besides the repository.
+#[derive(Default)]
+pub struct CommitOptions<'a> {
+    pub hint: Option<&'a str>,
+    /// Files the commit will stage besides the staged ones.
+    pub paths: &'a [String],
+    /// A language code; `None` follows the recent commits.
+    pub language: Option<&'a str>,
+    pub allow_large: bool,
+}
+
+pub fn commit_task(repo: &Path, o: &CommitOptions) -> Result<Task, AppError> {
     Ok(Task {
-        system: COMMIT_SYSTEM.into(),
-        prompt: commit_message_prompt(repo, hint, paths)?,
+        system: commit_system(o.language),
+        prompt: commit_message_prompt(repo, o.hint, o.paths, o.allow_large)?,
         short: true,
     })
 }
 
-pub fn explain_task(repo: &Path, oid: &str, locale: Option<&str>) -> Result<Task, AppError> {
+pub fn explain_task(
+    repo: &Path,
+    oid: &str,
+    locale: Option<&str>,
+    allow_large: bool,
+) -> Result<Task, AppError> {
+    let language = locale.and_then(language_name).unwrap_or("English");
     Ok(Task {
-        system: explain_system(language_name(locale.unwrap_or("en"))),
-        prompt: explain_prompt(repo, oid)?,
+        system: explain_system(language),
+        prompt: explain_prompt(repo, oid, allow_large)?,
         short: false,
     })
 }
@@ -554,17 +599,17 @@ mod tests {
         let repo = dir.path();
         commit_file(repo, "a.txt", "one\n", "feat: first");
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
-        let err = commit_message_prompt(repo, None, &[]).unwrap_err();
+        let err = commit_message_prompt(repo, None, &[], false).unwrap_err();
         assert!(err.to_string().starts_with("ai-nothing-staged"));
 
         git_run(repo, &["add", "a.txt"]);
-        let p = commit_message_prompt(repo, Some("closes #4"), &[]).unwrap();
+        let p = commit_message_prompt(repo, Some("closes #4"), &[], false).unwrap();
         assert!(p.contains("feat: first"));
         assert!(p.contains("+two"));
         assert!(p.contains("<developer_note>closes #4</developer_note>"));
-        let e = explain_prompt(repo, "HEAD").unwrap();
+        let e = explain_prompt(repo, "HEAD", false).unwrap();
         assert!(e.contains("feat: first"));
-        assert!(explain_prompt(repo, "--output=x").is_err());
+        assert!(explain_prompt(repo, "--output=x", false).is_err());
     }
 
     #[test]
@@ -582,7 +627,7 @@ mod tests {
         let before = git_ok(repo, &["status", "--porcelain"]).unwrap();
 
         let paths = ["a.txt", "new file.txt", "gone.txt"].map(String::from);
-        let p = commit_message_prompt(repo, None, &paths).unwrap();
+        let p = commit_message_prompt(repo, None, &paths, false).unwrap();
         assert!(p.contains("+two"));
         assert!(p.contains("+fresh"));
         assert!(p.contains("-bye"));
@@ -595,17 +640,38 @@ mod tests {
         // Works before the first commit too.
         let dir = new_repo();
         std::fs::write(dir.path().join("x.txt"), "x\n").unwrap();
-        let p = commit_message_prompt(dir.path(), None, &["x.txt".into()]).unwrap();
+        let p = commit_message_prompt(dir.path(), None, &["x.txt".into()], false).unwrap();
         assert!(p.contains("+x"));
     }
 
     #[test]
     fn refuses_diffs_too_large_instead_of_cutting_them() {
         let big = "x".repeat(MAX_INPUT_BYTES + 1);
-        assert!(check_size(&big)
+        assert!(check_size(&big, true)
             .unwrap_err()
             .to_string()
             .starts_with("ai-diff-too-large"));
+    }
+
+    #[test]
+    fn asks_before_sending_a_large_diff() {
+        let large = "x".repeat(WARN_INPUT_BYTES + 1);
+        let err = check_size(&large, false).unwrap_err().to_string();
+        assert_eq!(err, format!("ai-diff-large: {}", WARN_INPUT_BYTES + 1));
+        assert!(check_size(&large, true).is_ok());
+        assert!(check_size("small", false).is_ok());
+    }
+
+    #[test]
+    fn writes_the_commit_message_in_the_chosen_language() {
+        let auto = commit_system(None);
+        assert!(auto.contains("language, capitalization"));
+        let es = commit_system(Some("es"));
+        assert!(es.contains("write the message in Spanish"));
+        assert!(commit_system(Some("de-AT")).contains("in German"));
+        // An unknown code falls back to following the history.
+        assert_eq!(commit_system(Some("xx")), auto);
+        assert_eq!(language_name("pt-BR"), Some("Portuguese"));
     }
 
     #[test]

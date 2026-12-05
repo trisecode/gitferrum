@@ -121,6 +121,9 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 56 | Add provider → OpenRouter: paste a key, Load, pick a model, Test, then explain a commit. | Models load; Test answers; the explanation streams; the key is in the keychain under openrouter.ai. |
 | 57 | Add provider → Ollama with Ollama running (`ollama serve`, a pulled model): Load, Test, ✨. | Works with no key. |
 | 58 | Remove the active custom provider. | The Anthropic API becomes active; the ✨ tooltip names it. |
+| 59 | Settings → AI → Writing: set the commit message language to Español; click ✨ in a repo whose history is in English. | The message is written in Spanish. "Same as recent commits" goes back to the history's language. |
+| 60 | Change a file by a few thousand lines and click ✨. | A dialog asks before sending, with the size in KB and an estimate of tokens. Cancel sends nothing and leaves the box as it was; "Send anyway" writes the message. |
+| 61 | Point a CLI's Program path at a script that never prints anything (e.g. `sleep 600`) and click ✨. | After 3 minutes the request stops with a message to sign in, naming the CLI and its login command. ■ Stop still works before that. |
 
 ## Before merging into `main`
 

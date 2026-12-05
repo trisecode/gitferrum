@@ -1,5 +1,5 @@
 import { aiCommitMessage, aiExplainCommit, aiTest, type ProviderSpec } from "$lib/services/git";
-import { aiStore } from "$lib/stores/ai.svelte";
+import { aiStore, CLIS } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
 import { errorMessage } from "$lib/services/network";
@@ -10,6 +10,8 @@ const AI_CODES = [
   "ai-auth",
   "ai-nothing-staged",
   "ai-diff-too-large",
+  "ai-diff-large",
+  "ai-cli-timeout",
   "ai-refused",
   "ai-error",
   "ai-cli-missing",
@@ -51,6 +53,12 @@ export function aiErrorMessage(e: unknown, openSettings = true): string {
     case "ai-cli-missing":
       setup();
       return t.aiCliMissing(detail);
+    case "ai-cli-timeout": {
+      // detail: "<kind>:<seconds>"
+      const [kind, secs] = detail.split(":");
+      const cli = CLIS[kind as keyof typeof CLIS];
+      return t.aiCliTimeout(cli?.name ?? kind, Number(secs) || 0, cli?.login ?? "");
+    }
     case "ai-cli-failed":
       return `${t.aiCliFailed}\n${detail}`;
     case "ai-no-provider":
@@ -76,6 +84,48 @@ function activeSpec(): ProviderSpec {
   return spec;
 }
 
+/** About how many tokens a text of `bytes` takes (≈ 4 bytes a token). */
+export function estimateTokens(bytes: number): number {
+  return Math.round(bytes / 4);
+}
+
+/** Ask whether to send a large diff; false when the user declines. */
+function confirmLarge(bytes: number): Promise<boolean> {
+  const t = i18n.t;
+  return new Promise((resolve) => {
+    uiStore.confirmAction = {
+      title: t.aiLargeTitle,
+      message: t.aiLargeMessage(Math.round(bytes / 1024), estimateTokens(bytes), aiStore.label()),
+      confirmLabel: t.aiLargeSend,
+      run: async () => resolve(true),
+      cancel: () => resolve(false),
+    };
+  });
+}
+
+/**
+ * Run a request; if the backend says the input is large, ask the user
+ * and, on yes, run it again allowing it. A no rejects as cancelled.
+ */
+async function withSizeCheck<T>(run: (allowLarge: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await run(false);
+  } catch (e) {
+    const { code, detail } = parseAiError(e);
+    if (code !== "ai-diff-large") throw e;
+    if (!(await confirmLarge(Number(detail) || 0))) throw new Error("cancelled: large diff");
+    return run(true);
+  }
+}
+
+/** The language for commit messages: a code, or null to follow the history. */
+export function commitLanguage(): string | null {
+  const l = aiStore.commitLanguage;
+  if (l === "auto") return null;
+  if (l === "app") return i18n.locale;
+  return l;
+}
+
 /**
  * A message for what the commit will hold: the staged changes, plus
  * `paths` (files the commit stages first), which are not staged here.
@@ -88,7 +138,10 @@ export function generateCommitMessage(
   onId?: (id: string) => void,
 ): Promise<string> {
   const spec = activeSpec();
-  return aiStore.stream((id) => aiCommitMessage(repoPath, id, spec, hint, paths), onText, onId);
+  const language = commitLanguage();
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiCommitMessage(repoPath, id, spec, hint, paths, language, allowLarge), onText, onId),
+  );
 }
 
 export function explainCommit(
@@ -98,7 +151,9 @@ export function explainCommit(
   onId?: (id: string) => void,
 ): Promise<string> {
   const spec = activeSpec();
-  return aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale), onText, onId);
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale, allowLarge), onText, onId),
+  );
 }
 
 /** A tiny request to check a provider is set up. */

@@ -748,6 +748,18 @@ export default {
   aiModel: "Modelo",
   aiModelHint: "Opus es el más capaz; Sonnet y Haiku responden más rápido y cuestan menos.",
   aiStop: "Detener",
+  aiWriting: "Redacción",
+  aiWritingHint: "Cómo escribe el asistente lo que genera.",
+  aiCommitLanguage: "Idioma de los mensajes de commit",
+  aiCommitLanguageHint: "Las explicaciones de commits usan siempre el idioma de la app.",
+  aiLanguageAuto: "El de los commits recientes",
+  aiLanguageApp: (name: string) => `Idioma de la app (${name})`,
+  aiLargeTitle: "¿Enviar un diff grande?",
+  aiLargeMessage: (kb: number, tokens: number, name: string) =>
+    `Estos cambios ocupan ${kb} KB, unos ${tokens.toLocaleString()} tokens. Enviarlos a ${name} gasta buena parte de los límites de tu plan o de tu crédito de API.`,
+  aiLargeSend: "Enviar de todos modos",
+  aiCliTimeout: (name: string, secs: number, login: string) =>
+    `${name} no respondió en ${secs} s y se detuvo. Puede que esté esperando que inicies sesión: ejecuta "${login}" en una terminal.`,
   aiNothingStaged: "No hay cambios que describir.",
   aiDiffTooLarge: (size: string) => `Los cambios son demasiado grandes para enviarlos (${size}). Prepara menos archivos.`,
   aiNoCredentialHelper: "git no tiene un credential helper para guardar la clave. Configura credential.helper (p. ej. osxkeychain) o usa ANTHROPIC_API_KEY.",

@@ -65,6 +65,18 @@ describe("aiStore", () => {
     expect(ai.spec()).toEqual({ kind: "cli", cli: "antigravity", model: null, path: null });
   });
 
+  it("keeps the commit message language and drops unknown ones", async () => {
+    let ai = await freshStore();
+    expect(ai.commitLanguage).toBe("auto");
+    ai.commitLanguage = "es";
+    ai.save();
+    ai = await freshStore();
+    expect(ai.commitLanguage).toBe("es");
+    localStorage.setItem("gitferrum-ai", JSON.stringify({ active: "anthropic", commitLanguage: "klingon" }));
+    ai = await freshStore();
+    expect(ai.commitLanguage).toBe("auto");
+  });
+
   it("survives broken saved settings", async () => {
     localStorage.setItem("gitferrum-ai", "{not json");
     const ai = await freshStore();

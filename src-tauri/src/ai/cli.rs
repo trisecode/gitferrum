@@ -238,13 +238,29 @@ fn tail(s: &str, n: usize) -> String {
     s[start..].to_string()
 }
 
+/// How long a CLI may stay silent (nothing on stdout or stderr) before it
+/// counts as stuck: typically waiting for a sign-in that never comes.
+const IDLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(180);
+
 pub(super) async fn run(
     kind: CliKind,
     model: Option<&str>,
     path: Option<&str>,
     task: &Task,
     cancel: &Notify,
+    on_text: impl FnMut(&str),
+) -> Result<String, AppError> {
+    run_with_limit(kind, model, path, task, cancel, on_text, IDLE_LIMIT).await
+}
+
+async fn run_with_limit(
+    kind: CliKind,
+    model: Option<&str>,
+    path: Option<&str>,
+    task: &Task,
+    cancel: &Notify,
     mut on_text: impl FnMut(&str),
+    idle: std::time::Duration,
 ) -> Result<String, AppError> {
     let bin = resolve(kind, path).ok_or_else(|| ai_err("ai-cli-missing", kind.name()))?;
     let scratch = Scratch::new()?;
@@ -272,10 +288,20 @@ pub(super) async fn run(
         let _ = stdin.shutdown().await;
     });
     let mut stderr = child.stderr.take().expect("piped stderr");
+    // Output on stderr (progress, logs) also shows the CLI is alive.
+    let alive = std::sync::Arc::new(Notify::new());
+    let err_alive = alive.clone();
     let err_reader = tokio::spawn(async move {
-        let mut s = String::new();
-        let _ = stderr.read_to_string(&mut s).await;
-        s
+        let mut all = Vec::new();
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = stderr.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+            all.extend_from_slice(&buf[..n]);
+            err_alive.notify_one();
+        }
+        String::from_utf8_lossy(&all).to_string()
     });
 
     let mut lines = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
@@ -288,6 +314,14 @@ pub(super) async fn run(
             _ = cancel.notified() => {
                 let _ = child.kill().await;
                 return Err(ai_err("cancelled", "Cancelled"));
+            }
+            _ = alive.notified() => continue,
+            _ = tokio::time::sleep(idle) => {
+                let _ = child.kill().await;
+                return Err(ai_err(
+                    "ai-cli-timeout",
+                    format!("{}:{}", kind.id(), idle.as_secs()),
+                ));
             }
         };
         let Some(line) = line else { break };
@@ -591,6 +625,47 @@ printf 'feat: final\n' > "$out"
     }
 
     #[tokio::test]
+    async fn gives_up_on_a_cli_that_stays_silent() {
+        let dir = tempfile::tempdir().unwrap();
+        // Like a CLI waiting for a sign-in: it never answers.
+        let bin = fake(dir.path(), "agy", "cat > /dev/null\nsleep 30\n");
+        let started = std::time::Instant::now();
+        let err = run_with_limit(
+            CliKind::Antigravity,
+            None,
+            Some(&bin),
+            &task(),
+            &Notify::new(),
+            |_| {},
+            std::time::Duration::from_millis(500),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.starts_with("ai-cli-timeout: antigravity:"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+
+        // Output on stderr keeps a slow CLI going.
+        let bin = fake(
+            dir.path(),
+            "codex",
+            "cat > /dev/null\nfor i in 1 2 3 4; do echo working >&2; sleep 0.3; done\nprintf '%s\\n' done\n",
+        );
+        let text = run_with_limit(
+            CliKind::Codex,
+            None,
+            Some(&bin),
+            &task(),
+            &Notify::new(),
+            |_| {},
+            std::time::Duration::from_millis(700),
+        )
+        .await
+        .unwrap();
+        assert_eq!(text.trim(), "done");
+    }
+
+    #[tokio::test]
     async fn detects_installed_tools() {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake(dir.path(), "codex", "echo 'codex-cli 1.2.3'\n");
@@ -656,7 +731,7 @@ printf 'feat: final\n' > "$out"
         )
         .unwrap();
         git(&["add", "."]);
-        let task = crate::ai::commit_task(dir.path(), None, &[]).unwrap();
+        let task = crate::ai::commit_task(dir.path(), &Default::default()).unwrap();
         let msg = run(kind, None, None, &task, &Notify::new(), |_| {})
             .await
             .unwrap();
