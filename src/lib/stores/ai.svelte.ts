@@ -33,12 +33,12 @@ export const CLIS: Record<CliKind, { name: string; plan: string; login: string; 
     install: "https://developers.openai.com/codex/cli",
     models: [],
   },
-  gemini: {
-    name: "Gemini CLI",
-    plan: "Google AI Pro / Ultra",
-    login: "gemini",
-    install: "https://geminicli.com",
-    models: ["pro", "flash", "flash-lite"],
+  antigravity: {
+    name: "Antigravity CLI",
+    plan: "Google AI (Gemini)",
+    login: "agy",
+    install: "https://antigravity.google/docs/getting-started/",
+    models: ["gemini-4-hydrogen-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "gemini-4-neon-high", "gemini-3.8-flash-high"],
   },
 };
 export const CLI_KINDS = Object.keys(CLIS) as CliKind[];
@@ -76,17 +76,25 @@ function load(): Saved {
   const defaults: Saved = {
     active: "anthropic",
     anthropicModel: localStorage.getItem("gitferrum-ai-model") ?? ANTHROPIC_MODELS[0].id,
-    cli: { claude: { model: "", path: "" }, codex: { model: "", path: "" }, gemini: { model: "", path: "" } },
+    cli: { claude: { model: "", path: "" }, codex: { model: "", path: "" }, antigravity: { model: "", path: "" } },
     custom: [],
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
     const s = JSON.parse(raw) as Partial<Saved>;
+    // Gemini CLI gave way to Antigravity CLI; other unknown tools are dropped.
+    let active = typeof s.active === "string" ? s.active : defaults.active;
+    if (active === "cli:gemini") active = "cli:antigravity";
+    const cli = { ...defaults.cli };
+    for (const k of Object.keys(cli) as CliKind[]) {
+      const c = s.cli?.[k];
+      if (c && typeof c.model === "string" && typeof c.path === "string") cli[k] = { model: c.model, path: c.path };
+    }
     return {
-      active: typeof s.active === "string" ? s.active : defaults.active,
+      active,
       anthropicModel: s.anthropicModel ?? defaults.anthropicModel,
-      cli: { ...defaults.cli, ...(s.cli ?? {}) },
+      cli,
       custom: Array.isArray(s.custom) ? s.custom : [],
     };
   } catch {

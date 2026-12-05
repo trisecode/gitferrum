@@ -569,7 +569,7 @@ export async function terminalClose(id: number): Promise<void> {
 
 // ─── AI ───
 
-export type CliKind = "claude" | "codex" | "gemini";
+export type CliKind = "claude" | "codex" | "antigravity";
 
 /** Where a request goes (see the backend's `ai::Provider`). */
 export type ProviderSpec =

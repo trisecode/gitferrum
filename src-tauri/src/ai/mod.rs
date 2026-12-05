@@ -3,7 +3,7 @@
 //!
 //! - the Anthropic API, with an API key ([`anthropic`]);
 //! - a subscription, through the provider's own CLI: Claude Code, Codex,
-//!   Gemini CLI ([`cli`]);
+//!   Antigravity CLI ([`cli`]);
 //! - any OpenAI-compatible API the user adds: OpenAI, OpenRouter, Groq,
 //!   Ollama, LM Studio… ([`openai`]).
 //!

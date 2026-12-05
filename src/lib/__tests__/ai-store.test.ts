@@ -26,8 +26,14 @@ describe("aiStore", () => {
     const ai = await freshStore();
     ai.setActive("cli:codex");
     expect(ai.spec()).toEqual({ kind: "cli", cli: "codex", model: null, path: null });
-    ai.cli = { ...ai.cli, gemini: { model: " flash ", path: "/opt/gemini" } };
-    expect(ai.spec("cli:gemini")).toEqual({ kind: "cli", cli: "gemini", model: "flash", path: "/opt/gemini" });
+    ai.cli = { ...ai.cli, antigravity: { model: " gemini-4-neon-high ", path: "/opt/agy" } };
+    expect(ai.spec("cli:antigravity")).toEqual({
+      kind: "cli",
+      cli: "antigravity",
+      model: "gemini-4-neon-high",
+      path: "/opt/agy",
+    });
+    expect(ai.label("cli:antigravity")).toBe("Antigravity CLI");
     expect(ai.spec("cli:unknown")).toBeNull();
     expect(ai.label("cli:claude")).toBe("Claude Code");
   });
@@ -46,6 +52,17 @@ describe("aiStore", () => {
     ai.removeCustom(p.id);
     expect(ai.active).toBe("anthropic");
     expect(ai.spec(`openai:${p.id}`)).toBeNull();
+  });
+
+  it("moves a saved Gemini CLI choice to Antigravity CLI", async () => {
+    localStorage.setItem(
+      "gitferrum-ai",
+      JSON.stringify({ active: "cli:gemini", cli: { gemini: { model: "flash", path: "" } }, custom: [] }),
+    );
+    const ai = await freshStore();
+    expect(ai.active).toBe("cli:antigravity");
+    expect(Object.keys(ai.cli).sort()).toEqual(["antigravity", "claude", "codex"]);
+    expect(ai.spec()).toEqual({ kind: "cli", cli: "antigravity", model: null, path: null });
   });
 
   it("survives broken saved settings", async () => {

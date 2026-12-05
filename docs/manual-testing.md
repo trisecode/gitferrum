@@ -114,7 +114,7 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 50 | A repository with 100k+ commits: open it, scroll fast to the bottom, edit a file. | Rows within ~1 s; scrolling stays smooth; saving a file does not reload or flicker the graph. |
 | 51 | Open a single file diff of 10k+ changed lines. | It shows within a fraction of a second with "Show all N lines"; clicking it renders the rest. |
 | 52 | Settings → AI → Subscriptions with Claude Code installed and signed in (`claude` → `/login`): choose it, Test, then ✨ on a staged change. | Detected with its version; Test answers; the message streams in. No API key is used. |
-| 53 | Same with Codex (`codex login`, ChatGPT plan) and Gemini CLI (`gemini`, Google sign-in). | Each works; a model typed in the Model field is used (e.g. `flash` for Gemini). |
+| 53 | Same with Codex (`codex login`, ChatGPT plan) and Antigravity CLI (`agy`, Google sign-in). | Each works; a model typed in the Model field is used (e.g. `gemini-4-hydrogen-low` for Antigravity, see `agy models`). |
 | 54 | Sign out of Claude Code (`claude` → `/logout`), then ✨. | A message says the CLI failed and to check the sign-in. |
 | 55 | Uninstall or rename a CLI, Detect again; then set Program path to it. | "Not found" with an install link; with the path it is found again. |
 | 56 | Add provider → OpenRouter: paste a key, Load, pick a model, Test, then explain a commit. | Models load; Test answers; the explanation streams; the key is in the keychain under openrouter.ai. |

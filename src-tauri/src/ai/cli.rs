@@ -1,6 +1,6 @@
 //! Assistants used through their own command-line tools, signed in with the
 //! user's subscription: Claude Code (`claude`), OpenAI Codex (`codex`) and
-//! Gemini CLI (`gemini`). Nothing is stored by the app: each tool keeps its
+//! Google's Antigravity CLI (`agy`). Nothing is stored by the app: each tool keeps its
 //! own sign-in.
 //!
 //! They run without tools that act, in an empty temporary folder, with the
@@ -22,17 +22,26 @@ use tokio::sync::Notify;
 pub enum CliKind {
     Claude,
     Codex,
-    Gemini,
+    Antigravity,
 }
 
 impl CliKind {
-    pub const ALL: [CliKind; 3] = [CliKind::Claude, CliKind::Codex, CliKind::Gemini];
+    pub const ALL: [CliKind; 3] = [CliKind::Claude, CliKind::Codex, CliKind::Antigravity];
+
+    /// The id the app uses (as serialized).
+    fn id(self) -> &'static str {
+        match self {
+            CliKind::Claude => "claude",
+            CliKind::Codex => "codex",
+            CliKind::Antigravity => "antigravity",
+        }
+    }
 
     fn binary(self) -> &'static str {
         match self {
             CliKind::Claude => "claude",
             CliKind::Codex => "codex",
-            CliKind::Gemini => "gemini",
+            CliKind::Antigravity => "agy",
         }
     }
 
@@ -40,7 +49,7 @@ impl CliKind {
         match self {
             CliKind::Claude => "Claude Code",
             CliKind::Codex => "Codex",
-            CliKind::Gemini => "Gemini CLI",
+            CliKind::Antigravity => "Antigravity CLI",
         }
     }
 }
@@ -84,7 +93,7 @@ pub struct CliInfo {
 pub async fn detect(paths: &std::collections::HashMap<String, String>) -> Vec<CliInfo> {
     let mut out = Vec::new();
     for kind in CliKind::ALL {
-        let custom = paths.get(kind.binary()).map(String::as_str);
+        let custom = paths.get(kind.id()).map(String::as_str);
         let Some(bin) = resolve(kind, custom) else {
             out.push(CliInfo {
                 cli: kind,
@@ -150,25 +159,34 @@ fn args(kind: CliKind, model: Option<&str>, system: &str, last_message: &Path) -
         .into_iter()
         .chain([last_message.display().to_string()])
         .collect(),
-        CliKind::Gemini => [
-            "-p",
-            "Follow the instructions above and reply now.",
+        // The prompt comes as one NDJSON message on stdin; terminal
+        // restrictions on, and in headless mode any tool that needs
+        // approval is refused.
+        CliKind::Antigravity => [
+            "--input-format",
+            "stream-json",
             "--output-format",
-            "text",
+            "stream-json",
+            "--sandbox",
+            "--disable-slash-commands",
         ]
         .map(str::to_string)
         .to_vec(),
     };
     if let Some(m) = model.map(str::trim).filter(|m| !m.is_empty()) {
         a.push(
-            if kind == CliKind::Claude {
-                "--model"
-            } else {
+            if kind == CliKind::Codex {
                 "-m"
+            } else {
+                "--model"
             }
             .into(),
         );
         a.push(m.into());
+    }
+    if kind == CliKind::Antigravity {
+        // Print mode; the prompt itself is on stdin.
+        a.extend(["-p".into(), String::new()]);
     }
     if kind == CliKind::Codex {
         // The prompt comes from stdin.
@@ -181,7 +199,14 @@ fn stdin_text(kind: CliKind, task: &Task) -> String {
     match kind {
         // Claude Code takes the system prompt as a flag.
         CliKind::Claude => task.prompt.clone(),
-        _ => format!("{}\n\n{}", task.system, task.prompt),
+        CliKind::Antigravity => {
+            let content = format!("{}\n\n{}", task.system, task.prompt);
+            format!(
+                "{}\n",
+                serde_json::json!({ "event": "user", "message": { "content": content } })
+            )
+        }
+        CliKind::Codex => format!("{}\n\n{}", task.system, task.prompt),
     }
 }
 
@@ -286,6 +311,35 @@ pub(super) async fn run(
                 }
                 _ => {}
             }
+        } else if kind == CliKind::Antigravity {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                continue;
+            };
+            match v["event"].as_str() {
+                Some("step_update") => {
+                    let step = &v["step_update"];
+                    if step["step_type"] == "agent_response" {
+                        if let Some(t) = step["text_delta"].as_str().filter(|t| !t.is_empty()) {
+                            on_text(t);
+                            text += t;
+                        }
+                    }
+                }
+                Some("result") => {
+                    let r = &v["result"];
+                    result = Some(if r["status"] == "SUCCESS" {
+                        Ok(r["response"].as_str().unwrap_or_default().to_string())
+                    } else {
+                        Err(r["error"]
+                            .as_str()
+                            .filter(|e| !e.is_empty())
+                            .or(r["status"].as_str())
+                            .unwrap_or("failed")
+                            .to_string())
+                    });
+                }
+                _ => {}
+            }
         } else {
             let piece = format!("{line}\n");
             on_text(&piece);
@@ -350,9 +404,21 @@ mod tests {
         assert!(a
             .windows(2)
             .any(|w| w == ["--output-last-message", "/x/last"]));
-        let a = args(CliKind::Gemini, Some("flash"), "S", Path::new("/x"));
-        assert!(a.ends_with(&["-m".into(), "flash".into()]));
-        assert_eq!(stdin_text(CliKind::Gemini, &task()), "SYS\n\nPROMPT");
+        let a = args(
+            CliKind::Antigravity,
+            Some("gemini-4-neon-high"),
+            "S",
+            Path::new("/x"),
+        );
+        assert!(a.windows(2).any(|w| w == ["--input-format", "stream-json"]));
+        assert!(a.windows(2).any(|w| w == ["--model", "gemini-4-neon-high"]));
+        // -p takes a value: an empty one, last, so it can't swallow a flag.
+        assert!(a.ends_with(&["-p".into(), String::new()]));
+        let line: serde_json::Value =
+            serde_json::from_str(stdin_text(CliKind::Antigravity, &task()).trim()).unwrap();
+        assert_eq!(line["event"], "user");
+        assert_eq!(line["message"]["content"], "SYS\n\nPROMPT");
+        assert_eq!(stdin_text(CliKind::Codex, &task()), "SYS\n\nPROMPT");
         assert_eq!(stdin_text(CliKind::Claude, &task()), "PROMPT");
     }
 
@@ -407,16 +473,70 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"fix: typo
         assert_eq!(err.to_string(), "ai-cli-failed: Claude Code: Not logged in");
 
         let err = run(
-            CliKind::Gemini,
+            CliKind::Antigravity,
             None,
-            Some("/nonexistent/gemini"),
+            Some("/nonexistent/agy"),
             &task(),
             &Notify::new(),
             |_| {},
         )
         .await
         .unwrap_err();
-        assert_eq!(err.to_string(), "ai-cli-missing: Gemini CLI");
+        assert_eq!(err.to_string(), "ai-cli-missing: Antigravity CLI");
+    }
+
+    #[tokio::test]
+    async fn streams_antigravity_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("stdin.txt");
+        // Lines as agy 1.5 prints them.
+        let script = format!(
+            r#"cat > "{}"
+printf '%s\n' '{{"event":"init","conversation_id":"c","init":{{"cwd":"/tmp","permission_mode":"request-review"}}}}'
+printf '%s\n' '{{"event":"step_update","step_update":{{"step_index":0,"state":"DONE","step_type":"user_input"}}}}'
+printf '%s\n' '{{"event":"step_update","step_update":{{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"fix: typo"}}}}'
+printf '%s\n' '{{"event":"step_update","step_update":{{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"\n"}}}}'
+printf '%s\n' '{{"event":"result","result":{{"status":"SUCCESS","response":"fix: typo\n","num_turns":1}}}}'
+"#,
+            log.display()
+        );
+        let bin = fake(dir.path(), "agy", &script);
+        let mut pieces = Vec::new();
+        let text = run(
+            CliKind::Antigravity,
+            None,
+            Some(&bin),
+            &task(),
+            &Notify::new(),
+            |t| pieces.push(t.to_string()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(text.trim(), "fix: typo");
+        assert_eq!(pieces, ["fix: typo", "\n"]);
+        let sent: serde_json::Value =
+            serde_json::from_str(std::fs::read_to_string(log).unwrap().trim()).unwrap();
+        assert_eq!(sent["message"]["content"], "SYS\n\nPROMPT");
+
+        let bin = fake(
+            dir.path(),
+            "agy2",
+            "cat >/dev/null\nprintf '%s\\n' '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"response\":\"\",\"error\":\"authentication required\"}}'\nexit 1\n",
+        );
+        let err = run(
+            CliKind::Antigravity,
+            None,
+            Some(&bin),
+            &task(),
+            &Notify::new(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "ai-cli-failed: Antigravity CLI: authentication required"
+        );
     }
 
     #[tokio::test]
@@ -448,11 +568,7 @@ printf 'feat: final\n' > "$out"
     #[tokio::test]
     async fn cancels_a_running_tool() {
         let dir = tempfile::tempdir().unwrap();
-        let bin = fake(
-            dir.path(),
-            "gemini",
-            "cat >/dev/null\necho start\nsleep 30\n",
-        );
+        let bin = fake(dir.path(), "agy", "cat >/dev/null\necho start\nsleep 30\n");
         let cancel = std::sync::Arc::new(Notify::new());
         let c = cancel.clone();
         tokio::spawn(async move {
@@ -460,9 +576,16 @@ printf 'feat: final\n' > "$out"
             c.notify_one();
         });
         let started = std::time::Instant::now();
-        let err = run(CliKind::Gemini, None, Some(&bin), &task(), &cancel, |_| {})
-            .await
-            .unwrap_err();
+        let err = run(
+            CliKind::Antigravity,
+            None,
+            Some(&bin),
+            &task(),
+            &cancel,
+            |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(err.to_string().starts_with("cancelled"));
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
@@ -480,13 +603,13 @@ printf 'feat: final\n' > "$out"
 
     /// Calls the real CLI on the user's own subscription. Run with
     /// `GF_REAL_CLI=claude cargo test real_cli -- --ignored --nocapture`
-    /// (or codex / gemini).
+    /// (or codex / antigravity).
     #[tokio::test]
     #[ignore]
     async fn real_cli_answers_and_writes_a_commit_message() {
         let kind = match std::env::var("GF_REAL_CLI").as_deref() {
             Ok("codex") => CliKind::Codex,
-            Ok("gemini") => CliKind::Gemini,
+            Ok("antigravity") => CliKind::Antigravity,
             Ok("claude") => CliKind::Claude,
             _ => return,
         };
