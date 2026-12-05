@@ -1,31 +1,207 @@
 import { listen } from "@tauri-apps/api/event";
-import { aiStatus, aiCancel, type AiStatus } from "$lib/services/git";
+import {
+  aiCancel,
+  aiDetectClis,
+  aiKeyStatus,
+  type CliInfo,
+  type CliKind,
+  type KeySlot,
+  type KeyStatus,
+  type ProviderSpec,
+} from "$lib/services/git";
 
-/** Models offered (the backend accepts the same list); the first is the default. */
-export const AI_MODELS = [
+/** Anthropic API models (the backend accepts the same list); the first is the default. */
+export const ANTHROPIC_MODELS = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
 ] as const;
 
+/** Assistants used through their own CLI and the user's subscription. */
+export const CLIS: Record<CliKind, { name: string; plan: string; login: string; install: string; models: string[] }> = {
+  claude: {
+    name: "Claude Code",
+    plan: "Claude Pro / Max",
+    login: "claude  →  /login",
+    install: "https://claude.com/claude-code",
+    models: ["sonnet", "opus", "haiku"],
+  },
+  codex: {
+    name: "Codex",
+    plan: "ChatGPT Plus / Pro",
+    login: "codex login",
+    install: "https://developers.openai.com/codex/cli",
+    models: [],
+  },
+  gemini: {
+    name: "Gemini CLI",
+    plan: "Google AI Pro / Ultra",
+    login: "gemini",
+    install: "https://geminicli.com",
+    models: ["pro", "flash", "flash-lite"],
+  },
+};
+export const CLI_KINDS = Object.keys(CLIS) as CliKind[];
+
+/** Starting points for an OpenAI-compatible provider. */
+export const OPENAI_PRESETS: { name: string; baseUrl: string; local?: boolean }[] = [
+  { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+  { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
+  { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
+  { name: "Mistral", baseUrl: "https://api.mistral.ai/v1" },
+  { name: "xAI", baseUrl: "https://api.x.ai/v1" },
+  { name: "Together", baseUrl: "https://api.together.xyz/v1" },
+  { name: "Ollama", baseUrl: "http://localhost:11434/v1", local: true },
+  { name: "LM Studio", baseUrl: "http://localhost:1234/v1", local: true },
+];
+
+export interface CustomProvider {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+}
+
+interface Saved {
+  active: string;
+  anthropicModel: string;
+  cli: Record<CliKind, { model: string; path: string }>;
+  custom: CustomProvider[];
+}
+
+const STORAGE_KEY = "gitferrum-ai";
+
+function load(): Saved {
+  const defaults: Saved = {
+    active: "anthropic",
+    anthropicModel: localStorage.getItem("gitferrum-ai-model") ?? ANTHROPIC_MODELS[0].id,
+    cli: { claude: { model: "", path: "" }, codex: { model: "", path: "" }, gemini: { model: "", path: "" } },
+    custom: [],
+  };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    const s = JSON.parse(raw) as Partial<Saved>;
+    return {
+      active: typeof s.active === "string" ? s.active : defaults.active,
+      anthropicModel: s.anthropicModel ?? defaults.anthropicModel,
+      cli: { ...defaults.cli, ...(s.cli ?? {}) },
+      custom: Array.isArray(s.custom) ? s.custom : [],
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+/** Provider ids: "anthropic", "cli:<kind>", "openai:<id>". */
+export function providerId(spec: { kind: "anthropic" } | { kind: "cli"; cli: CliKind } | { kind: "openai"; id: string }): string {
+  return spec.kind === "anthropic" ? "anthropic" : spec.kind === "cli" ? `cli:${spec.cli}` : `openai:${spec.id}`;
+}
+
+export function anthropicSlot(): KeySlot {
+  return { url: "https://api.anthropic.com", user: "api-key" };
+}
+
+export function customSlot(p: CustomProvider): KeySlot {
+  return { url: p.baseUrl, user: `gitferrum-ai-${p.id}` };
+}
+
 type Sink = (text: string) => void;
 
 class AiStore {
-  status = $state<AiStatus | null>(null);
-  model = $state(localStorage.getItem("gitferrum-ai-model") ?? AI_MODELS[0].id);
+  #saved = load();
+  active = $state(this.#saved.active);
+  anthropicModel = $state(this.#saved.anthropicModel);
+  cli = $state(this.#saved.cli);
+  custom = $state<CustomProvider[]>(this.#saved.custom);
+
+  /** Installed CLIs (null until detected). */
+  clis = $state<CliInfo[] | null>(null);
+  /** Key status per provider id. */
+  keys = $state<Record<string, KeyStatus>>({});
 
   #sinks = new Map<string, Sink>();
   #listening: Promise<void> | null = null;
   #next = 0;
 
-  setModel(model: string) {
-    this.model = model;
-    localStorage.setItem("gitferrum-ai-model", model);
+  save() {
+    const data: Saved = {
+      active: this.active,
+      anthropicModel: this.anthropicModel,
+      cli: $state.snapshot(this.cli),
+      custom: $state.snapshot(this.custom),
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }
 
-  async refresh(): Promise<AiStatus> {
-    this.status = await aiStatus().catch(() => ({ configured: false, source: null }));
-    return this.status;
+  setActive(id: string) {
+    this.active = id;
+    this.save();
+  }
+
+  /** The request target for a provider id (the active one by default). */
+  spec(id = this.active): ProviderSpec | null {
+    if (id === "anthropic") return { kind: "anthropic", model: this.anthropicModel };
+    if (id.startsWith("cli:")) {
+      const cli = id.slice(4) as CliKind;
+      if (!CLIS[cli]) return null;
+      const c = this.cli[cli];
+      return { kind: "cli", cli, model: c.model.trim() || null, path: c.path.trim() || null };
+    }
+    if (id.startsWith("openai:")) {
+      const p = this.custom.find((x) => x.id === id.slice(7));
+      return p ? { kind: "openai", id: p.id, baseUrl: p.baseUrl.trim(), model: p.model.trim() } : null;
+    }
+    return null;
+  }
+
+  /** A readable name for a provider id. */
+  label(id = this.active): string {
+    if (id === "anthropic") return "Anthropic API";
+    if (id.startsWith("cli:")) return CLIS[id.slice(4) as CliKind]?.name ?? id;
+    return this.custom.find((x) => `openai:${x.id}` === id)?.name ?? id;
+  }
+
+  async detect(): Promise<void> {
+    const paths: Record<string, string> = {};
+    for (const k of CLI_KINDS) if (this.cli[k].path.trim()) paths[k] = this.cli[k].path.trim();
+    this.clis = await aiDetectClis(paths).catch(() => []);
+  }
+
+  installed(kind: CliKind): CliInfo | null {
+    return this.clis?.find((c) => c.cli === kind && c.path) ?? null;
+  }
+
+  async refreshKey(id: string): Promise<void> {
+    const slot = this.slot(id);
+    if (!slot) return;
+    const status = await aiKeyStatus(slot).catch(() => ({ configured: false, source: null }) as KeyStatus);
+    this.keys = { ...this.keys, [id]: status };
+  }
+
+  slot(id: string): KeySlot | null {
+    if (id === "anthropic") return anthropicSlot();
+    const p = this.custom.find((x) => `openai:${x.id}` === id);
+    return p ? customSlot(p) : null;
+  }
+
+  addCustom(preset: { name: string; baseUrl: string }): CustomProvider {
+    const p: CustomProvider = { id: Math.random().toString(36).slice(2, 10), name: preset.name, baseUrl: preset.baseUrl, model: "" };
+    this.custom = [...this.custom, p];
+    this.save();
+    return p;
+  }
+
+  updateCustom(id: string, patch: Partial<Omit<CustomProvider, "id">>) {
+    this.custom = this.custom.map((p) => (p.id === id ? { ...p, ...patch } : p));
+    this.save();
+  }
+
+  removeCustom(id: string) {
+    this.custom = this.custom.filter((p) => p.id !== id);
+    if (this.active === `openai:${id}`) this.active = "anthropic";
+    this.save();
   }
 
   #listen(): Promise<void> {

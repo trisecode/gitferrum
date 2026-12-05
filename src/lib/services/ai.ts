@@ -1,4 +1,4 @@
-import { aiCommitMessage, aiExplainCommit } from "$lib/services/git";
+import { aiCommitMessage, aiExplainCommit, aiTest, type ProviderSpec } from "$lib/services/git";
 import { aiStore } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
@@ -12,6 +12,9 @@ const AI_CODES = [
   "ai-diff-too-large",
   "ai-refused",
   "ai-error",
+  "ai-cli-missing",
+  "ai-cli-failed",
+  "ai-no-provider",
   "no-credential-helper",
 ] as const;
 export type AiErrorCode = (typeof AI_CODES)[number];
@@ -27,16 +30,17 @@ export function isCancelled(e: unknown): boolean {
   return String(e instanceof Error ? e.message : e).startsWith("cancelled:");
 }
 
-/** A readable message; opens Settings → AI when the key is what's missing. */
-export function aiErrorMessage(e: unknown): string {
+/** A readable message; opens Settings → AI when the setup is what's missing. */
+export function aiErrorMessage(e: unknown, openSettings = true): string {
   const { code, detail } = parseAiError(e);
   const t = i18n.t;
+  const setup = () => openSettings && openAiSettings();
   switch (code) {
     case "ai-key-required":
-      openAiSettings();
+      setup();
       return t.aiKeyRequired;
     case "ai-auth":
-      openAiSettings();
+      setup();
       return `${t.aiKeyRejected}\n${detail}`;
     case "ai-nothing-staged":
       return t.aiNothingStaged;
@@ -44,6 +48,14 @@ export function aiErrorMessage(e: unknown): string {
       return t.aiDiffTooLarge(detail);
     case "ai-refused":
       return t.aiRefused;
+    case "ai-cli-missing":
+      setup();
+      return t.aiCliMissing(detail);
+    case "ai-cli-failed":
+      return `${t.aiCliFailed}\n${detail}`;
+    case "ai-no-provider":
+      setup();
+      return t.aiNoProvider;
     case "no-credential-helper":
       return t.aiNoCredentialHelper;
     case "ai-error":
@@ -58,13 +70,20 @@ export function openAiSettings() {
   uiStore.settingsOpen = true;
 }
 
+function activeSpec(): ProviderSpec {
+  const spec = aiStore.spec();
+  if (!spec) throw new Error("ai-no-provider: none");
+  return spec;
+}
+
 export function generateCommitMessage(
   repoPath: string,
   hint: string | null,
   onText: (text: string) => void,
   onId?: (id: string) => void,
 ): Promise<string> {
-  return aiStore.stream((id) => aiCommitMessage(repoPath, id, aiStore.model, hint), onText, onId);
+  const spec = activeSpec();
+  return aiStore.stream((id) => aiCommitMessage(repoPath, id, spec, hint), onText, onId);
 }
 
 export function explainCommit(
@@ -73,5 +92,11 @@ export function explainCommit(
   onText: (text: string) => void,
   onId?: (id: string) => void,
 ): Promise<string> {
-  return aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, aiStore.model, i18n.locale), onText, onId);
+  const spec = activeSpec();
+  return aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale), onText, onId);
+}
+
+/** A tiny request to check a provider is set up. */
+export function testProvider(spec: ProviderSpec, onId?: (id: string) => void): Promise<string> {
+  return aiStore.stream((id) => aiTest(id, spec), () => {}, onId);
 }

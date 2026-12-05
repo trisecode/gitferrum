@@ -453,8 +453,8 @@
           onclick={handleGenerate}
           disabled={staged.length === 0 || isAmend}
           data-ai-generate
-          title={staged.length === 0 ? i18n.t.aiStageFirst : i18n.t.aiGenerateMessage}
-          aria-label={i18n.t.aiGenerateMessage}
+          title={staged.length === 0 ? i18n.t.aiStageFirst(aiStore.label()) : i18n.t.aiGenerateMessage(aiStore.label())}
+          aria-label={i18n.t.aiGenerateMessage(aiStore.label())}
           class="absolute right-1.5 top-1.5 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-muted"
         ><Sparkles size={12} /></button>
       {/if}

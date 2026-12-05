@@ -116,11 +116,14 @@ macro_rules! app_commands {
             crate::commands::terminal_write,
             crate::commands::terminal_resize,
             crate::commands::terminal_close,
-            crate::commands::ai_status,
+            crate::commands::ai_key_status,
             crate::commands::ai_set_key,
             crate::commands::ai_clear_key,
+            crate::commands::ai_detect_clis,
+            crate::commands::ai_list_models,
             crate::commands::ai_commit_message,
             crate::commands::ai_explain_commit,
+            crate::commands::ai_test,
             crate::commands::ai_cancel,
         ]
     };

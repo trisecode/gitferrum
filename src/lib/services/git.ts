@@ -567,44 +567,77 @@ export async function terminalClose(id: number): Promise<void> {
   return invoke("terminal_close", { id });
 }
 
-// ─── AI (Claude) ───
+// ─── AI ───
 
-export interface AiStatus {
+export type CliKind = "claude" | "codex" | "gemini";
+
+/** Where a request goes (see the backend's `ai::Provider`). */
+export type ProviderSpec =
+  | { kind: "anthropic"; model: string }
+  | { kind: "cli"; cli: CliKind; model: string | null; path: string | null }
+  | { kind: "openai"; id: string; baseUrl: string; model: string };
+
+/** Where an API key is kept: the API's URL and our own user name. */
+export interface KeySlot {
+  url: string;
+  user: string;
+}
+
+export interface KeyStatus {
   configured: boolean;
   /** "store" (git credential store / keychain) or "env" (ANTHROPIC_API_KEY). */
   source: "store" | "env" | null;
 }
 
-export async function aiStatus(): Promise<AiStatus> {
-  return invoke<AiStatus>("ai_status");
+export interface CliInfo {
+  cli: CliKind;
+  path: string | null;
+  version: string | null;
 }
 
-export async function aiSetKey(key: string): Promise<void> {
-  return invoke("ai_set_key", { key });
+export async function aiKeyStatus(slot: KeySlot): Promise<KeyStatus> {
+  return invoke<KeyStatus>("ai_key_status", { slot });
 }
 
-export async function aiClearKey(): Promise<void> {
-  return invoke("ai_clear_key");
+export async function aiSetKey(slot: KeySlot, key: string): Promise<void> {
+  return invoke("ai_set_key", { slot, key });
+}
+
+export async function aiClearKey(slot: KeySlot): Promise<void> {
+  return invoke("ai_clear_key", { slot });
+}
+
+/** Installed assistant CLIs; `paths` are custom locations by binary name. */
+export async function aiDetectClis(paths: Record<string, string>): Promise<CliInfo[]> {
+  return invoke<CliInfo[]>("ai_detect_clis", { paths });
+}
+
+export async function aiListModels(id: string, baseUrl: string): Promise<string[]> {
+  return invoke<string[]>("ai_list_models", { id, baseUrl });
 }
 
 /** Text also streams as "ai-delta" events `{id, text}` for `requestId`. */
 export async function aiCommitMessage(
   repoPath: string,
   requestId: string,
-  model: string,
+  provider: ProviderSpec,
   hint: string | null,
 ): Promise<string> {
-  return invoke<string>("ai_commit_message", { repoPath, requestId, model, hint });
+  return invoke<string>("ai_commit_message", { repoPath, requestId, provider, hint });
 }
 
 export async function aiExplainCommit(
   repoPath: string,
   oid: string,
   requestId: string,
-  model: string,
+  provider: ProviderSpec,
   locale: string,
 ): Promise<string> {
-  return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, model, locale });
+  return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale });
+}
+
+export async function aiTest(requestId: string, provider: ProviderSpec): Promise<string> {
+  return invoke<string>("ai_test", { requestId, provider });
 }
 
 export async function aiCancel(requestId: string): Promise<void> {

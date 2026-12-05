@@ -173,12 +173,12 @@
         onclick={explain}
         data-ai-explain
         class="flex items-center gap-1.5 rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-bg-hover hover:text-accent"
-      ><Sparkles size={12} /> {i18n.t.aiExplainCommit}</button>
+      ><Sparkles size={12} /> {i18n.t.aiExplainCommit(aiStore.label())}</button>
     {:else}
       <div class="rounded border border-border bg-bg-primary/40 p-2">
         <div class="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
           <Sparkles size={11} class="text-accent" />
-          {i18n.t.aiExplanation}
+          {aiStore.label()}
           {#if explanation.running !== null}
             <Loader2 size={11} class="animate-spin" />
             <button

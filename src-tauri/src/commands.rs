@@ -1163,25 +1163,36 @@ pub async fn terminal_close(
     Ok(())
 }
 
-// ─── AI (Claude) ───
+// ─── AI ───
+
+use crate::ai::{KeySlot, Provider};
 
 #[tauri::command]
-pub async fn ai_status() -> Result<crate::ai::AiStatus, AppError> {
-    blocking(|| Ok(crate::ai::status())).await
+pub async fn ai_key_status(slot: KeySlot) -> Result<crate::ai::KeyStatus, AppError> {
+    blocking(move || Ok(crate::ai::key_status(&slot))).await
 }
 
 #[tauri::command]
-pub async fn ai_set_key(key: String) -> Result<(), AppError> {
-    blocking(move || crate::ai::set_key(&key)).await
+pub async fn ai_set_key(slot: KeySlot, key: String) -> Result<(), AppError> {
+    blocking(move || crate::ai::set_key(&slot, &key)).await
 }
 
 #[tauri::command]
-pub async fn ai_clear_key() -> Result<(), AppError> {
-    blocking(|| {
-        crate::ai::clear_key();
-        Ok(())
-    })
-    .await
+pub async fn ai_clear_key(slot: KeySlot) -> Result<(), AppError> {
+    blocking(move || crate::ai::clear_key(&slot)).await
+}
+
+/// Installed assistant CLIs (`paths`: custom locations by binary name).
+#[tauri::command]
+pub async fn ai_detect_clis(
+    paths: Option<std::collections::HashMap<String, String>>,
+) -> Result<Vec<crate::ai::cli::CliInfo>, AppError> {
+    Ok(crate::ai::cli::detect(&paths.unwrap_or_default()).await)
+}
+
+#[tauri::command]
+pub async fn ai_list_models(id: String, base_url: String) -> Result<Vec<String>, AppError> {
+    crate::ai::list_models(&id, &base_url).await
 }
 
 /// A commit message for the staged changes; the text also streams as
@@ -1191,14 +1202,12 @@ pub async fn ai_commit_message<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     repo_path: String,
     request_id: String,
-    model: Option<String>,
+    provider: Provider,
     hint: Option<String>,
 ) -> Result<String, AppError> {
-    let req = blocking(move || {
-        crate::ai::commit_request(&PathBuf::from(repo_path), model.as_deref(), hint.as_deref())
-    })
-    .await?;
-    let text = crate::ai::run(&app, &request_id, req).await?;
+    let task = blocking(move || crate::ai::commit_task(&PathBuf::from(repo_path), hint.as_deref()))
+        .await?;
+    let text = crate::ai::run(&app, &request_id, &provider, task).await?;
     Ok(crate::ai::clean_message(&text))
 }
 
@@ -1208,19 +1217,24 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     repo_path: String,
     oid: String,
     request_id: String,
-    model: Option<String>,
+    provider: Provider,
     locale: Option<String>,
 ) -> Result<String, AppError> {
-    let req = blocking(move || {
-        crate::ai::explain_request(
-            &PathBuf::from(repo_path),
-            &oid,
-            model.as_deref(),
-            locale.as_deref(),
-        )
+    let task = blocking(move || {
+        crate::ai::explain_task(&PathBuf::from(repo_path), &oid, locale.as_deref())
     })
     .await?;
-    crate::ai::run(&app, &request_id, req).await
+    crate::ai::run(&app, &request_id, &provider, task).await
+}
+
+/// Send a tiny request to check a provider is set up.
+#[tauri::command]
+pub async fn ai_test<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    request_id: String,
+    provider: Provider,
+) -> Result<String, AppError> {
+    crate::ai::run(&app, &request_id, &provider, crate::ai::test_task()).await
 }
 
 #[tauri::command]

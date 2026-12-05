@@ -1,4 +1,7 @@
 import { createServer, type Server } from "node:http";
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, expect, commitRow } from "./helpers";
 import { AI_PORT } from "../playwright.config";
 
@@ -7,7 +10,13 @@ import { AI_PORT } from "../playwright.config";
  * (the e2e bridge sends requests to AI_PORT with the key "test-key").
  */
 
-type Seen = { key: string | undefined; version: string | undefined; body: Record<string, any> };
+type Seen = {
+  url: string | undefined;
+  key: string | undefined;
+  auth: string | undefined;
+  version: string | undefined;
+  body: Record<string, any>;
+};
 let server: Server;
 let seen: Seen[] = [];
 
@@ -33,10 +42,27 @@ test.beforeAll(async () => {
     req.on("end", () => {
       const body = raw ? JSON.parse(raw) : {};
       seen.push({
+        url: req.url,
         key: req.headers["x-api-key"] as string | undefined,
+        auth: req.headers["authorization"],
         version: req.headers["anthropic-version"] as string | undefined,
         body,
       });
+      // An OpenAI-compatible server under /compat/v1.
+      if (req.url === "/compat/v1/models") {
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ data: [{ id: "zeta-model" }, { id: "local-model" }] }));
+        return;
+      }
+      if (req.method === "POST" && req.url === "/compat/v1/chat/completions") {
+        const chunk = (content: string, finish: string | null) =>
+          `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`;
+        res
+          .writeHead(200, { "content-type": "text/event-stream" })
+          .end(chunk("docs: from ", null) + chunk("compat", "stop") + "data: [DONE]\n\n");
+        return;
+      }
       if (req.method !== "POST" || req.url !== "/v1/messages") {
         res.writeHead(404).end();
         return;
@@ -107,7 +133,7 @@ test("explains a commit with the model chosen in Settings", async ({ page, makeR
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.getByRole("button", { name: "AI" }).click();
   await expect(dialog.locator("[data-ai-key-status]")).toContainText("Key saved");
-  await dialog.getByLabel("Model").selectOption("claude-haiku-5-5");
+  await dialog.locator("#ai-model-anthropic").selectOption("claude-haiku-5-5");
   await dialog.getByRole("button", { name: "Close" }).click();
 
   await commitRow(page, "second").click();
@@ -127,7 +153,7 @@ test("explains a commit with the model chosen in Settings", async ({ page, makeR
   await expect(panel.locator("strong")).toHaveText("adds");
   expect(seen).toHaveLength(1);
 
-  await page.evaluate(() => localStorage.removeItem("gitferrum-ai-model"));
+  await page.evaluate(() => localStorage.removeItem("gitferrum-ai"));
 });
 
 test("shows a rejected key and opens the AI settings", async ({ page, makeRepo, openRepo }) => {
@@ -139,9 +165,97 @@ test("shows a rejected key and opens the AI settings", async ({ page, makeRepo, 
 
   await page.locator("[data-commit-message]").fill("draft");
   await page.locator("[data-ai-generate]").click();
-  await expect(page.getByText("The Anthropic API rejected the key.")).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Settings" }).getByLabel("Anthropic API key")).toBeVisible();
+  await expect(page.getByText("The provider rejected the API key.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Settings" }).locator("#ai-key-anthropic")).toBeVisible();
   // What was typed is kept.
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-commit-message]")).toHaveValue("draft");
+});
+
+test("uses a custom OpenAI-compatible provider", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "first");
+  repo.write("a.txt", "one\ntwo\n");
+  repo.git("add", "a.txt");
+  await openRepo(repo);
+
+  await page.keyboard.press("ControlOrMeta+,");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.locator('[data-settings-tab="ai"]').click();
+  await dialog.locator("[data-ai-add-provider]").click();
+  await dialog.getByRole("button", { name: "Other compatible server…" }).click();
+
+  const provider = dialog.locator('[data-ai-provider^="openai:"]');
+  await expect(provider.getByRole("radio")).toBeChecked();
+  const url = provider.getByLabel("Base URL");
+  await url.fill(`http://127.0.0.1:${AI_PORT}/compat/v1/`);
+  await url.blur();
+  await provider.getByRole("button", { name: "Load" }).click();
+  await expect(provider.locator("datalist option")).toHaveCount(2);
+  await provider.getByLabel("Model").fill("local-model");
+  await provider.getByLabel("Model").blur();
+  await provider.locator("[data-ai-test]").click();
+  await expect(provider.locator("[data-ai-test-result]")).toContainText("Works");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  const generate = page.locator("[data-ai-generate]");
+  await expect(generate).toHaveAttribute("aria-label", "Write message with Custom provider");
+  seen = [];
+  await generate.click();
+  await expect(page.locator("[data-commit-message]")).toHaveValue("docs: from compat");
+  expect(seen).toHaveLength(1);
+  expect(seen[0].url).toBe("/compat/v1/chat/completions");
+  // No key stored: nothing is sent.
+  expect(seen[0].auth).toBeUndefined();
+  expect(seen[0].body.model).toBe("local-model");
+  expect(seen[0].body.messages[1].content).toContain("+two");
+});
+
+test("uses a subscription through its CLI", async ({ page, makeRepo, openRepo }) => {
+  test.skip(process.platform === "win32", "shell script stand-in");
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gitferrum-cli-")));
+  const bin = join(dir, "claude");
+  const log = join(dir, "args.txt");
+  writeFileSync(
+    bin,
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi',
+      `echo "$@" > "${log}"`,
+      `cat > "${log}.stdin"`,
+      `echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"chore: "}}}'`,
+      `echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"from cli"}}}'`,
+      `echo '{"type":"result","is_error":false,"result":"chore: from cli"}'`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(bin, 0o755);
+  try {
+    const repo = makeRepo();
+    repo.commit("a.txt", "one\n", "first");
+    repo.write("a.txt", "one\ntwo\n");
+    repo.git("add", "a.txt");
+    await openRepo(repo);
+
+    await page.keyboard.press("ControlOrMeta+,");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.locator('[data-settings-tab="ai"]').click();
+    const claude = dialog.locator('[data-ai-provider="cli:claude"]');
+    await claude.getByRole("radio").check();
+    const path = claude.getByLabel("Program path");
+    await path.fill(bin);
+    await path.blur();
+    await expect(claude.locator('[data-cli-status="found"]')).toContainText("9.9.9");
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    seen = [];
+    await page.locator("[data-ai-generate]").click();
+    await expect(page.locator("[data-commit-message]")).toHaveValue("chore: from cli");
+    // Nothing went to an API.
+    expect(seen).toHaveLength(0);
+    expect(readFileSync(log, "utf8")).toContain("--no-session-persistence");
+    expect(readFileSync(`${log}.stdin`, "utf8")).toContain("+two");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
