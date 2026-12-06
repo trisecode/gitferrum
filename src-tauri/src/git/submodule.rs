@@ -55,7 +55,7 @@ pub fn list(repo_path: &Path) -> Result<Vec<Submodule>, AppError> {
     }
     let paths =
         gitmodules(repo_path, &["--get-regexp", r"^submodule\..*\.path$"]).unwrap_or_default();
-    let status = git_ok(repo_path, &["submodule", "status"])
+    let status = git_ok(repo_path, &["--no-optional-locks", "submodule", "status"])
         .map(|s| parse_status(&s))
         .unwrap_or_default();
 
@@ -80,7 +80,12 @@ pub fn list(repo_path: &Path) -> Result<Vec<Submodule>, AppError> {
         let dirty = st != "uninitialized"
             && git_ok(
                 &repo_path.join(path),
-                &["status", "--porcelain", "--ignore-submodules=dirty"],
+                &[
+                    "--no-optional-locks",
+                    "status",
+                    "--porcelain",
+                    "--ignore-submodules=dirty",
+                ],
             )
             .is_ok_and(|s| !s.trim().is_empty());
         out.push(Submodule {

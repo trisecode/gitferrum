@@ -17,42 +17,41 @@ pub fn checkout_remote_branch(repo_path: &Path, remote_branch: &str) -> Result<(
         .collect::<Vec<_>>()
         .join("/");
 
-    if local_name.is_empty() {
+    if local_name.is_empty() || local_name.starts_with('-') {
         return Err(AppError::Other(format!(
             "Invalid remote branch: {}",
             remote_branch
         )));
     }
 
-    let output = Command::new("git")
+    // A local branch of that name already: check it out instead. Asked
+    // up front, not read from git's error, which is in the user's language.
+    let exists = Command::new("git")
         .current_dir(repo_path)
         .args([
-            "checkout",
-            "-b",
-            &local_name,
-            "--track",
-            &format!("refs/remotes/{}", remote_branch),
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("refs/heads/{local_name}"),
         ])
+        .output()?
+        .status
+        .success();
+    let tracking = format!("refs/remotes/{}", remote_branch);
+    let args: Vec<&str> = if exists {
+        vec!["checkout", &local_name]
+    } else {
+        vec!["checkout", "-b", &local_name, "--track", &tracking]
+    };
+    let output = Command::new("git")
+        .current_dir(repo_path)
+        .args(&args)
         .output()?;
-
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        // If local branch already exists, just checkout
-        if stderr.contains("already exists") {
-            let output2 = Command::new("git")
-                .current_dir(repo_path)
-                .args(["checkout", &local_name])
-                .output()?;
-            if !output2.status.success() {
-                return Err(AppError::Git(
-                    String::from_utf8_lossy(&output2.stderr).trim().to_string(),
-                ));
-            }
-            return Ok(());
-        }
-        return Err(AppError::Git(stderr));
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
-
     Ok(())
 }
 
@@ -837,6 +836,37 @@ mod tests {
             .unwrap();
         let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
         assert_eq!(branch, "feature-branch");
+    }
+
+    #[test]
+    fn checks_out_a_remote_branch_whether_or_not_a_local_one_exists() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "base");
+        run(r, &["switch", "-q", "-c", "feature"]);
+        commit_file(r, "f.txt", "f\n", "on feature");
+        // Stand in for a fetched remote branch, then drop the local one.
+        run(r, &["remote", "add", "origin", "https://example.com/x.git"]);
+        run(r, &["update-ref", "refs/remotes/origin/feature", "feature"]);
+        run(r, &["switch", "-q", "main"]);
+        run(r, &["branch", "-q", "-D", "feature"]);
+
+        checkout_remote_branch(r, "origin/feature").unwrap();
+        assert_eq!(run(r, &["branch", "--show-current"]).trim(), "feature");
+        assert_eq!(
+            run(r, &["rev-parse", "--abbrev-ref", "feature@{u}"]).trim(),
+            "origin/feature"
+        );
+
+        // Again from main: the local branch exists now, and is checked out
+        // (git's "already exists" may be in any language).
+        run(r, &["switch", "-q", "main"]);
+        checkout_remote_branch(r, "origin/feature").unwrap();
+        assert_eq!(run(r, &["branch", "--show-current"]).trim(), "feature");
+
+        assert!(checkout_remote_branch(r, "origin").is_err());
+        assert!(checkout_remote_branch(r, "origin/-x").is_err());
     }
 
     #[test]

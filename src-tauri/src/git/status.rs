@@ -14,7 +14,16 @@ pub fn get_status(repo_path: &Path) -> Result<RepoStatus, AppError> {
 
     let output = Command::new("git")
         .current_dir(repo_path)
-        .args(["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+        // Read in the background on every refresh: without the optional
+        // index lock, so it never makes a command the user runs meanwhile
+        // (checkout, commit, bisect reset…) fail on "index.lock exists".
+        .args([
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+        ])
         .output()?;
 
     if !output.status.success() {

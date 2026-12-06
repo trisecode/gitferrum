@@ -233,6 +233,8 @@ pub fn open_difftool(
 pub fn run_mergetool(repo: &Path, path: &str, tool: Option<&str>) -> Result<bool, AppError> {
     let tool = pick_tool(repo, tool, true)?;
     let mut cmd = tool_command(repo, tool.as_deref());
+    // Its message is read below: in English, whatever the user's language.
+    cmd.env("LC_ALL", "C").env("LANGUAGE", "C");
     cmd.args(["-c", "mergetool.keepBackup=false", "mergetool", "-y"]);
     if let Some(t) = &tool {
         cmd.arg(format!("--tool={t}"));
@@ -394,6 +396,40 @@ mod tests {
             difftool_args(p, &DiffTarget::Unstaged, "a", Some("a")),
             ["difftool", "-y", "--", "a"]
         );
+    }
+
+    #[test]
+    fn a_merge_tool_closed_without_saving_is_not_an_error() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "1\n", "base");
+        run(r, &["switch", "-q", "-c", "side"]);
+        commit_file(r, "a.txt", "side\n", "side");
+        run(r, &["switch", "-q", "main"]);
+        commit_file(r, "a.txt", "main\n", "main");
+        let _ = std::process::Command::new("git")
+            .current_dir(r)
+            .args(["merge", "side"])
+            .output();
+        run(r, &["config", "merge.tool", "quits"]);
+        run(r, &["config", "mergetool.quits.cmd", "false"]);
+        run(r, &["config", "mergetool.quits.trustExitCode", "true"]);
+
+        // git says "merge of a.txt failed" (in the user's language unless
+        // told otherwise): the file stays conflicted, no error.
+        assert!(!run_mergetool(r, "a.txt", None).unwrap());
+
+        run(
+            r,
+            &[
+                "config",
+                "mergetool.quits.cmd",
+                "cp \"$REMOTE\" \"$MERGED\"",
+            ],
+        );
+        assert!(run_mergetool(r, "a.txt", None).unwrap());
+        assert_eq!(std::fs::read_to_string(r.join("a.txt")).unwrap(), "side\n");
     }
 
     #[test]
