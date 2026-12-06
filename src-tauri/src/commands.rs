@@ -160,6 +160,40 @@ pub async fn merge_forecast(
         .await
 }
 
+/// What fixing up `target` would mean (on this branch, pushed, merges after it).
+#[tauri::command]
+pub async fn fixup_info(
+    repo_path: String,
+    target: String,
+) -> Result<crate::git::fixup::FixupInfo, AppError> {
+    blocking(move || crate::git::fixup::info(&PathBuf::from(repo_path), &target)).await
+}
+
+/// Commit the staged changes as a fixup of `target`; with `apply`, fold it
+/// in right away.
+#[tauri::command]
+pub async fn fixup_commit(
+    repo_path: String,
+    target: String,
+    apply: bool,
+) -> Result<crate::types::PullResult, AppError> {
+    blocking(move || crate::git::fixup::fixup(&PathBuf::from(repo_path), &target, apply)).await
+}
+
+/// `fixup!` commits on the current branch waiting to be folded in.
+#[tauri::command]
+pub async fn pending_fixups(
+    repo_path: String,
+) -> Result<Vec<crate::git::fixup::PendingFixup>, AppError> {
+    blocking(move || crate::git::fixup::pending(&PathBuf::from(repo_path))).await
+}
+
+/// Fold every pending fixup into its commit.
+#[tauri::command]
+pub async fn apply_fixups(repo_path: String) -> Result<crate::types::PullResult, AppError> {
+    blocking(move || crate::git::fixup::autosquash(&PathBuf::from(repo_path))).await
+}
+
 /// Local branches merged into `base` or whose upstream is gone.
 #[tauri::command]
 pub async fn stale_branches(

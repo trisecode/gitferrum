@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { RebaseProgress, StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { PendingFixup, RebaseProgress, StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -17,6 +17,8 @@ export class RepoState {
   operation = $state<RepoOperation>("normal");
   /** The interactive rebase in progress: progress, and the commit it stopped at to edit. */
   rebase = $state<RebaseProgress | null>(null);
+  /** `fixup!` commits on the current branch waiting to be folded in. */
+  fixups = $state<PendingFixup[]>([]);
   status = $state<RepoStatus | null>(null);
   /** Current HEAD commit (null in an empty repository). */
   head = $state<string | null>(null);

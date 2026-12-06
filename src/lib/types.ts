@@ -218,6 +218,23 @@ export interface MergeForecast {
   conflicts: string[];
 }
 
+/** A `fixup!` commit on the current branch and the one it folds into (pending_fixups). */
+export interface PendingFixup {
+  oid: string;
+  subject: string;
+  target: string;
+  target_subject: string;
+}
+
+/** What fixing up a commit would mean (fixup_info). */
+export interface FixupInfo {
+  on_branch: boolean;
+  /** Already in the upstream: rewriting it needs a force push. */
+  pushed: boolean;
+  /** A merge commit lies between it and HEAD. */
+  merges: boolean;
+}
+
 export type RebaseAction = "pick" | "reword" | "edit" | "squash" | "fixup" | "drop";
 
 /** An interactive rebase in progress (rebase_progress). */

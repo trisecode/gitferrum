@@ -118,6 +118,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 87 | Create pull request from a branch that conflicts with the base on the service. | The dialog warns before creating it, against `origin/<base>`. |
 | 88 | Branches → broom (or Cmd+K → Clean up branches) in a repository with branches merged into main and branches whose remote was deleted (merge a PR on GitHub, delete its branch, Fetch). | Merged ones come ticked; "remote gone" ones that aren't merged come unticked, with a warning. The current branch, main and branches open in a worktree are never listed. Changing "Merged into" relists. |
 | 89 | Delete the chosen ones, then Restore. | They leave the sidebar; Restore brings them back at the same commit, tracking their remote branch as before. |
+| 90 | Stage a fix for a file changed two commits ago, leave another file modified but unstaged; right-click that commit → Fix up with staged changes → Fix up now. | The fix is inside that commit (its diff shows it), the history keeps the same subjects, and the unstaged file is still modified. On an already pushed commit the dialog warns that a force push will be needed. |
+| 91 | Make a `git commit --fixup=<oid>` in the terminal, and another with "Only create the fixup commit". | A banner over the graph says 2 fixup commits are waiting; Apply fixups folds both into their commits and the banner goes away. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

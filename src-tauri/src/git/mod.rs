@@ -3,6 +3,7 @@ pub mod bisect;
 pub mod cleanup;
 pub mod conflict;
 pub mod diff;
+pub mod fixup;
 pub mod forecast;
 pub mod forge;
 pub mod graph;

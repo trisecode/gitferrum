@@ -80,6 +80,8 @@ class UIStore {
   stashBranchFor = $state<import("$lib/types").StashEntry | null>(null);
   /** New-worktree dialog; `start` pre-fills the branch or commit. */
   addWorktree = $state<{ start: string } | null>(null);
+  /** Fix up an older commit with the staged changes. */
+  fixupDialog = $state<{ oid: string; shortOid: string; subject: string } | null>(null);
   addSubmoduleOpen = $state(false);
   lfsTrackOpen = $state(false);
   reflogOpen = $state(false);

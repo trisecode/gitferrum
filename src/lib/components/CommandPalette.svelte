@@ -21,6 +21,7 @@
   import { openRepoInTerminal, revealInFileManager, revealLabel } from "$lib/services/tools";
   import type { ShortcutId } from "$lib/utils/keymap";
   import { issueBranchName } from "$lib/utils/forge";
+  import { applyFixupsAction } from "$lib/services/fixup";
   import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
 
   type Group = "recent" | "action" | "branch" | "repo" | "commit";
@@ -121,6 +122,7 @@
       action("reveal-repo", t.paletteRevealRepo(revealLabel()), () => revealInFileManager(""));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
       action("cleanup-branches", t.cleanupTitle, () => (uiStore.cleanupBranchesOpen = true));
+      if (repo.fixups.length > 0) action("apply-fixups", t.fixupsPending(repo.fixups.length) + " · " + t.fixupsApply, () => applyFixupsAction());
       action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
       action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));
       action("submodule-add", t.paletteAddSubmodule, () => (uiStore.addSubmoduleOpen = true));

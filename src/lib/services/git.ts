@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { RebaseProgress, MergeForecast, StaleBranch, DeletedBranch,
+import type { RebaseProgress, MergeForecast, PendingFixup, FixupInfo, StaleBranch, DeletedBranch,
   ChangeKind,
   CompareResult,
   PatchInfo,
@@ -229,6 +229,24 @@ export async function restoreBranches(repoPath: string, branches: DeletedBranch[
 /** Whether merging `theirs` into `ours` would conflict (null: can't tell). */
 export async function mergeForecast(repoPath: string, ours: string, theirs: string): Promise<MergeForecast | null> {
   return invoke<MergeForecast | null>("merge_forecast", { repoPath, ours, theirs });
+}
+
+export async function fixupInfo(repoPath: string, target: string): Promise<FixupInfo> {
+  return invoke<FixupInfo>("fixup_info", { repoPath, target });
+}
+
+/** Commit the staged changes as a fixup of `target`; with `apply`, fold it in now. */
+export async function fixupCommit(repoPath: string, target: string, apply: boolean): Promise<PullResult> {
+  return invoke<PullResult>("fixup_commit", { repoPath, target, apply });
+}
+
+export async function pendingFixups(repoPath: string): Promise<PendingFixup[]> {
+  return invoke<PendingFixup[]>("pending_fixups", { repoPath });
+}
+
+/** Fold every pending fixup into its commit (autosquash rebase). */
+export async function applyFixups(repoPath: string): Promise<PullResult> {
+  return invoke<PullResult>("apply_fixups", { repoPath });
 }
 
 export async function rebaseProgress(repoPath: string): Promise<RebaseProgress | null> {

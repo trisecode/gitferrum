@@ -26,6 +26,8 @@
   import GraphFilterBar from "./GraphFilterBar.svelte";
   import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree, GitCompareArrows, FileCode, FileDown } from "lucide-svelte";
   import { copyPatch, savePatch, patchName } from "$lib/services/patches";
+  import { applyFixupsAction } from "$lib/services/fixup";
+  import { Wrench } from "lucide-svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
   const PAGE_SIZE = 500;
@@ -191,6 +193,21 @@
     if (!commitMenu) return;
     uiStore.rebaseDialog = { base: commitMenu.commit.oid, shortBase: commitMenu.commit.short_oid };
     closeCommitMenu();
+  }
+
+  function handleFixup() {
+    if (!commitMenu) return;
+    const c = commitMenu.commit;
+    uiStore.fixupDialog = { oid: c.oid, shortOid: c.short_oid, subject: c.message };
+    closeCommitMenu();
+  }
+
+  let applyingFixups = $state(false);
+  async function applyPendingFixups() {
+    if (applyingFixups) return;
+    applyingFixups = true;
+    await applyFixupsAction();
+    applyingFixups = false;
   }
 
   function handleCreateBranch() {
@@ -562,6 +579,23 @@
   <NetworkActivity />
   <OperationBanner />
   <BisectBanner />
+  {#if repoStore.activeRepo && repoStore.activeRepo.fixups.length > 0 && repoStore.activeRepo.operation === "normal"}
+    {@const fixups = repoStore.activeRepo.fixups}
+    <div data-fixups-banner class="flex items-center gap-2 border-b border-accent/30 bg-accent/10 px-3 py-1.5 text-xs">
+      <Wrench size={14} class="shrink-0 text-accent" />
+      <span class="min-w-0 flex-1 truncate text-text-primary" title={fixups.map((f) => `${f.target.slice(0, 7)} ${f.target_subject}`).join("\n")}>
+        {i18n.t.fixupsPending(fixups.length)}
+      </span>
+      <button
+        onclick={applyPendingFixups}
+        disabled={applyingFixups}
+        data-fixups-apply
+        class="shrink-0 rounded bg-accent px-2 py-0.5 font-medium text-white hover:opacity-90 disabled:opacity-40"
+      >
+        {i18n.t.fixupsApply}
+      </button>
+    </div>
+  {/if}
 
   {#if uiStore.searchOpen}
     <div class="flex items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1">
@@ -703,6 +737,9 @@
       <ContextMenuItem label={i18n.t.cherryPickCommit} icon={Cherry} onclick={handleCherryPick} />
       <ContextMenuItem label={i18n.t.revertCommitLabel} icon={Undo2} onclick={handleRevert} />
       <ContextMenuItem label={i18n.t.interactiveRebaseFromHere} icon={ListOrdered} onclick={handleInteractiveRebase} />
+      {#if repoStore.hasStagedChanges && repoStore.activeRepo?.operation === "normal"}
+        <ContextMenuItem label={i18n.t.fixupMenu} icon={Wrench} onclick={handleFixup} />
+      {/if}
       {#if commitMenu.commit.oid !== repoStore.activeRepo?.head}
         <ContextMenuItem label={i18n.t.compareWithHead} icon={GitCompareArrows} onclick={compareWithHead} />
       {/if}
