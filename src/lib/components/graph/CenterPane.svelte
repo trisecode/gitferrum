@@ -346,6 +346,12 @@
     if (uiStore.searchOpen) tick().then(() => searchInput?.select());
   });
 
+  // A code search's text is highlighted in the diffs it leads to.
+  $effect(() => {
+    const q = query.trim();
+    uiStore.codeSearch = uiStore.searchOpen && q.startsWith("code:") ? q.slice(5).trim() || null : null;
+  });
+
   // Re-run (debounced) when the query changes, and when the graph is
   // refreshed, since new commits shift the rows.
   $effect(() => {
@@ -546,6 +552,8 @@
         bind:value={query}
         onkeydown={onSearchKeydown}
         placeholder={i18n.t.searchPlaceholder}
+        title={i18n.t.searchHelp}
+        aria-label={i18n.t.searchCommits}
         spellcheck="false"
         class="min-w-0 flex-1 bg-transparent py-0.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
       />

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { DiffLine, FileDiff } from "$lib/types";
-import { wordDiff, hunkWordDiff, markRanges, imageType, imageSides } from "$lib/utils/diff-view";
+import { wordDiff, hunkWordDiff, markRanges, markHits, findHits, imageType, imageSides } from "$lib/utils/diff-view";
 
 const line = (kind: DiffLine["kind"], content: string): DiffLine => ({
   kind,
@@ -128,5 +128,26 @@ describe("images", () => {
       before: { rev: "", path: "img/logo.png" },
       after: { rev: null, path: "img/logo.png" },
     });
+  });
+});
+
+describe("findHits / markHits", () => {
+  it("finds every occurrence, ignoring case", () => {
+    expect(findHits("Parse(parse) PARSE", "parse")).toEqual([[0, 5], [6, 11], [13, 18]]);
+    expect(findHits("aaaa", "aa")).toEqual([[0, 2], [2, 4]]);
+    expect(findHits("abc", "")).toEqual([]);
+    expect(findHits("abc", "x")).toEqual([]);
+  });
+
+  it("flags hits on top of word marks and colors", () => {
+    const segs = markRanges([{ content: "let ", color: "a" }, { content: "value", color: "b" }], [[0, 3]]);
+    const out = markHits(segs, findHits("let value", "t va"));
+    expect(out.map((s) => [s.content, s.color, s.mark, s.hit])).toEqual([
+      ["le", "a", true, false],
+      ["t", "a", true, true],
+      [" ", "a", false, true],
+      ["va", "b", false, true],
+      ["lue", "b", false, false],
+    ]);
   });
 });

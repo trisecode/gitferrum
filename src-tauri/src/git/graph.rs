@@ -172,6 +172,9 @@ pub fn search_filtered(
     if let Some(pathspec) = query.strip_prefix("path:") {
         return search_by_path(repo_path, &layout, pathspec.trim());
     }
+    if let Some(text) = query.strip_prefix("code:") {
+        return search_by_code(repo_path, &layout, text.trim());
+    }
 
     let needle = query.to_lowercase();
     let sha_like = needle.len() >= 4 && needle.bytes().all(|b| b.is_ascii_hexdigit());
@@ -191,6 +194,84 @@ pub fn search_filtered(
         .map(|(row, _)| row as u32)
         .take(MAX_SEARCH_RESULTS)
         .collect())
+}
+
+/// The last code search per repository: running git's pickaxe again on
+/// every graph refresh would read the whole history's diffs each time.
+type CodeSearch = (String, u64, Vec<ObjectId>);
+
+fn code_cache() -> &'static Mutex<HashMap<PathBuf, CodeSearch>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CodeSearch>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// Commits whose changes add or remove `text` (git's pickaxe, `log -S`,
+/// ignoring case): where a line, a function or a string came in or left.
+fn search_by_code(
+    repo_path: &Path,
+    layout: &GraphLayout,
+    text: &str,
+) -> Result<Vec<u32>, AppError> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let cached = code_cache()
+        .lock()
+        .get(repo_path)
+        .filter(|(t, v, _)| t == text && *v == layout.version)
+        .map(|(_, _, ids)| ids.clone());
+    let ids = match cached {
+        Some(ids) => ids,
+        None => {
+            let output = std::process::Command::new("git")
+                .current_dir(repo_path)
+                .args([
+                    "log",
+                    "--format=%H",
+                    "-i",
+                    "HEAD",
+                    "--branches",
+                    "--remotes",
+                    "--tags",
+                ])
+                // One argument, so a text starting with "-" stays text.
+                .arg(format!("-S{text}"))
+                .arg("--")
+                .output()?;
+            if !output.status.success() {
+                return Err(AppError::Git(
+                    String::from_utf8_lossy(&output.stderr).trim().to_string(),
+                ));
+            }
+            let ids: Vec<ObjectId> = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|l| ObjectId::from_hex(l.trim().as_bytes()).ok())
+                .collect();
+            code_cache().lock().insert(
+                repo_path.to_path_buf(),
+                (text.to_string(), layout.version, ids.clone()),
+            );
+            ids
+        }
+    };
+    Ok(rows_of(layout, ids))
+}
+
+/// Rows of the given commits in the layout, top first.
+fn rows_of(layout: &GraphLayout, ids: impl IntoIterator<Item = ObjectId>) -> Vec<u32> {
+    let row_of: HashMap<ObjectId, u32> = layout
+        .commits
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.oid, i as u32))
+        .collect();
+    let mut rows: Vec<u32> = ids
+        .into_iter()
+        .filter_map(|id| row_of.get(&id).copied())
+        .collect();
+    rows.sort_unstable();
+    rows.truncate(MAX_SEARCH_RESULTS);
+    rows
 }
 
 fn search_by_path(
@@ -221,26 +302,18 @@ fn search_by_path(
         ));
     }
 
-    let row_of: HashMap<ObjectId, u32> = layout
-        .commits
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.oid, i as u32))
-        .collect();
-
-    let mut rows: Vec<u32> = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|l| ObjectId::from_hex(l.trim().as_bytes()).ok())
-        .filter_map(|id| row_of.get(&id).copied())
-        .collect();
-    rows.sort_unstable();
-    rows.truncate(MAX_SEARCH_RESULTS);
-    Ok(rows)
+    Ok(rows_of(
+        layout,
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|l| ObjectId::from_hex(l.trim().as_bytes()).ok()),
+    ))
 }
 
 /// Drop the cached layout for a repository (e.g. when it is closed).
 pub fn invalidate_cache(repo_path: &Path) {
     cache().lock().remove(repo_path);
+    code_cache().lock().remove(repo_path);
 }
 
 // ─── Cache ───────────────────────────────────────────────────────────────────
@@ -1058,6 +1131,50 @@ mod tests {
         let rows = search(&path, "path:feature.txt").unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(graph.nodes[rows[0] as usize].message, "Add feature");
+    }
+
+    #[test]
+    fn searches_the_code_commits_add_or_remove() {
+        use crate::git::operation::tests::{commit_file, new_repo};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.rs", "fn main() {}\n", "base");
+        commit_file(
+            r,
+            "a.rs",
+            "fn main() {}\nfn parse_Config() {}\n",
+            "add parser",
+        );
+        commit_file(r, "b.rs", "// calls parse_config\n", "mention it");
+        commit_file(
+            r,
+            "a.rs",
+            "fn main() {}\nfn parse_Config() { todo!() }\n",
+            "edit body",
+        );
+        commit_file(r, "a.rs", "fn main() {}\n", "remove parser");
+
+        let subjects = |q: &str| {
+            let graph = build_commit_graph(r, 0, 100).unwrap();
+            let mut v: Vec<String> = search(r, q)
+                .unwrap()
+                .into_iter()
+                .map(|row| graph.nodes[row as usize].message.clone())
+                .collect();
+            v.sort();
+            v
+        };
+        // Where the text came in or left (any case); "edit body" keeps
+        // the count the same, so it is not a match.
+        assert_eq!(
+            subjects("code:PARSE_config"),
+            ["add parser", "mention it", "remove parser"]
+        );
+        assert_eq!(subjects("code: todo!()"), ["edit body", "remove parser"]);
+        assert!(subjects("code:--output=x").is_empty());
+        assert!(subjects("code:").is_empty());
+        // Cached: the same answer for the same layout.
+        assert_eq!(subjects("code:todo!()"), ["edit body", "remove parser"]);
     }
 
     #[test]

@@ -89,6 +89,8 @@ class UIStore {
   discardFileConfirm = $state<{ paths: string[]; untrackedPaths: string[] } | null>(null);
   discardAllConfirm = $state(false);
   searchOpen = $state(false);
+  /** Text a `code:` search looks for: the diff highlights it. */
+  codeSearch = $state<string | null>(null);
   /** Interactive rebase from `base`; `preset` pre-selects actions (e.g. squash). */
   rebaseDialog = $state<{
     base: string;

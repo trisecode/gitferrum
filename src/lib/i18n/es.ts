@@ -319,7 +319,8 @@ export default {
 
   // Búsqueda
   searchCommits: "Buscar commits",
-  searchPlaceholder: "Mensaje, autor, SHA — o path:src/archivo.ts",
+  searchPlaceholder: "Mensaje, autor, SHA — path:archivo o code:texto",
+  searchHelp: "Busca en mensajes, autores y SHA. path:src/app.ts encuentra los commits que tocaron un archivo; code:parseConfig, los commits que añadieron o quitaron ese texto.",
   searchResults: (current: number, total: number) => `${current} de ${total}`,
   noSearchResults: "Sin resultados",
   searching: "Buscando...",

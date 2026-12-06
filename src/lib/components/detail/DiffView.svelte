@@ -11,6 +11,8 @@
     countLines,
     hunkWordDiff,
     markRanges,
+    markHits,
+    findHits,
     imageType,
     type DiffSource,
     type Range,
@@ -173,7 +175,9 @@
 {#snippet code(fileIdx: number, hunkIdx: number, lineIdx: number, line: DiffLine)}
   {@const tokens = tokensFor(fileIdx, hunkIdx, lineIdx)}
   {@const marks = line.kind === "context" ? undefined : wordMarks.get(`${fileIdx}:${hunkIdx}`)?.get(lineIdx)}
-  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">{#if marks}{#each markRanges(tokens ?? [{ content: displayContent(line.content) }], marks) as t}<span style:color={t.color} class={t.mark ? (line.kind === "add" ? "word-add" : "word-remove") : undefined}>{t.content}</span>{/each}{:else if tokens}{#each tokens as t}<span style:color={t.color}>{t.content}</span>{/each}{:else}{displayContent(line.content)}{/if}{#if line.no_eol}<span class="ml-1 select-none text-text-muted" title="No newline at end of file">⏎̸</span>{/if}</span>
+  {@const segments = tokens ?? [{ content: displayContent(line.content), color: undefined }]}
+  {@const hits = line.kind === "context" ? [] : findHits(displayContent(line.content), uiStore.codeSearch ?? "")}
+  <span class="flex-1 whitespace-pre-wrap break-all text-text-primary">{#if marks || hits.length}{#each markHits(marks ? markRanges(segments, marks) : segments.map((s) => ({ ...s, mark: false })), hits) as t}<span style:color={t.color} class:search-hit={t.hit} class={t.mark ? (line.kind === "add" ? "word-add" : "word-remove") : undefined}>{t.content}</span>{/each}{:else if tokens}{#each tokens as t}<span style:color={t.color}>{t.content}</span>{/each}{:else}{displayContent(line.content)}{/if}{#if line.no_eol}<span class="ml-1 select-none text-text-muted" title="No newline at end of file">⏎̸</span>{/if}</span>
 {/snippet}
 
 {#snippet gutter(fileIdx: number, hunkIdx: number, lineIdx: number, lines: DiffLine[], selectable: boolean, numbers: (number | null)[])}
@@ -375,6 +379,11 @@
   }
   .word-remove {
     background-color: color-mix(in srgb, var(--color-diff-remove) 35%, transparent);
+    border-radius: 2px;
+  }
+  .search-hit {
+    outline: 1px solid rgb(250 204 21 / 0.9);
+    background-color: rgb(250 204 21 / 0.25);
     border-radius: 2px;
   }
   .selected-line {

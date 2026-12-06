@@ -36,6 +36,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Multi-Select** - `Cmd`/`Shift`-click commits to cherry-pick or revert them together, or squash consecutive ones
 - **Compare** - What a branch has that yours does not (right-click it → Compare with…), any two selected commits, or a commit against HEAD: the commits only on each side and the diff, since they diverged or directly, swappable in one click
 - **Stashes** - Stash every change, only the files you selected, with or without untracked files, under a message; click a stash to see what it holds, then apply, pop, turn it into a branch or drop it
+- **Search** - `Cmd+F` searches messages, authors and SHAs; `path:src/app.ts` finds the commits that touched a file, and `code:parseConfig` the commits that added or removed a text (git's pickaxe), with the text highlighted in their diffs
 - **Graph Filters** - Hide branches or show only some, and fade commits by author ("only mine") or date range; remembered per repository
 - **Command Palette** - `Cmd+K` to run any action, check out a branch, switch repository or jump to a commit by SHA
 - **Multi-Repository** - Open, switch between, and close multiple repos from the sidebar

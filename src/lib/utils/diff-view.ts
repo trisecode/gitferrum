@@ -161,7 +161,17 @@ export function hunkWordDiff(lines: DiffLine[]): Map<number, Range[]> {
 
 /** Split text segments (e.g. syntax tokens) at range edges, flagging the parts inside a range. */
 export function markRanges<T extends { content: string }>(segments: T[], marks: Range[]): (T & { mark: boolean })[] {
-  const out: (T & { mark: boolean })[] = [];
+  return splitAt(segments, marks).map(([seg, inside]) => ({ ...seg, mark: inside }));
+}
+
+/** Like markRanges, flagging the parts inside `hits` as `hit` (other fields, `mark` included, kept). */
+export function markHits<T extends { content: string }>(segments: T[], hits: Range[]): (T & { hit: boolean })[] {
+  return splitAt(segments, hits).map(([seg, inside]) => ({ ...seg, hit: inside }));
+}
+
+/** Cut segments at the ranges' edges: each piece, and whether it lies in a range. */
+function splitAt<T extends { content: string }>(segments: T[], marks: Range[]): [T, boolean][] {
+  const out: [T, boolean][] = [];
   let pos = 0;
   for (const seg of segments) {
     const start = pos;
@@ -169,16 +179,27 @@ export function markRanges<T extends { content: string }>(segments: T[], marks: 
     let cut = start;
     for (const [a, b] of marks) {
       if (b <= cut || a >= end) continue;
-      if (a > cut) out.push({ ...seg, content: seg.content.slice(cut - start, a - start), mark: false });
+      if (a > cut) out.push([{ ...seg, content: seg.content.slice(cut - start, a - start) }, false]);
       const to = Math.min(b, end);
-      out.push({ ...seg, content: seg.content.slice(Math.max(a, cut) - start, to - start), mark: true });
+      out.push([{ ...seg, content: seg.content.slice(Math.max(a, cut) - start, to - start) }, true]);
       cut = to;
     }
-    if (cut < end) out.push({ ...seg, content: seg.content.slice(cut - start), mark: false });
+    if (cut < end) out.push([{ ...seg, content: seg.content.slice(cut - start) }, false]);
     pos = end;
   }
   return out;
 }
+
+/** Where `needle` occurs in `text`, ignoring case (empty needle: nowhere). */
+export function findHits(text: string, needle: string): Range[] {
+  if (!needle) return [];
+  const hay = text.toLowerCase();
+  const n = needle.toLowerCase();
+  const out: Range[] = [];
+  for (let i = hay.indexOf(n); i !== -1; i = hay.indexOf(n, i + n.length)) out.push([i, i + n.length]);
+  return out;
+}
+
 
 // ─── Images ───
 
