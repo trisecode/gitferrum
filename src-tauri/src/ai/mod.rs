@@ -13,6 +13,7 @@
 
 pub mod anthropic;
 pub mod cli;
+pub mod conflict;
 pub mod openai;
 mod sse;
 

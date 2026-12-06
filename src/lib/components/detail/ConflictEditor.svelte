@@ -11,10 +11,12 @@
     markConflictResolved,
   } from "$lib/services/git";
   import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
-  import { composeResolution, conflictCount, hasConflictMarkers } from "$lib/utils/conflict";
+  import { composeResolution, conflictCount, hasConflictMarkers, linesForChoice } from "$lib/utils/conflict";
+  import { proposeConflictResolution, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { aiStore } from "$lib/stores/ai.svelte";
   import { displayContent } from "$lib/utils/diff-view";
   import { resolveInMergeTool } from "$lib/services/tools";
-  import { AlertTriangle, Check, RotateCcw, FileWarning, SquareArrowOutUpRight, Loader2 } from "lucide-svelte";
+  import { AlertTriangle, Check, RotateCcw, FileWarning, SquareArrowOutUpRight, Loader2, Sparkles, Square } from "lucide-svelte";
 
   type Block = Extract<ConflictSegment, { type: "conflict" }>;
 
@@ -34,6 +36,10 @@
   let inTool = $state(false);
   /** Bumped to read the file again (after the merge tool left it conflicted). */
   let reload = $state(0);
+  /** The assistant's proposals, by block. */
+  let proposals = $state<({ lines: string[]; reason: string } | undefined)[]>([]);
+  /** Blocks the assistant is working on, and its request id (to stop it). */
+  let aiRun = $state<{ blocks: number[]; id: string | null } | null>(null);
 
   $effect(() => {
     void reload;
@@ -43,6 +49,9 @@
     loadError = null;
     manual = null;
     baseOpen = new Set();
+    proposals = [];
+    if (aiRun?.id) aiStore.cancel(aiRun.id);
+    aiRun = null;
     if (!p || !r) return;
     getConflict(r.repoPath, p)
       .then((f) => {
@@ -55,7 +64,8 @@
 
   let total = $derived(file ? conflictCount(file.segments) : 0);
   let undecided = $derived(choices.filter((c) => c === null).length);
-  let composed = $derived(file ? composeResolution(file.segments, choices, file.ends_with_newline) : null);
+  let proposalLines = $derived(proposals.map((p) => p?.lines));
+  let composed = $derived(file ? composeResolution(file.segments, choices, file.ends_with_newline, proposalLines) : null);
 
   /** Result text: composed choices, with undecided blocks still in markers. */
   let preview = $derived.by(() => {
@@ -68,12 +78,10 @@
         out.push(...seg.lines);
         continue;
       }
-      const choice = choices[k++];
-      if (choice === "ours") out.push(...seg.ours);
-      else if (choice === "theirs") out.push(...seg.theirs);
-      else if (choice === "both") out.push(...seg.ours, ...seg.theirs);
-      else if (choice === "both-reversed") out.push(...seg.theirs, ...seg.ours);
+      const choice = choices[k];
+      if (choice) out.push(...linesForChoice(seg, choice, proposalLines[k]));
       else out.push("<<<<<<< current", ...seg.ours, "=======", ...seg.theirs, ">>>>>>> incoming");
+      k++;
     }
     return out.join("\n") + (file.ends_with_newline ? "\n" : "");
   });
@@ -87,11 +95,47 @@
     { value: "both", label: () => i18n.t.useBoth },
     { value: "both-reversed", label: () => i18n.t.useBothReversed },
   ];
+  const aiButton: { value: ConflictChoice; label: () => string } = { value: "ai", label: () => i18n.t.useAiProposal };
 
   function choose(k: number, value: ConflictChoice) {
     choices[k] = choices[k] === value ? null : value;
     manual = null;
   }
+
+  /** Ask the assistant about `blocks`; each proposal becomes that block's choice. */
+  async function propose(blocks: number[]) {
+    if (!repo || !path || aiRun || blocks.length === 0) return;
+    const p = path;
+    const repoPath = repo.repoPath;
+    aiRun = { blocks, id: null };
+    try {
+      const got = await proposeConflictResolution(repoPath, p, blocks, (id) => aiRun && (aiRun.id = id));
+      if (repo?.conflictPath !== p) return;
+      const next = [...proposals];
+      for (const g of got) {
+        next[g.index] = { lines: g.lines, reason: g.reason };
+        choices[g.index] = "ai";
+      }
+      proposals = next;
+      manual = null;
+      const missed = blocks.length - got.length;
+      if (missed > 0) toastStore.error(i18n.t.aiResolveMissed(missed));
+    } catch (e) {
+      if (!isCancelled(e)) toastStore.error(aiErrorMessage(e));
+    } finally {
+      if (repo?.conflictPath === p) aiRun = null;
+    }
+  }
+
+  function stopAi() {
+    if (aiRun?.id) aiStore.cancel(aiRun.id);
+  }
+
+  /** Blocks still to decide; every block once all are decided. */
+  let toPropose = $derived.by(() => {
+    const open = choices.map((c, k) => (c === null ? k : -1)).filter((k) => k >= 0);
+    return open.length > 0 ? open : choices.map((_, k) => k);
+  });
 
   function toggleBase(k: number) {
     const next = new Set(baseOpen);
@@ -214,6 +258,19 @@
       <button disabled={busy} onclick={() => takeSide("ours")} class="rounded border border-sky-400/40 px-2 py-0.5 text-sky-300 hover:bg-sky-400/10 disabled:opacity-40">{i18n.t.takeAllCurrent}</button>
       <button disabled={busy} onclick={() => takeSide("theirs")} class="rounded border border-violet-400/40 px-2 py-0.5 text-violet-300 hover:bg-violet-400/10 disabled:opacity-40">{i18n.t.takeAllIncoming}</button>
       <button disabled={busy} onclick={markAsIs} class="rounded border border-border px-2 py-0.5 text-text-secondary hover:bg-bg-hover disabled:opacity-40">{i18n.t.markResolvedAsIs}</button>
+      <div class="flex-1"></div>
+      {#if aiRun && aiRun.blocks.length > 1}
+        <span class="flex items-center gap-1 text-text-muted"><Loader2 size={11} class="animate-spin" /> {i18n.t.aiResolving}</span>
+        <button onclick={stopAi} title={i18n.t.aiStop} aria-label={i18n.t.aiStop} class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"><Square size={11} /></button>
+      {:else}
+        <button
+          data-ai-resolve-all
+          disabled={busy || aiRun !== null}
+          onclick={() => propose(toPropose)}
+          title={i18n.t.aiResolveAllHint(aiStore.label())}
+          class="flex items-center gap-1 rounded border border-accent/50 px-2 py-0.5 text-accent hover:bg-accent/10 disabled:opacity-40"
+        ><Sparkles size={11} /> {i18n.t.aiResolveAll}</button>
+      {/if}
     </div>
 
     <!-- Segments -->
@@ -236,8 +293,9 @@
               <span class="mr-1 text-[10px] font-semibold uppercase tracking-wider" class:text-yellow-400={choices[k] === null} class:text-diff-add={choices[k] !== null}>
                 {i18n.t.conflictN(k + 1, total)}
               </span>
-              {#each choiceButtons as b}
+              {#each proposals[k] ? [...choiceButtons, aiButton] : choiceButtons as b}
                 <button
+                  data-conflict-choice={b.value}
                   onclick={() => choose(k, b.value)}
                   class="rounded px-1.5 py-0.5 text-[10px] transition-colors"
                   class:bg-accent={choices[k] === b.value}
@@ -247,6 +305,21 @@
                 >{b.label()}</button>
               {/each}
               <div class="flex-1"></div>
+              {#if aiRun?.blocks.includes(k)}
+                <span data-ai-resolving class="flex items-center gap-1 text-[10px] text-text-muted"><Loader2 size={10} class="animate-spin" /></span>
+                {#if aiRun.blocks.length === 1}
+                  <button onclick={stopAi} title={i18n.t.aiStop} aria-label={i18n.t.aiStop} class="rounded p-0.5 text-text-muted hover:text-text-primary"><Square size={10} /></button>
+                {/if}
+              {:else}
+                <button
+                  data-ai-resolve-block
+                  disabled={busy || aiRun !== null}
+                  onclick={() => propose([k])}
+                  title={i18n.t.aiResolveBlockHint(aiStore.label())}
+                  aria-label={i18n.t.aiResolveBlockHint(aiStore.label())}
+                  class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-accent/10 disabled:opacity-40"
+                ><Sparkles size={10} /> {i18n.t.aiResolveBlock}</button>
+              {/if}
               <button onclick={() => toggleBase(k)} class="text-[10px] text-text-muted hover:text-text-primary">
                 {baseOpen.has(k) ? i18n.t.hideBase : i18n.t.showBase}
               </button>
@@ -261,6 +334,16 @@
                 {@render code(block.theirs, "bg-violet-400/5")}
               </div>
             </div>
+            {#if proposals[k]}
+              {@const prop = proposals[k]!}
+              <div data-ai-proposal class="border-t border-border">
+                <div class="flex items-center gap-1 bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  <Sparkles size={10} /> {i18n.t.aiProposal}
+                </div>
+                {#if prop.reason}<div data-ai-reason class="px-2 py-1 text-[11px] leading-snug text-text-secondary">{prop.reason}</div>{/if}
+                {@render code(prop.lines, "bg-accent/5")}
+              </div>
+            {/if}
             {#if baseOpen.has(k)}
               <div class="border-t border-border">
                 <div class="bg-bg-tertiary px-2 py-0.5 text-[10px] font-semibold text-text-muted">{i18n.t.baseSide}</div>

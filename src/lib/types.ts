@@ -163,7 +163,15 @@ export interface ConflictFile {
 }
 
 /** How a conflict block is resolved. */
-export type ConflictChoice = "ours" | "theirs" | "both" | "both-reversed";
+/** "ai": the assistant's proposal for the block. */
+export type ConflictChoice = "ours" | "theirs" | "both" | "both-reversed" | "ai";
+
+/** The assistant's proposal for one conflict block (index from 0). */
+export interface BlockProposal {
+  index: number;
+  lines: string[];
+  reason: string;
+}
 
 export interface RebaseCommit {
   oid: string;

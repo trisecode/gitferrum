@@ -739,5 +739,43 @@ printf 'feat: final\n' > "$out"
         eprintln!("commit message:\n{msg}");
         assert!(!msg.trim().is_empty());
         assert!(msg.lines().next().unwrap().chars().count() <= 100);
+
+        // A conflict: one side adds a parameter, the other a docstring.
+        git(&["commit", "-qm", "feat: greet by name"]);
+        git(&["branch", "named"]);
+        git(&["checkout", "-qb", "docs", "HEAD~1"]);
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "def greet():\n    \"\"\"Say hi.\"\"\"\n    print('hi')\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "docs: describe greet"]);
+        let merged = std::process::Command::new("git")
+            .args(["merge", "-q", "named"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(!merged.status.success());
+        let file = crate::git::conflict::get_conflict(dir.path(), "greet.py").unwrap();
+        let blocks: Vec<usize> = (0..file
+            .segments
+            .iter()
+            .filter(|s| matches!(s, crate::git::conflict::ConflictSegment::Conflict { .. }))
+            .count())
+            .collect();
+        let task =
+            crate::ai::conflict::task(dir.path(), "greet.py", &blocks, Some("es"), false).unwrap();
+        let reply = run(kind, None, None, &task, &Notify::new(), |_| {})
+            .await
+            .unwrap();
+        let proposals = crate::ai::conflict::parse(&reply, &blocks).unwrap();
+        eprintln!("conflict proposals: {proposals:#?}");
+        assert_eq!(proposals.len(), blocks.len());
+        let text = proposals
+            .iter()
+            .flat_map(|p| p.lines.clone())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("name"), "{text}");
     }
 }

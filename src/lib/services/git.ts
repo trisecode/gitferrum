@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
+  BlockProposal,
   ConflictFile,
   RebaseCommit,
   RebaseStep,
@@ -638,6 +639,18 @@ export async function aiExplainCommit(
   allowLarge = false,
 ): Promise<string> {
   return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale, allowLarge });
+}
+
+export async function aiResolveConflict(
+  repoPath: string,
+  path: string,
+  blocks: number[],
+  requestId: string,
+  provider: ProviderSpec,
+  locale: string,
+  allowLarge = false,
+): Promise<BlockProposal[]> {
+  return invoke<BlockProposal[]>("ai_resolve_conflict", { repoPath, path, blocks, requestId, provider, locale, allowLarge });
 }
 
 export async function aiTest(requestId: string, provider: ProviderSpec): Promise<string> {

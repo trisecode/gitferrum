@@ -23,6 +23,11 @@ let seen: Seen[] = [];
 const COMMIT_REPLY = ["feat: add ", "a second line\n\nThe file now ", "ends with two."];
 const EXPLAIN_REPLY = ["## Summary\n\nThe commit **adds** ", "a line.\n\n- one\n", "- `two`\n"];
 
+const CONFLICT_REPLY = [
+  '<block index="1">\n<resolution>\nline 2 from main and feature\n</resolution>\n',
+  "<reason>Both sides reworded line 2; this keeps both.</reason>\n</block>\n",
+];
+
 function sse(pieces: string[]): string {
   const ev = (o: object) => `event: ${(o as { type: string }).type}\ndata: ${JSON.stringify(o)}\n\n`;
   return [
@@ -71,6 +76,10 @@ test.beforeAll(async () => {
         res
           .writeHead(401, { "content-type": "application/json" })
           .end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
+        return;
+      }
+      if (String(body.system).includes("merge conflicts")) {
+        res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(CONFLICT_REPLY));
         return;
       }
       const commit = String(body.system).includes("commit messages");
@@ -200,6 +209,47 @@ test("asks before sending a large diff", async ({ page, makeRepo, openRepo }) =>
   await expect(page.locator("[data-commit-message]")).toHaveValue(/feat: add/);
   expect(seen).toHaveLength(1);
   expect(seen[0].body.messages[0].content).toContain("+a fairly long generated line");
+});
+
+test("proposes a conflict resolution that the user reviews before saving", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "line 1\nline 2\nline 3\n", "base");
+  repo.git("switch", "-q", "-c", "feature");
+  repo.commit("a.txt", "line 1\nline 2 from feature\nline 3\n", "feature change");
+  repo.git("switch", "-q", "main");
+  repo.commit("a.txt", "line 1\nline 2 from main\nline 3\n", "main change");
+  await openRepo(repo);
+
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await page.getByLabel("Merge from").selectOption("feature");
+  await page.getByRole("button", { name: "Merge", exact: true }).last().click();
+  await page.getByRole("button", { name: "Resolve Manually" }).click();
+  await expect(page.getByText("1 block left to resolve")).toBeVisible();
+
+  await page.locator("[data-ai-resolve-block]").click();
+  const proposal = page.locator("[data-ai-proposal]");
+  await expect(proposal).toContainText("line 2 from main and feature");
+  await expect(proposal.locator("[data-ai-reason]")).toHaveText("Both sides reworded line 2; this keeps both.");
+  // Proposed, not written: the block now uses it and the result shows it.
+  await expect(page.locator('[data-conflict-choice="ai"]')).toHaveClass(/bg-accent/);
+  await expect(page.getByText("1 block left to resolve")).toHaveCount(0);
+  expect(repo.read("a.txt")).toContain("<<<<<<<");
+
+  expect(seen).toHaveLength(1);
+  const req = seen[0];
+  expect(String(req.body.system)).toContain("merge conflicts");
+  const prompt: string = req.body.messages[0].content;
+  expect(prompt).toContain("<current>\nline 2 from main\n</current>");
+  expect(prompt).toContain("<base>\nline 2\n</base>");
+  expect(prompt).toContain("<incoming>\nline 2 from feature\n</incoming>");
+  expect(prompt).toContain("commit: feature change");
+
+  // Another choice still wins over the proposal, and back.
+  await page.locator('[data-conflict-choice="ours"]').click();
+  await page.locator('[data-conflict-choice="ai"]').click();
+  await page.getByRole("button", { name: "Save and mark resolved" }).click();
+  await expect(page.getByText("All conflicts resolved", { exact: true })).toBeVisible();
+  expect(repo.read("a.txt")).toBe("line 1\nline 2 from main and feature\nline 3\n");
 });
 
 test("explains a commit with the model chosen in Settings", async ({ page, makeRepo, openRepo }) => {

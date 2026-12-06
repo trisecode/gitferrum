@@ -1,4 +1,5 @@
-import { aiCommitMessage, aiExplainCommit, aiTest, type ProviderSpec } from "$lib/services/git";
+import { aiCommitMessage, aiExplainCommit, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
+import type { BlockProposal } from "$lib/types";
 import { aiStore, CLIS } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
@@ -153,6 +154,19 @@ export function explainCommit(
   const spec = activeSpec();
   return withSizeCheck((allowLarge) =>
     aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale, allowLarge), onText, onId),
+  );
+}
+
+/** Proposals for conflict blocks of `path` (indices from 0); nothing is written. */
+export function proposeConflictResolution(
+  repoPath: string,
+  path: string,
+  blocks: number[],
+  onId?: (id: string) => void,
+): Promise<BlockProposal[]> {
+  const spec = activeSpec();
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiResolveConflict(repoPath, path, blocks, id, spec, i18n.locale, allowLarge), () => {}, onId),
   );
 }
 

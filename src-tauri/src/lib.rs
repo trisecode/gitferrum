@@ -123,6 +123,7 @@ macro_rules! app_commands {
             crate::commands::ai_list_models,
             crate::commands::ai_commit_message,
             crate::commands::ai_explain_commit,
+            crate::commands::ai_resolve_conflict,
             crate::commands::ai_test,
             crate::commands::ai_cancel,
         ]

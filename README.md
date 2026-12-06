@@ -50,7 +50,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Branch Management** - Create (at HEAD or any commit), rename, delete (local and remote), merge, and checkout branches
 - **Tag Management** - Create (lightweight, annotated and signed), delete (local and remote) tags
 - **Stash Management** - Stash and pop from the command palette; apply and drop from the sidebar
-- **Merge & Conflict Resolution** - Merge branches with automatic conflict detection and abort support
+- **Merge & Conflict Resolution** - Merge branches with automatic conflict detection and abort support; resolve conflicts block by block in the built-in editor, or let the AI assistant propose a resolution for one block or all of them, with the reason, to review and edit before saving
 - **Cherry-pick & Revert** - Cherry-pick commits or revert them with conflict handling
 - **Amend Commits** - Amend the last commit message
 - **Reset** - Soft, mixed, and hard reset to any commit

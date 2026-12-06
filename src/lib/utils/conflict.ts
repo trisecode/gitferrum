@@ -4,8 +4,11 @@ import type { ConflictChoice, ConflictSegment, RebaseStep } from "$lib/types";
 export function linesForChoice(
   seg: Extract<ConflictSegment, { type: "conflict" }>,
   choice: ConflictChoice,
+  proposal: string[] = [],
 ): string[] {
   switch (choice) {
+    case "ai":
+      return proposal;
     case "ours":
       return seg.ours;
     case "theirs":
@@ -19,12 +22,14 @@ export function linesForChoice(
 
 /**
  * Build the resolved file from the segments and one choice per conflict
- * block (in order). Returns null while any block is still undecided.
+ * block (in order; "ai" takes the block's lines from `proposals`).
+ * Returns null while any block is still undecided.
  */
 export function composeResolution(
   segments: ConflictSegment[],
   choices: (ConflictChoice | null)[],
   endsWithNewline: boolean,
+  proposals: (string[] | undefined)[] = [],
 ): string | null {
   const out: string[] = [];
   let block = 0;
@@ -32,9 +37,10 @@ export function composeResolution(
     if (seg.type === "common") {
       out.push(...seg.lines);
     } else {
-      const choice = choices[block++];
+      const k = block++;
+      const choice = choices[k];
       if (!choice) return null;
-      out.push(...linesForChoice(seg, choice));
+      out.push(...linesForChoice(seg, choice, proposals[k]));
     }
   }
   if (out.length === 0) return "";

@@ -1248,6 +1248,34 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     crate::ai::run(&app, &request_id, &provider, task).await
 }
 
+/// Proposals for conflict blocks of `path` (indices from 0); nothing is written.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.
+pub async fn ai_resolve_conflict<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    path: String,
+    blocks: Vec<usize>,
+    request_id: String,
+    provider: Provider,
+    locale: Option<String>,
+    allow_large: Option<bool>,
+) -> Result<Vec<crate::ai::conflict::BlockProposal>, AppError> {
+    let asked = blocks.clone();
+    let task = blocking(move || {
+        crate::ai::conflict::task(
+            &PathBuf::from(repo_path),
+            &path,
+            &blocks,
+            locale.as_deref(),
+            allow_large.unwrap_or(false),
+        )
+    })
+    .await?;
+    let text = crate::ai::run(&app, &request_id, &provider, task).await?;
+    crate::ai::conflict::parse(&text, &asked)
+}
+
 /// Send a tiny request to check a provider is set up.
 #[tauri::command]
 pub async fn ai_test<R: tauri::Runtime>(

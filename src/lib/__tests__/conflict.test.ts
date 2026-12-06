@@ -25,6 +25,12 @@ describe("composeResolution", () => {
     expect(composeResolution(segments, ["both", "both-reversed"], false)).toBe("a\nOURS\nTHEIRS\nc\nt2\no2");
   });
 
+  it("takes the assistant's proposal for blocks set to ai", () => {
+    expect(composeResolution(segments, ["ai", "ours"], true, [["MERGED", "lines"]])).toBe("a\nMERGED\nlines\nc\no2\n");
+    // A proposal that removes the block.
+    expect(composeResolution(segments, ["theirs", "ai"], true, [undefined, []])).toBe("a\nTHEIRS\nc\n");
+  });
+
   it("returns an empty file when nothing is kept", () => {
     const only: ConflictSegment[] = [{ type: "conflict", ours: [], base: [], theirs: [] }];
     expect(composeResolution(only, ["ours"], true)).toBe("");

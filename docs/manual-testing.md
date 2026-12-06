@@ -124,6 +124,8 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 59 | Settings → AI → Writing: set the commit message language to Español; click ✨ in a repo whose history is in English. | The message is written in Spanish. "Same as recent commits" goes back to the history's language. |
 | 60 | Change a file by a few thousand lines and click ✨. | A dialog asks before sending, with the size in KB and an estimate of tokens. Cancel sends nothing and leaves the box as it was; "Send anyway" writes the message. |
 | 61 | Point a CLI's Program path at a script that never prints anything (e.g. `sleep 600`) and click ✨. | After 3 minutes the request stops with a message to sign in, naming the CLI and its login command. ■ Stop still works before that. |
+| 62 | Merge two branches that change the same lines; in the conflict editor click ✨ Propose on a block. | The block gets an "AI proposal" choice, selected, with the merged lines and a one-line reason in the app's language. The file on disk is untouched until "Save and mark resolved". Picking another choice and back works. |
+| 63 | With several blocks, click "Resolve with AI". | One request proposes every open block (or every block when all are decided); ■ stops it. Edit the result by hand before saving if needed. |
 
 ## Before merging into `main`
 

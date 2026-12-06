@@ -131,7 +131,14 @@ fn merge_file(
     base: &[u8],
     theirs: &[u8],
 ) -> Result<String, AppError> {
-    let dir = git_dir(repo_path)?.join(format!("gitferrum-merge-{}", std::process::id()));
+    // One folder per call: the editor and the assistant may read the same
+    // conflict at once.
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let dir = git_dir(repo_path)?.join(format!(
+        "gitferrum-merge-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir)?;
     let result = (|| {
         let (o, b, t) = (dir.join("ours"), dir.join("base"), dir.join("theirs"));
@@ -348,6 +355,21 @@ mod tests {
             fs::read_to_string(r.join("f.txt")).unwrap(),
             "a\nTHEIRS\nc\n"
         );
+    }
+
+    #[test]
+    fn reads_the_same_conflict_from_several_threads() {
+        let dir = conflicted("ours\n", "theirs\n");
+        let p = dir.path().to_path_buf();
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let p = p.clone();
+                std::thread::spawn(move || get_conflict(&p, "f.txt").map(|f| f.segments.len()))
+            })
+            .collect();
+        for h in handles {
+            assert!(h.join().unwrap().is_ok());
+        }
     }
 
     #[test]
