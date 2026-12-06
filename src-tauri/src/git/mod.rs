@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod bisect;
+pub mod cleanup;
 pub mod conflict;
 pub mod diff;
 pub mod forecast;

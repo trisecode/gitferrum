@@ -16,7 +16,7 @@
   import SubmoduleList from "./SubmoduleList.svelte";
   import LfsSection from "./LfsSection.svelte";
   import { updateSubmodulesAction, syncSubmodulesAction, lfsActionWithToast } from "$lib/services/repo-tools";
-  import { PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus, Download, Link2 } from "lucide-svelte";
+  import { Brush, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus, Download, Link2 } from "lucide-svelte";
 
   let localBranches = $derived(
     repoStore.branches.filter((b) => b.kind === "localbranch"),
@@ -67,6 +67,17 @@
       <RepoSwitcher />
 
       <SidebarSection title={i18n.t.branches} count={localBranches.length}>
+        {#snippet actions()}
+          <button
+            onclick={() => (uiStore.cleanupBranchesOpen = true)}
+            data-cleanup-open
+            title={i18n.t.cleanupTitle}
+            aria-label={i18n.t.cleanupTitle}
+            class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+          >
+            <Brush size={12} />
+          </button>
+        {/snippet}
         <BranchList branches={localBranches} />
       </SidebarSection>
 

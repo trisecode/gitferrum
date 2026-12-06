@@ -190,6 +190,27 @@ export interface RebaseCommit {
   files: string[];
 }
 
+/** A local branch that may be done with (stale_branches). */
+export interface StaleBranch {
+  name: string;
+  oid: string;
+  upstream: string | null;
+  remote: string | null;
+  merge: string | null;
+  merged: boolean;
+  gone: boolean;
+  timestamp: number;
+  subject: string;
+}
+
+/** A deleted branch, with what puts it back. */
+export interface DeletedBranch {
+  name: string;
+  oid: string;
+  remote: string | null;
+  merge: string | null;
+}
+
 /** What merging one branch into another would do (merge_forecast). */
 export interface MergeForecast {
   up_to_date: boolean;

@@ -120,6 +120,7 @@
       action("external-terminal", t.openExternalTerminal, () => openRepoInTerminal());
       action("reveal-repo", t.paletteRevealRepo(revealLabel()), () => revealInFileManager(""));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
+      action("cleanup-branches", t.cleanupTitle, () => (uiStore.cleanupBranchesOpen = true));
       action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
       action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));
       action("submodule-add", t.paletteAddSubmodule, () => (uiStore.addSubmoduleOpen = true));

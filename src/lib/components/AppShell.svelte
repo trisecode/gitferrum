@@ -17,6 +17,7 @@
   import CloneDialog from "./CloneDialog.svelte";
   import InitDialog from "./InitDialog.svelte";
   import MergeForecast from "./MergeForecast.svelte";
+  import CleanupBranchesDialog from "./CleanupBranchesDialog.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
@@ -230,6 +231,10 @@
 
 {#if uiStore.initDialogOpen}
   <InitDialog />
+{/if}
+
+{#if uiStore.cleanupBranchesOpen && repoStore.activeRepo}
+  <CleanupBranchesDialog />
 {/if}
 
 {#if networkStore.credentialRequest}

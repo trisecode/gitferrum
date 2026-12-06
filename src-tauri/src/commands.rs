@@ -160,6 +160,31 @@ pub async fn merge_forecast(
         .await
 }
 
+/// Local branches merged into `base` or whose upstream is gone.
+#[tauri::command]
+pub async fn stale_branches(
+    repo_path: String,
+    base: String,
+) -> Result<Vec<crate::git::cleanup::StaleBranch>, AppError> {
+    blocking(move || crate::git::cleanup::stale(&PathBuf::from(repo_path), &base)).await
+}
+
+#[tauri::command]
+pub async fn delete_branches(
+    repo_path: String,
+    branches: Vec<crate::git::cleanup::DeletedBranch>,
+) -> Result<Vec<crate::git::cleanup::DeletedBranch>, AppError> {
+    blocking(move || crate::git::cleanup::delete(&PathBuf::from(repo_path), &branches)).await
+}
+
+#[tauri::command]
+pub async fn restore_branches(
+    repo_path: String,
+    branches: Vec<crate::git::cleanup::DeletedBranch>,
+) -> Result<(), AppError> {
+    blocking(move || crate::git::cleanup::restore(&PathBuf::from(repo_path), &branches)).await
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

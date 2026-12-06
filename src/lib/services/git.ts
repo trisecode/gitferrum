@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { RebaseProgress, MergeForecast,
+import type { RebaseProgress, MergeForecast, StaleBranch, DeletedBranch,
   ChangeKind,
   CompareResult,
   PatchInfo,
@@ -212,6 +212,19 @@ export async function getRepoState(repoPath: string): Promise<RepoOperation> {
 }
 
 // ─── Operations in progress, rebase, conflicts ───
+
+/** Local branches merged into `base`, or whose upstream is gone. */
+export async function staleBranches(repoPath: string, base: string): Promise<StaleBranch[]> {
+  return invoke<StaleBranch[]>("stale_branches", { repoPath, base });
+}
+
+export async function deleteBranches(repoPath: string, branches: DeletedBranch[]): Promise<DeletedBranch[]> {
+  return invoke<DeletedBranch[]>("delete_branches", { repoPath, branches });
+}
+
+export async function restoreBranches(repoPath: string, branches: DeletedBranch[]): Promise<void> {
+  return invoke("restore_branches", { repoPath, branches });
+}
 
 /** Whether merging `theirs` into `ours` would conflict (null: can't tell). */
 export async function mergeForecast(repoPath: string, ours: string, theirs: string): Promise<MergeForecast | null> {

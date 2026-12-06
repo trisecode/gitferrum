@@ -116,6 +116,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 85 | Settings → General → Author photos on. | Authors with a Gravatar (or a GitHub no-reply address) get their photo; the rest keep their initials. Turning it off brings the initials back. |
 | 86 | Merge button → pick a branch that changes the same lines; then one that doesn't. Drag the first onto the current branch; right-click it → Rebase onto. | "Would conflict in N files" with the files, then "No conflicts expected"; the drop menu and the rebase confirmation say the same. HEAD, the index and the working copy are untouched. |
 | 87 | Create pull request from a branch that conflicts with the base on the service. | The dialog warns before creating it, against `origin/<base>`. |
+| 88 | Branches → broom (or Cmd+K → Clean up branches) in a repository with branches merged into main and branches whose remote was deleted (merge a PR on GitHub, delete its branch, Fetch). | Merged ones come ticked; "remote gone" ones that aren't merged come unticked, with a warning. The current branch, main and branches open in a worktree are never listed. Changing "Merged into" relists. |
+| 89 | Delete the chosen ones, then Restore. | They leave the sidebar; Restore brings them back at the same commit, tracking their remote branch as before. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance
