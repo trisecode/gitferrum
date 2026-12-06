@@ -17,6 +17,7 @@ pub mod conflict;
 pub mod openai;
 pub mod pr;
 pub mod review;
+pub mod squash;
 mod sse;
 
 use crate::error::AppError;

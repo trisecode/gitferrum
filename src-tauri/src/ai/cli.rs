@@ -816,5 +816,36 @@ printf 'feat: final\n' > "$out"
         eprintln!("review: {findings:#?}");
         assert!(!findings.is_empty());
         assert_eq!(findings[0].severity, crate::ai::review::Severity::High);
+
+        // One message for a commit and a "wip" fixup squashed into it.
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "def greet(name):\n    print(f'hi {name}')\n\ndef bye(name):\n    print(f'bye {nme}')\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "feat: add bye"]);
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "def greet(name):\n    print(f'hi {name}')\n\ndef bye(name):\n    print(f'bye {name}')\n",
+        )
+        .unwrap();
+        git(&["commit", "-qam", "wip"]);
+        let out = std::process::Command::new("git")
+            .args(["log", "--reverse", "--format=%H", "-2"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let oids: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let task = crate::ai::squash::task(dir.path(), &oids, None, false).unwrap();
+        let msg = run(kind, None, None, &task, &Notify::new(), |_| {})
+            .await
+            .unwrap();
+        let msg = crate::ai::clean_message(&msg);
+        eprintln!("squash message:\n{msg}");
+        let first = msg.lines().next().unwrap().to_lowercase();
+        assert!(first.contains("bye") && !first.contains("wip"), "{msg}");
     }
 }

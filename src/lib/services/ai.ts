@@ -1,4 +1,4 @@
-import { aiCommitMessage, aiExplainCommit, aiPullRequest, aiReviewChanges, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
+import { aiCommitMessage, aiExplainCommit, aiPullRequest, aiReviewChanges, aiSquashMessage, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
 import type { BlockProposal, ReviewFinding } from "$lib/types";
 import { aiStore, CLIS } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
@@ -154,6 +154,20 @@ export function explainCommit(
   const spec = activeSpec();
   return withSizeCheck((allowLarge) =>
     aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale, allowLarge), onText, onId),
+  );
+}
+
+/** One message for commits squashed together, in rebase order (the first receives the rest). */
+export function generateSquashMessage(
+  repoPath: string,
+  oids: string[],
+  onText: (text: string) => void,
+  onId?: (id: string) => void,
+): Promise<string> {
+  const spec = activeSpec();
+  const language = commitLanguage();
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiSquashMessage(repoPath, id, spec, oids, language, allowLarge), onText, onId),
   );
 }
 

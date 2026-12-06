@@ -269,6 +269,11 @@ pub struct RebaseStep {
     pub action: RebaseAction,
     /// New message, for `reword`.
     pub message: Option<String>,
+    /// For a pick or reword: the message of the commit it becomes once the
+    /// squash / fixup steps right after it are folded in (git's default,
+    /// the messages one after the other, when absent).
+    #[serde(default)]
+    pub squash_message: Option<String>,
 }
 
 /// Run `git rebase -i` with a todo list prepared by the UI.
@@ -306,8 +311,21 @@ pub fn interactive_rebase(
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work)?;
 
+    let amend = |file: &Path| {
+        format!(
+            "exec git commit --amend --only --allow-empty --no-verify -F {}\n",
+            shell_quote(file)
+        )
+    };
     let mut todo = String::new();
+    // A combined message waits for the end of its squash group.
+    let mut pending: Option<PathBuf> = None;
     for (i, step) in steps.iter().enumerate() {
+        if matches!(step.action, RebaseAction::Pick | RebaseAction::Reword) {
+            if let Some(file) = pending.take() {
+                todo.push_str(&amend(&file));
+            }
+        }
         let verb = match step.action {
             RebaseAction::Pick | RebaseAction::Reword => "pick",
             RebaseAction::Squash => "squash",
@@ -323,11 +341,20 @@ pub fn interactive_rebase(
             }
             let msg_file = work.join(format!("msg-{i}"));
             std::fs::write(&msg_file, format!("{message}\n"))?;
-            todo.push_str(&format!(
-                "exec git commit --amend --only --allow-empty --no-verify -F {}\n",
-                shell_quote(&msg_file)
-            ));
+            todo.push_str(&amend(&msg_file));
         }
+        if matches!(step.action, RebaseAction::Pick | RebaseAction::Reword) {
+            if let Some(m) = step.squash_message.as_deref().map(str::trim) {
+                if !m.is_empty() {
+                    let file = work.join(format!("squash-{i}"));
+                    std::fs::write(&file, format!("{m}\n"))?;
+                    pending = Some(file);
+                }
+            }
+        }
+    }
+    if let Some(file) = pending.take() {
+        todo.push_str(&amend(&file));
     }
     let todo_file = work.join("todo");
     std::fs::write(&todo_file, todo)?;
@@ -418,6 +445,7 @@ pub(crate) mod tests {
             oid: oid.into(),
             action,
             message: message.map(str::to_string),
+            squash_message: None,
         }
     }
 
@@ -456,6 +484,36 @@ pub(crate) mod tests {
         assert!(!r.join("d.txt").exists());
         assert_eq!(current_operation(r), RepoOperation::Normal);
         assert!(!git_dir(r).unwrap().join(REBASE_WORK_DIR).exists());
+    }
+
+    #[test]
+    fn squash_groups_take_their_combined_message() {
+        let (tmp, base) = linear_repo();
+        let r = tmp.path();
+        let p = rebase_plan(r, &base).unwrap();
+        let mut a = step(&p[0].oid, RebaseAction::Pick, None);
+        a.squash_message = Some("feat: a and b together\n\nOne change.".into());
+        let mut c = step(&p[2].oid, RebaseAction::Pick, None);
+        // Blank: git's own combined message.
+        c.squash_message = Some("  ".into());
+        let steps = vec![
+            a,
+            step(&p[1].oid, RebaseAction::Squash, None),
+            c,
+            step(&p[3].oid, RebaseAction::Squash, None),
+        ];
+        let res = interactive_rebase(r, &base, &steps).unwrap();
+        assert!(res.success, "{}", res.message);
+        assert_eq!(
+            subjects(r, &format!("{base}..HEAD")),
+            ["feat: a and b together", "c"]
+        );
+        assert_eq!(
+            run(r, &["log", "-1", "--format=%b", "HEAD~1"]),
+            "One change."
+        );
+        assert!(run(r, &["log", "-1", "--format=%B", "HEAD"]).contains('d'));
+        assert!(r.join("b.txt").exists() && r.join("d.txt").exists());
     }
 
     #[test]

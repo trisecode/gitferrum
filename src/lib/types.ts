@@ -194,6 +194,8 @@ export interface RebaseStep {
   oid: string;
   action: RebaseAction;
   message: string | null;
+  /** For a pick or reword followed by squash / fixup steps: the combined commit's message. */
+  squash_message?: string | null;
 }
 
 // ─── Network ───

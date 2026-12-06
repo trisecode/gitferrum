@@ -1248,6 +1248,30 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     crate::ai::run(&app, &request_id, &provider, task).await
 }
 
+/// One message for commits squashed together (`oids` in rebase order).
+#[tauri::command]
+pub async fn ai_squash_message<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    request_id: String,
+    provider: Provider,
+    oids: Vec<String>,
+    language: Option<String>,
+    allow_large: Option<bool>,
+) -> Result<String, AppError> {
+    let task = blocking(move || {
+        crate::ai::squash::task(
+            &PathBuf::from(repo_path),
+            &oids,
+            language.as_deref(),
+            allow_large.unwrap_or(false),
+        )
+    })
+    .await?;
+    let text = crate::ai::run(&app, &request_id, &provider, task).await?;
+    Ok(crate::ai::clean_message(&text))
+}
+
 /// A review of what the next commit holds (staged plus `paths`), without staging.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.

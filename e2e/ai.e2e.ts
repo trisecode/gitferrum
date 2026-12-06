@@ -85,6 +85,10 @@ test.beforeAll(async () => {
           .end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
         return;
       }
+      if (String(body.system).includes("squashed into one")) {
+        res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(["feat: add b ", "and c together"]));
+        return;
+      }
       if (String(body.system).includes("You review a change")) {
         const clean = JSON.stringify(body.messages).includes("all good");
         res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(clean ? ["<no_findings/>"] : REVIEW_REPLY));
@@ -310,6 +314,41 @@ test("reviews the changes before committing, without staging them", async ({ pag
   await reviewButton.click();
   await expect(result.locator("[data-ai-review-clean]")).toContainText("Nothing worth fixing found.");
   expect(seen).toHaveLength(2);
+});
+
+test("writes one message for commits squashed in an interactive rebase", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "a\n", "c1");
+  repo.commit("b.txt", "b\n", "add b");
+  repo.commit("c.txt", "c\n", "wip c");
+  repo.commit("d.txt", "d\n", "add d");
+  await openRepo(repo);
+
+  await commitRow(page, "c1").click({ button: "right" });
+  await page.getByRole("button", { name: "Interactive rebase from here…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Interactive rebase" });
+  const rows = dialog.locator("[draggable=true]");
+  await expect(rows).toHaveCount(3);
+  // No squash yet: no combined message.
+  await expect(dialog.locator("[data-squash-group]")).toHaveCount(0);
+  await rows.filter({ has: page.getByText("wip c", { exact: true }) }).locator("select").selectOption("squash");
+  const group = dialog.locator("[data-squash-group]");
+  await expect(group).toHaveCount(1);
+  await expect(group).toContainText("with 1 more folded in");
+
+  await group.locator("[data-ai-squash]").click();
+  await expect(group.locator("[data-squash-message]")).toHaveValue("feat: add b and c together");
+  const prompt: string = seen[0].body.messages[0].content;
+  // The commits in rebase order, the one receiving the others first.
+  expect(prompt.indexOf("<message>\nadd b")).toBeGreaterThan(-1);
+  expect(prompt.indexOf("<message>\nadd b")).toBeLessThan(prompt.indexOf("<message>\nwip c"));
+  expect(prompt).toContain("+c");
+  expect(prompt).not.toContain("<message>\nadd d");
+
+  await dialog.getByRole("button", { name: "Start rebase" }).click();
+  await expect(page.getByText("Rebase completed")).toBeVisible();
+  expect(repo.log()).toEqual(["add d", "feat: add b and c together", "c1"]);
+  expect(repo.git("log", "-1", "--format=%B", "HEAD~1").trim()).toBe("feat: add b and c together");
 });
 
 test("writes a pull request title and description from the branch", async ({ page, makeRepo, openRepo }) => {

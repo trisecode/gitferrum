@@ -126,6 +126,7 @@ macro_rules! app_commands {
             crate::commands::ai_resolve_conflict,
             crate::commands::ai_pull_request,
             crate::commands::ai_review_changes,
+            crate::commands::ai_squash_message,
             crate::commands::ai_test,
             crate::commands::ai_cancel,
         ]

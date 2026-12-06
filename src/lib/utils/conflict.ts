@@ -67,6 +67,26 @@ export function validateRebase(steps: RebaseStep[]): RebaseProblem {
   return null;
 }
 
+/**
+ * Squash groups in a rebase plan: each pick or reword with the squash /
+ * fixup steps right after it (drops in between don't end a group). Only
+ * groups that fold something in are listed, by the index of their head.
+ */
+export function squashGroups(steps: RebaseStep[]): { head: number; members: number[]; last: number }[] {
+  const groups: { head: number; members: number[]; last: number }[] = [];
+  let current: { head: number; members: number[]; last: number } | null = null;
+  steps.forEach((s, i) => {
+    if (s.action === "pick" || s.action === "reword") {
+      current = { head: i, members: [], last: i };
+      groups.push(current);
+    } else if ((s.action === "squash" || s.action === "fixup") && current) {
+      current.members.push(i);
+      current.last = i;
+    }
+  });
+  return groups.filter((g) => g.members.length > 0);
+}
+
 /** Move the item at `from` to position `to`, returning a new array. */
 export function moveItem<T>(items: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;

@@ -6,6 +6,7 @@ import {
   hasConflictMarkers,
   validateRebase,
   moveItem,
+  squashGroups,
 } from "$lib/utils/conflict";
 
 const segments: ConflictSegment[] = [
@@ -70,5 +71,21 @@ describe("moveItem", () => {
     expect(moveItem(a, 0, 2)).toEqual([2, 3, 1]);
     expect(a).toEqual([1, 2, 3]);
     expect(moveItem(a, 5, 0)).toBe(a);
+  });
+});
+
+describe("squashGroups", () => {
+  const st = (action: RebaseStep["action"]): RebaseStep => ({ oid: action, action, message: null });
+
+  it("lists picks with the squash and fixup steps folded into them", () => {
+    const steps = [st("pick"), st("squash"), st("drop"), st("fixup"), st("reword"), st("pick"), st("squash")];
+    expect(squashGroups(steps)).toEqual([
+      { head: 0, members: [1, 3], last: 3 },
+      { head: 5, members: [6], last: 6 },
+    ]);
+  });
+
+  it("leaves out picks with nothing folded in", () => {
+    expect(squashGroups([st("pick"), st("pick"), st("drop")])).toEqual([]);
   });
 });

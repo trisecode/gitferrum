@@ -642,6 +642,17 @@ export async function aiExplainCommit(
   return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale, allowLarge });
 }
 
+export async function aiSquashMessage(
+  repoPath: string,
+  requestId: string,
+  provider: ProviderSpec,
+  oids: string[],
+  language: string | null,
+  allowLarge = false,
+): Promise<string> {
+  return invoke<string>("ai_squash_message", { repoPath, requestId, provider, oids, language, allowLarge });
+}
+
 export async function aiReviewChanges(
   repoPath: string,
   requestId: string,

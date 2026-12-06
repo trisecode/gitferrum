@@ -6,8 +6,10 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { getRebasePlan, interactiveRebase } from "$lib/services/git";
   import { handleOperationResult, refreshRepo } from "$lib/services/repo-actions";
-  import { validateRebase, moveItem } from "$lib/utils/conflict";
-  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical } from "lucide-svelte";
+  import { validateRebase, moveItem, squashGroups } from "$lib/utils/conflict";
+  import { generateSquashMessage, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { aiStore } from "$lib/stores/ai.svelte";
+  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical, Sparkles, Square, Combine } from "lucide-svelte";
 
   interface Row extends RebaseStep {
     commit: RebaseCommit;
@@ -57,11 +59,46 @@
   ];
 
   let problem = $derived(validateRebase(rows));
+
+  /** Squash groups, and the message typed or written for each (by head commit). */
+  let groups = $derived(squashGroups(rows));
+  let groupAt = $derived(new Map(groups.map((g) => [g.last, g])));
+  let squashMessages = $state<Record<string, string>>({});
+  /** The group being written, by head commit, and its request id. */
+  let writing = $state<{ head: string; id: string | null } | null>(null);
+
+  async function writeSquash(g: { head: number; members: number[] }) {
+    const repo = repoStore.activeRepo;
+    if (!repo || writing) return;
+    const head = rows[g.head].oid;
+    const oids = [head, ...g.members.map((m) => rows[m].oid)];
+    const before = squashMessages[head] ?? "";
+    writing = { head, id: null };
+    let streamed = "";
+    try {
+      const message = await generateSquashMessage(
+        repo.repoPath,
+        oids,
+        (t) => {
+          streamed += t;
+          squashMessages[head] = streamed.trimStart();
+        },
+        (id) => writing && (writing.id = id),
+      );
+      squashMessages[head] = message;
+    } catch (e) {
+      squashMessages[head] = before;
+      if (!isCancelled(e)) toastStore.error(aiErrorMessage(e));
+    } finally {
+      writing = null;
+    }
+  }
   let problemText = $derived(
     problem === "first-squash" ? i18n.t.rebaseFirstSquash : problem === "needs-message" ? i18n.t.rebaseNeedsMessage : null,
   );
 
   function close() {
+    if (writing?.id) aiStore.cancel(writing.id);
     uiStore.rebaseDialog = null;
   }
 
@@ -80,10 +117,12 @@
     if (!repo || !base || problem || running) return;
     running = true;
     try {
+      const heads = new Set(groups.map((g) => rows[g.head].oid));
       const steps: RebaseStep[] = rows.map((r) => ({
         oid: r.oid,
         action: r.action,
         message: r.action === "reword" ? r.message : null,
+        squash_message: heads.has(r.oid) ? squashMessages[r.oid]?.trim() || null : null,
       }));
       const result = await interactiveRebase(repo.repoPath, base.base, steps);
       close();
@@ -172,6 +211,41 @@
                 <button disabled={i === rows.length - 1} onclick={() => move(i, i + 1)} title={i18n.t.moveDown} class="text-text-muted hover:text-text-primary disabled:opacity-20"><ChevronDown size={12} /></button>
               </div>
             </div>
+            {#if groupAt.get(i)}
+              {@const g = groupAt.get(i)!}
+              {@const head = rows[g.head].oid}
+              <div data-squash-group={rows[g.head].commit.short_oid} class="border-b border-border bg-violet-400/5 px-3 py-2 last:border-b-0">
+                <div class="mb-1 flex items-center gap-1.5 text-[11px] text-violet-300">
+                  <Combine size={11} />
+                  <span class="flex-1">{i18n.t.squashCombinedMessage(rows[g.head].commit.short_oid, g.members.length + 1)}</span>
+                  {#if writing?.head === head}
+                    <button
+                      onclick={() => writing?.id && aiStore.cancel(writing.id)}
+                      title={i18n.t.aiStop}
+                      aria-label={i18n.t.aiStop}
+                      class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+                    ><Square size={11} class="animate-pulse" /></button>
+                  {:else}
+                    <button
+                      data-ai-squash
+                      onclick={() => writeSquash(g)}
+                      disabled={writing !== null || running}
+                      title={i18n.t.aiSquashHint(aiStore.label())}
+                      class="flex items-center gap-1 rounded border border-accent/50 px-1.5 py-0.5 text-accent hover:bg-accent/10 disabled:opacity-40"
+                    ><Sparkles size={10} /> {i18n.t.aiPrGenerate}</button>
+                  {/if}
+                </div>
+                <textarea
+                  data-squash-message
+                  value={squashMessages[head] ?? ""}
+                  oninput={(e) => (squashMessages[head] = e.currentTarget.value)}
+                  readonly={writing?.head === head}
+                  rows="3"
+                  placeholder={i18n.t.squashMessagePlaceholder}
+                  class="w-full resize-y rounded border border-border bg-bg-secondary px-2 py-1 font-mono text-xs text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:outline-none"
+                ></textarea>
+              </div>
+            {/if}
           {/each}
         </div>
       {/if}
@@ -185,7 +259,7 @@
       <button onclick={close} class="rounded px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover">{i18n.t.cancel}</button>
       <button
         onclick={start}
-        disabled={running || loading || !!loadError || rows.length === 0 || !!problem}
+        disabled={running || writing !== null || loading || !!loadError || rows.length === 0 || !!problem}
         class="rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40"
       >
         {running ? i18n.t.rebasing : i18n.t.startRebase}
