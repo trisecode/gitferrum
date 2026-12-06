@@ -10,6 +10,7 @@
     saveConflictResolution,
     resolveConflictWith,
     markConflictResolved,
+    getStatus,
   } from "$lib/services/git";
   import { refreshRepo, openConflictEditor } from "$lib/services/repo-actions";
   import { composeResolution, conflictCount, hasConflictMarkers, linesForChoice } from "$lib/utils/conflict";
@@ -164,7 +165,12 @@
   async function afterResolved(resolvedPath: string) {
     toastStore.success(i18n.t.conflictResolved(resolvedPath));
     await refreshRepo();
-    const left = repoStore.activeRepo?.status?.conflicted ?? [];
+    // refreshRepo may give way to a newer refresh (the file watcher) and
+    // leave the old status behind: ask git directly.
+    const active = repoStore.activeRepo;
+    const status = active ? await getStatus(active.repoPath).catch(() => null) : null;
+    if (active && status) active.status = status;
+    const left = (status ?? active?.status)?.conflicted ?? [];
     if (left.length > 0) {
       openConflictEditor(left[0]);
     } else {
