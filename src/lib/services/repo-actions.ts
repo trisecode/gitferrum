@@ -1,11 +1,11 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
-import type { GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
+import type { StashEntry, GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 import { ciTargets } from "$lib/utils/forge";
 
@@ -64,6 +64,7 @@ export async function refreshRepoExtras(repo: RepoState): Promise<void> {
     listWorktrees(path).catch(() => []),
     listSubmodules(path).catch(() => []),
     lfsStatus(path).catch(() => null),
+    refreshStashes(repo),
   ]);
   repo.worktrees = worktrees;
   repo.submodules = submodules;
@@ -144,6 +145,8 @@ export async function reloadDiff(repo: RepoState | null = repoStore.activeRepo):
       const oid = repo.selectedCommit.oid;
       const diff = await getDiff(repo.repoPath, oid, undefined, uiStore.ignoreWhitespace);
       if (repo.selectedCommit?.oid === oid) repo.diff = diff;
+    } else if (repo.stashView && !repo.diffContext) {
+      await loadStash(repo);
     } else if (repo.compare && !repo.diffContext) {
       await loadCompare(repo);
     } else {
@@ -186,14 +189,20 @@ export async function applyHunk(
   }
 }
 
-/** Load stash list for the active repo */
-export async function refreshStashes(): Promise<[number, string][]> {
-  const repo = repoStore.activeRepo;
-  if (!repo) return [];
+/** Re-read the repository's stashes (the sidebar list follows). */
+export async function refreshStashes(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
+  if (!repo) return;
   try {
-    return await stashListCmd(repo.repoPath);
+    repo.stashes = await stashListCmd(repo.repoPath);
   } catch {
-    return [];
+    repo.stashes = [];
+  }
+  // The stash shown may be gone (popped, dropped) or have moved down.
+  const view = repo.stashView;
+  if (view) {
+    const now = repo.stashes.find((s) => s.oid === view.stash.oid);
+    if (!now) repo.stashView = null;
+    else if (now.index !== view.stash.index) view.stash = now;
   }
 }
 
@@ -507,6 +516,7 @@ export async function openCompare(
   const repo = repoStore.activeRepo;
   if (!repo) return;
   repo.compare = { from, to, fromLabel: labels.from, toLabel: labels.to, sinceBase, result: null, loading: true, error: null };
+  repo.stashView = null;
   repo.selectedCommit = null;
   repo.diff = null;
   repo.diffContext = null;
@@ -551,4 +561,82 @@ export function setCompareMode(sinceBase: boolean): Promise<void> {
   if (!c || c.sinceBase === sinceBase) return Promise.resolve();
   c.sinceBase = sinceBase;
   return loadCompare();
+}
+
+// ─── Stashes ───
+
+/** Show what a stash holds in the detail pane. */
+export async function openStash(stash: StashEntry): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  repo.stashView = { stash, diff: null, error: null };
+  repo.compare = null;
+  repo.selectedCommit = null;
+  repo.diff = null;
+  repo.diffContext = null;
+  repo.conflictPath = null;
+  repo.fileView = null;
+  repo.prView = null;
+  uiStore.openDetailPane();
+  await loadStash(repo);
+}
+
+export async function loadStash(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
+  const view = repo?.stashView;
+  if (!repo || !view) return;
+  const oid = view.stash.oid;
+  try {
+    const diff = await stashShow(repo.repoPath, view.stash, uiStore.ignoreWhitespace);
+    if (repo.stashView?.stash.oid === oid) repo.stashView.diff = diff;
+  } catch (e) {
+    if (repo.stashView?.stash.oid === oid) repo.stashView.error = errorMessage(e);
+  }
+}
+
+/** Apply, pop or drop a stash, then refresh. Resolves false after a toast on failure. */
+export async function runStashAction(action: "apply" | "pop" | "drop", stash: StashEntry): Promise<boolean> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return false;
+  try {
+    await stashAction(repo.repoPath, action, stash);
+    toastStore.success(
+      action === "apply" ? i18n.t.stashApplied(stash.index) : action === "pop" ? i18n.t.stashPopped : i18n.t.stashDropped(stash.index),
+    );
+    return true;
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    return false;
+  } finally {
+    // A conflicting apply still changes files; refresh either way.
+    await refreshRepo(repo);
+    await refreshStashes(repo);
+  }
+}
+
+/** Ask, then drop a stash for good. */
+export function confirmDropStash(stash: StashEntry): void {
+  uiStore.confirmAction = {
+    title: i18n.t.dropStashTitle,
+    message: i18n.t.confirmDropStash,
+    confirmLabel: i18n.t.dropStash,
+    run: async () => {
+      await runStashAction("drop", stash);
+    },
+  };
+}
+
+export async function stashToBranch(stash: StashEntry, name: string): Promise<boolean> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return false;
+  try {
+    await stashBranch(repo.repoPath, stash, name.trim());
+    toastStore.success(i18n.t.stashBranchCreated(name.trim()));
+    return true;
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+    return false;
+  } finally {
+    await refreshRepo(repo);
+    await refreshStashes(repo);
+  }
 }

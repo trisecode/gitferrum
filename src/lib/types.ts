@@ -556,3 +556,15 @@ export interface CompareState {
   loading: boolean;
   error: string | null;
 }
+
+export interface StashEntry {
+  index: number;
+  oid: string;
+  /** The message given, or git's "WIP" line with the commit it was made on. */
+  message: string;
+  /** The branch it was made on. */
+  branch: string | null;
+  timestamp: number;
+  /** Whether it holds untracked files. */
+  untracked: boolean;
+}

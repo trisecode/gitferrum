@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
   CompareResult,
+  StashEntry,
   BlockProposal,
   ReviewFinding,
   ConflictFile,
@@ -282,16 +283,32 @@ export async function resetToCommit(repoPath: string, commit: string, mode: stri
   return invoke("reset_to_commit", { repoPath, commit, mode });
 }
 
-export async function stashList(repoPath: string): Promise<[number, string][]> {
-  return invoke<[number, string][]>("stash_list", { repoPath });
+export async function stashList(repoPath: string): Promise<StashEntry[]> {
+  return invoke<StashEntry[]>("stash_list", { repoPath });
 }
 
-export async function stashApply(repoPath: string, index: number): Promise<void> {
-  return invoke("stash_apply", { repoPath, index });
+/** Save changes in a new stash: every change, or only `paths`. */
+export async function stashSave(
+  repoPath: string,
+  message: string | null,
+  includeUntracked: boolean,
+  paths: string[] = [],
+): Promise<void> {
+  return invoke("stash_save", { repoPath, message, includeUntracked, paths });
 }
 
-export async function stashDrop(repoPath: string, index: number): Promise<void> {
-  return invoke("stash_drop", { repoPath, index });
+/** What a stash holds (tracked changes, then untracked files as added). */
+export async function stashShow(repoPath: string, stash: StashEntry, ignoreWhitespace = false): Promise<DiffResult> {
+  return invoke<DiffResult>("stash_show", { repoPath, index: stash.index, oid: stash.oid, ignoreWhitespace });
+}
+
+export async function stashAction(repoPath: string, action: "apply" | "pop" | "drop", stash: StashEntry): Promise<void> {
+  return invoke("stash_action", { repoPath, action, index: stash.index, oid: stash.oid });
+}
+
+/** A new branch where the stash was made, with the stash applied (and dropped). */
+export async function stashBranch(repoPath: string, stash: StashEntry, name: string): Promise<void> {
+  return invoke("stash_branch", { repoPath, index: stash.index, oid: stash.oid, name });
 }
 
 export async function mergeBranch(repoPath: string, branch: string): Promise<PullResult> {

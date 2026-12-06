@@ -67,6 +67,10 @@ class UIStore {
     /** Called when the user dismisses the dialog instead. */
     cancel?: () => void;
   } | null>(null);
+  /** Stash dialog; `paths` are the files selected in the Changes panel. */
+  stashDialog = $state<{ paths: string[] } | null>(null);
+  /** Branch-from-stash name prompt. */
+  stashBranchFor = $state<import("$lib/types").StashEntry | null>(null);
   /** New-worktree dialog; `start` pre-fills the branch or commit. */
   addWorktree = $state<{ start: string } | null>(null);
   addSubmoduleOpen = $state(false);

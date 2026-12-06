@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
@@ -27,16 +28,12 @@
     repoStore.branches.filter((b) => b.kind === "tag"),
   );
 
-  let stashes = $state<[number, string][]>([]);
-
-  async function loadStashes() {
-    stashes = await refreshStashes();
-  }
+  let stashes = $derived(repoStore.activeRepo?.stashes ?? []);
 
   $effect(() => {
-    // Reload stashes when active repo changes
-    const _id = repoStore.activeRepoId;
-    if (_id) loadStashes();
+    // Load stashes when another repository becomes active.
+    const repo = repoStore.activeRepo;
+    if (repo) untrack(() => refreshStashes(repo));
   });
 
   // Pull requests and issues of the hosting service, once per repository opened.
@@ -122,7 +119,7 @@
       </SidebarSection>
 
       <SidebarSection title={i18n.t.stashes} count={stashes.length}>
-        <StashList {stashes} onrefresh={loadStashes} />
+        <StashList />
       </SidebarSection>
 
       {#if repoStore.activeRepo && repoStore.activeRepo.worktrees.length > 0}

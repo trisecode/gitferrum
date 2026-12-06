@@ -9,12 +9,22 @@
   import BlameView from "../history/BlameView.svelte";
   import PullRequestView from "./PullRequestView.svelte";
   import CompareView from "./CompareView.svelte";
+  import StashView from "./StashView.svelte";
   import { X, ArrowLeft } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
   /** The comparison shows unless a commit or a working-copy file replaced it. */
   let comparing = $derived(
     !!repoStore.activeRepo?.compare &&
+      !repoStore.activeRepo.selectedCommit &&
+      !repoStore.activeRepo.diffContext &&
+      !repoStore.activeRepo.conflictPath &&
+      !repoStore.activeRepo.fileView &&
+      !repoStore.activeRepo.prView,
+  );
+  /** Likewise for a stash. */
+  let stashing = $derived(
+    !!repoStore.activeRepo?.stashView &&
       !repoStore.activeRepo.selectedCommit &&
       !repoStore.activeRepo.diffContext &&
       !repoStore.activeRepo.conflictPath &&
@@ -41,7 +51,9 @@
             ? repoStore.activeRepo.forge?.kind === "gitlab" ? i18n.t.mergeRequests : i18n.t.pullRequests
             : comparing
               ? i18n.t.compare
-              : i18n.t.details}
+              : stashing
+                ? i18n.t.stashDetail
+                : i18n.t.details}
     </span>
     <button
       onclick={() => {
@@ -54,6 +66,7 @@
           repoStore.activeRepo.fileView = null;
           repoStore.activeRepo.prView = null;
           repoStore.activeRepo.compare = null;
+          repoStore.activeRepo.stashView = null;
         }
       }}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
@@ -80,7 +93,18 @@
     {#if repoStore.activeRepo?.conflictPath}
       <ConflictEditor />
     {:else}
-    {#if comparing && repoStore.activeRepo?.compare}
+    {#if stashing && repoStore.activeRepo?.stashView}
+      {@const view = repoStore.activeRepo.stashView}
+      <StashView stash={view.stash} error={view.error} />
+      {#if view.diff}
+        <FileList files={view.diff.files} stats={view.diff.stats} />
+        <DiffView
+          files={view.diff.files}
+          context={null}
+          source={{ kind: "compare", from: `${view.stash.oid}^1`, to: view.stash.oid }}
+        />
+      {/if}
+    {:else if comparing && repoStore.activeRepo?.compare}
       {@const compare = repoStore.activeRepo.compare}
       <CompareView {compare} />
       {#if compare.result && compare.result.diff.files.length > 0}
@@ -108,7 +132,7 @@
       <CommitDetail commit={repoStore.selectedCommit} />
     {/if}
 
-    {#if repoStore.diff && !comparing}
+    {#if repoStore.diff && !comparing && !stashing}
       <FileList files={repoStore.diff.files} stats={repoStore.diff.stats} />
       <DiffView
         files={repoStore.diff.files}

@@ -3,7 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus, rebaseOnto } from "$lib/services/git";
-  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction, undoAction, describeUndo } from "$lib/services/repo-actions";
+  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction, undoAction, describeUndo, stashToBranch } from "$lib/services/repo-actions";
   import { networkStore } from "$lib/stores/network.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import Sidebar from "./sidebar/Sidebar.svelte";
@@ -19,6 +19,7 @@
   import SettingsDialog from "./SettingsDialog.svelte";
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
   import CreateTagDialog from "./CreateTagDialog.svelte";
+  import StashDialog from "./StashDialog.svelte";
   import CreateBranchDialog from "./CreateBranchDialog.svelte";
   import BranchDropMenu from "./BranchDropMenu.svelte";
   import MergeDialog from "./MergeDialog.svelte";
@@ -345,6 +346,23 @@
 {/if}
 {#if uiStore.createTag}
   <CreateTagDialog />
+{/if}
+{#if uiStore.stashDialog}
+  <StashDialog />
+{/if}
+{#if uiStore.stashBranchFor}
+  {@const stash = uiStore.stashBranchFor}
+  <InputDialog
+    title={i18n.t.stashToBranch}
+    submitLabel={i18n.t.createBranchTitle}
+    fields={[{ id: "name", label: i18n.t.newBranchName, hint: i18n.t.stashToBranchHint, required: true, mono: true }]}
+    onsubmit={async (v) => {
+      const ok = await stashToBranch(stash, v.name);
+      if (ok) uiStore.stashBranchFor = null;
+      return ok;
+    }}
+    oncancel={() => (uiStore.stashBranchFor = null)}
+  />
 {/if}
 
 {#if uiStore.resetConfirm}

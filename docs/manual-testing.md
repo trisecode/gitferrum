@@ -99,6 +99,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 42 | Light theme: go through graph, diff (with word diff), blame, conflict editor, dialogs. | Everything is readable; no dark-only colors left. |
 | 43 | Rebind Push to a shortcut, use it; Reset all. | Push runs from the keys; after Reset all, defaults are back and Push has none. |
 | 69 | Right-click a branch → Compare with <current>; then Direct, swap (⇄), Ignore whitespace, and the external-diff button on a file. | The commits only in that branch and the diff since they diverged; Direct adds what the current branch changed meanwhile; ⇄ shows the other side; the diff tool opens both commits' versions. Clicking a listed commit opens it with "Back to the comparison" above. |
+| 71 | With changes (one untracked file), click the stash icon in the Changes header; type a message, Stash. Then click the stash in the sidebar. | The working copy is clean and the stash is listed at once with the message. Its view shows the branch, the time, "includes untracked files" and every file's diff. Pop brings everything back and removes it from the list. |
+| 72 | Select one file, stash with "Only the 1 selected file"; then Apply, Drop (confirm), and "Branch from stash…" on another stash. | Only that file is stashed. Apply keeps the stash; Drop asks first. The branch starts where the stash was made, with its changes, and the stash is gone. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

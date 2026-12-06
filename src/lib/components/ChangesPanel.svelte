@@ -6,7 +6,7 @@
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
@@ -312,6 +312,7 @@
       repo.selectedCommit = null;
       repo.fileView = null;
       repo.prView = null;
+      repo.stashView = null;
       uiStore.openDetailPane();
     } catch (e) {
       toastStore.error(String(e));
@@ -328,6 +329,18 @@
         <span class="font-normal">({totalChanges})</span>
       {/if}
     </span>
+    <div class="flex-1"></div>
+    {#if staged.length + unstaged.length + untracked.length > 0}
+      <button
+        data-stash-open
+        onclick={() => (uiStore.stashDialog = { paths: Array.from(selectedFiles) })}
+        title={i18n.t.stashTitle}
+        aria-label={i18n.t.stashTitle}
+        class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+      >
+        <Archive size={14} />
+      </button>
+    {/if}
     <button
       onclick={() => (uiStore.changesPanelOpen = false)}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"

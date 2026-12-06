@@ -380,18 +380,76 @@ pub async fn reset_to_commit(
 }
 
 #[tauri::command]
-pub async fn stash_list(repo_path: String) -> Result<Vec<(usize, String)>, AppError> {
-    crate::git::actions::stash_list(&PathBuf::from(&repo_path))
+pub async fn stash_list(repo_path: String) -> Result<Vec<crate::git::stash::StashEntry>, AppError> {
+    blocking(move || crate::git::stash::list(&PathBuf::from(repo_path))).await
 }
 
 #[tauri::command]
-pub async fn stash_apply(repo_path: String, index: usize) -> Result<(), AppError> {
-    crate::git::actions::stash_apply(&PathBuf::from(&repo_path), index)
+pub async fn stash_save(
+    repo_path: String,
+    message: Option<String>,
+    include_untracked: bool,
+    paths: Vec<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::stash::save(
+            &PathBuf::from(repo_path),
+            &crate::git::stash::SaveOptions {
+                message: message.as_deref(),
+                include_untracked,
+                paths: &paths,
+            },
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn stash_drop(repo_path: String, index: usize) -> Result<(), AppError> {
-    crate::git::actions::stash_drop(&PathBuf::from(&repo_path), index)
+pub async fn stash_show(
+    repo_path: String,
+    index: usize,
+    oid: String,
+    ignore_whitespace: Option<bool>,
+) -> Result<DiffResult, AppError> {
+    blocking(move || {
+        crate::git::stash::show(
+            &PathBuf::from(repo_path),
+            index,
+            &oid,
+            ignore_whitespace.unwrap_or(false),
+        )
+    })
+    .await
+}
+
+/// Apply, pop or drop one stash.
+#[tauri::command]
+pub async fn stash_action(
+    repo_path: String,
+    action: String,
+    index: usize,
+    oid: String,
+) -> Result<(), AppError> {
+    blocking(move || {
+        let repo = PathBuf::from(repo_path);
+        match action.as_str() {
+            "apply" => crate::git::stash::apply(&repo, index, &oid),
+            "pop" => crate::git::stash::pop(&repo, index, &oid),
+            "drop" => crate::git::stash::drop(&repo, index, &oid),
+            _ => Err(AppError::Other(format!("Unknown stash action '{action}'"))),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stash_branch(
+    repo_path: String,
+    index: usize,
+    oid: String,
+    name: String,
+) -> Result<(), AppError> {
+    blocking(move || crate::git::stash::branch(&PathBuf::from(repo_path), index, &oid, &name)).await
 }
 
 #[tauri::command]

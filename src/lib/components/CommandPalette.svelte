@@ -52,14 +52,14 @@
   }
   let recent = $state(loadRecent());
 
-  async function stash(push: boolean) {
+  async function popLatest() {
     const repo = repoStore.activeRepo;
     if (!repo) return;
     try {
-      await gitAction(repo.repoPath, push ? "stash_push" : "stash_pop", {});
+      await gitAction(repo.repoPath, "stash_pop", {});
       await refreshRepo();
-      await refreshStashes();
-      toastStore.success(push ? i18n.t.stashSaved : i18n.t.stashPopped);
+      await refreshStashes(repo);
+      toastStore.success(i18n.t.stashPopped);
     } catch (e) {
       toastStore.error(String(e));
     }
@@ -108,8 +108,8 @@
       action("merge", t.mergeBranches, () => (uiStore.mergeDialogOpen = {}));
       if (repo.undo) action("undo", t.undoTooltip(describeUndo(repo.undo)), () => undoAction(), key("undo"));
       if (repo.redo) action("redo", t.redoTooltip(describeUndo(repo.redo)), () => redoAction(), key("redo"));
-      action("stash", t.paletteStash, () => stash(true));
-      action("stash-pop", t.palettePopStash, () => stash(false));
+      action("stash", t.paletteStash, () => (uiStore.stashDialog = { paths: [] }));
+      action("stash-pop", t.palettePopStash, popLatest);
       action("search", t.searchCommits, () => uiStore.openSearch(), key("search"));
       action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true), key("filter"));
       if (isFiltered(repo.graphFilter)) action("clear-filters", t.clearFilters, () => setGraphFilter(repo, { ...EMPTY_FILTER }));

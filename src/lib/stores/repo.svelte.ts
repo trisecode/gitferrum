@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -44,6 +44,9 @@ export class RepoState {
   lfs = $state<LfsStatus | null>(null);
   /** `git bisect` in progress, if any. */
   bisect = $state<BisectState | null>(null);
+  stashes = $state<StashEntry[]>([]);
+  /** Stash shown in the detail pane, with what it holds once loaded. */
+  stashView = $state<{ stash: StashEntry; diff: DiffResult | null; error: string | null } | null>(null);
   /** Two branches or commits compared in the detail pane. */
   compare = $state<CompareState | null>(null);
   /** Commits picked with Cmd/Shift-click, in click order. */

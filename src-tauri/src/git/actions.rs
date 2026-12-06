@@ -500,54 +500,6 @@ pub fn reset(repo_path: &Path, commit: &str, mode: &str) -> Result<(), AppError>
     Ok(())
 }
 
-/// List stashes.
-pub fn stash_list(repo_path: &Path) -> Result<Vec<(usize, String)>, AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["stash", "list", "--format=%gd||%s"])
-        .output()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let stashes: Vec<(usize, String)> = text
-        .trim()
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.is_empty())
-        .map(|(i, line)| {
-            let msg = line.split("||").nth(1).unwrap_or(line).to_string();
-            (i, msg)
-        })
-        .collect();
-    Ok(stashes)
-}
-
-/// Apply a stash by index.
-pub fn stash_apply(repo_path: &Path, index: usize) -> Result<(), AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["stash", "apply", &format!("stash@{{{}}}", index)])
-        .output()?;
-    if !output.status.success() {
-        return Err(AppError::Git(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        ));
-    }
-    Ok(())
-}
-
-/// Drop a stash by index.
-pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), AppError> {
-    let output = Command::new("git")
-        .current_dir(repo_path)
-        .args(["stash", "drop", &format!("stash@{{{}}}", index)])
-        .output()?;
-    if !output.status.success() {
-        return Err(AppError::Git(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        ));
-    }
-    Ok(())
-}
-
 /// Merge a branch into the current branch.
 pub fn merge_branch(repo_path: &Path, branch: &str) -> Result<crate::types::PullResult, AppError> {
     let output = Command::new("git")

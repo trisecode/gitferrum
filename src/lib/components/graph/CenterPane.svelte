@@ -271,6 +271,7 @@
     const repo = repoStore.activeRepo;
     if (!repo) return;
     repo.selectedCommit = commit;
+    repo.stashView = null;
     repo.diffContext = null;
     repo.conflictPath = null;
     repo.fileView = null;

@@ -13,6 +13,7 @@ pub mod patch;
 pub mod reflog;
 pub mod refs;
 pub mod remote;
+pub mod stash;
 pub mod status;
 pub mod submodule;
 pub mod tools;
