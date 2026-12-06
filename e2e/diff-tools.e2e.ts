@@ -114,6 +114,7 @@ test("opens the external diff tool and resolves with the merge tool", async ({ p
     // Conflicts: expected.
   }
   await page.reload();
+  await page.waitForFunction(() => !!window.__e2e);
   await page.evaluate((p) => (window.__e2e.nextDialog = p), repo.path);
   await page.getByRole("button", { name: "Open Repository" }).click();
   await page.getByRole("button", { name: "a.txt" }).first().click();
@@ -169,6 +170,7 @@ test("switches to the light theme", async ({ page, makeRepo, openRepo }) => {
 
   // Remembered across reloads.
   await page.reload();
+  await page.waitForFunction(() => !!window.__e2e);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.evaluate(() => localStorage.removeItem("gitferrum-theme"));
 });

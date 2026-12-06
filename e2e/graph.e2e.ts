@@ -140,6 +140,7 @@ test.describe("graph filters", () => {
 
     // Survives a reload (saved per repository).
     await page.reload();
+    await page.waitForFunction(() => !!window.__e2e);
     await expect(page.locator("[data-commit-row]").first()).toBeVisible();
     await expect(commitRow(page, "side work")).toHaveCount(0);
 

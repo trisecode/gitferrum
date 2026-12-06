@@ -23,6 +23,7 @@ test("saves two commits as a patch and applies it back as commits", async ({ pag
 
   repo.git("reset", "-q", "--hard", "HEAD~2");
   await page.reload();
+  await page.waitForFunction(() => !!window.__e2e);
   await page.evaluate((p) => (window.__e2e.nextDialog = p), repo.path);
   await page.getByRole("button", { name: "Open Repository" }).click();
 

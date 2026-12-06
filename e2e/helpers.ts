@@ -80,6 +80,8 @@ export const test = base.extend<Fixtures>({
     await request.post(`${BRIDGE_URL}/reset`);
     await use(async (repo: Repo) => {
       await page.goto("/");
+      // The bridge sets window.__e2e as the app starts: wait for it.
+      await page.waitForFunction(() => !!window.__e2e);
       await page.evaluate((p) => (window.__e2e.nextDialog = p), repo.path);
       await page.getByRole("button", { name: "Open Repository" }).click();
       // Loaded once the graph shows its first commit.
