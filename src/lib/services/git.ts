@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
   BlockProposal,
+  ReviewFinding,
   ConflictFile,
   RebaseCommit,
   RebaseStep,
@@ -639,6 +640,17 @@ export async function aiExplainCommit(
   allowLarge = false,
 ): Promise<string> {
   return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale, allowLarge });
+}
+
+export async function aiReviewChanges(
+  repoPath: string,
+  requestId: string,
+  provider: ProviderSpec,
+  paths: string[] | null,
+  locale: string,
+  allowLarge = false,
+): Promise<ReviewFinding[]> {
+  return invoke<ReviewFinding[]>("ai_review_changes", { repoPath, requestId, provider, paths, locale, allowLarge });
 }
 
 export async function aiPullRequest(

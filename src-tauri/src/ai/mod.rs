@@ -16,6 +16,7 @@ pub mod cli;
 pub mod conflict;
 pub mod openai;
 pub mod pr;
+pub mod review;
 mod sse;
 
 use crate::error::AppError;
@@ -331,15 +332,13 @@ impl Drop for TempIndex {
     }
 }
 
-/// The material for a commit message: branch, recent subjects (for the
-/// style) and the diff to commit. That is the staged changes, plus
-/// `paths` (files the commit will stage) when given.
-pub fn commit_message_prompt(
+/// What the next commit holds: the staged changes plus `paths` (files the
+/// commit will stage), as a stat and a diff, without staging anything.
+pub(crate) fn pending_diff(
     repo: &Path,
-    hint: Option<&str>,
     paths: &[String],
     allow_large: bool,
-) -> Result<String, AppError> {
+) -> Result<(String, String), AppError> {
     let tmp = if paths.is_empty() {
         None
     } else {
@@ -357,6 +356,19 @@ pub fn commit_message_prompt(
     let diff = git_index(repo, index, &args)?;
     drop(tmp);
     check_size(&diff, allow_large)?;
+    Ok((stat, diff))
+}
+
+/// The material for a commit message: branch, recent subjects (for the
+/// style) and the diff to commit. That is the staged changes, plus
+/// `paths` (files the commit will stage) when given.
+pub fn commit_message_prompt(
+    repo: &Path,
+    hint: Option<&str>,
+    paths: &[String],
+    allow_large: bool,
+) -> Result<String, AppError> {
+    let (stat, diff) = pending_diff(repo, paths, allow_large)?;
     let branch = git_ok(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     // An unborn branch has no log.
     let recent =

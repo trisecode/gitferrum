@@ -23,6 +23,11 @@ let seen: Seen[] = [];
 const COMMIT_REPLY = ["feat: add ", "a second line\n\nThe file now ", "ends with two."];
 const EXPLAIN_REPLY = ["## Summary\n\nThe commit **adds** ", "a line.\n\n- one\n", "- `two`\n"];
 
+const REVIEW_REPLY = [
+  '<finding severity="low" file="a.txt" line="2">A debug line was left in.</finding>\n',
+  '<finding severity="high" file="secret.txt" line="1">An API key is about to be committed.</finding>\n',
+];
+
 const PR_REPLY = ["Add a greeting ", "for new users\n\n## Summary\n\nGreets ", "people by name.\n"];
 
 const CONFLICT_REPLY = [
@@ -78,6 +83,11 @@ test.beforeAll(async () => {
         res
           .writeHead(401, { "content-type": "application/json" })
           .end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
+        return;
+      }
+      if (String(body.system).includes("You review a change")) {
+        const clean = JSON.stringify(body.messages).includes("all good");
+        res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(clean ? ["<no_findings/>"] : REVIEW_REPLY));
         return;
       }
       if (String(body.system).includes("pull request titles")) {
@@ -256,6 +266,50 @@ test("proposes a conflict resolution that the user reviews before saving", async
   await page.getByRole("button", { name: "Save and mark resolved" }).click();
   await expect(page.getByText("All conflicts resolved", { exact: true })).toBeVisible();
   expect(repo.read("a.txt")).toBe("line 1\nline 2 from main and feature\nline 3\n");
+});
+
+test("reviews the changes before committing, without staging them", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "first");
+  await openRepo(repo);
+  const reviewButton = page.locator("[data-ai-review]");
+  await expect(reviewButton).toBeDisabled();
+
+  repo.write("a.txt", "one\nconsole.log(x)\n");
+  repo.write("secret.txt", "KEY=sk-live-123\n");
+  await expect(reviewButton).toBeEnabled();
+  await reviewButton.click();
+
+  const result = page.locator("[data-ai-review-result]");
+  await expect(result).toContainText("Review: 2 findings");
+  // Most important first, whatever order the model used.
+  const findings = result.locator("[data-ai-finding]");
+  await expect(findings.nth(0)).toHaveAttribute("data-ai-finding", "high");
+  await expect(findings.nth(0)).toContainText("secret.txt:1");
+  await expect(findings.nth(0)).toContainText("An API key is about to be committed.");
+  await expect(findings.nth(1)).toContainText("a.txt:2");
+
+  const prompt: string = seen[0].body.messages[0].content;
+  expect(prompt).toContain("+console.log(x)");
+  expect(prompt).toContain("+KEY=sk-live-123");
+  expect(repo.git("diff", "--cached", "--name-only").trim()).toBe("");
+
+  // A finding opens its file's diff; back in Changes, the review is still there.
+  await page.locator("[data-commit-message]").fill("wip: draft");
+  await findings.nth(1).click();
+  await expect(page.getByText("console.log(x)").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(findings).toHaveCount(2);
+  // So is the message being written.
+  await expect(page.locator("[data-commit-message]")).toHaveValue("wip: draft");
+
+  // Once the changed files are different, the review says so.
+  repo.write("c.txt", "all good\n");
+  await expect(result).toContainText("the changed files are different now");
+
+  await reviewButton.click();
+  await expect(result.locator("[data-ai-review-clean]")).toContainText("Nothing worth fixing found.");
+  expect(seen).toHaveLength(2);
 });
 
 test("writes a pull request title and description from the branch", async ({ page, makeRepo, openRepo }) => {

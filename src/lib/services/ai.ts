@@ -1,5 +1,5 @@
-import { aiCommitMessage, aiExplainCommit, aiPullRequest, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
-import type { BlockProposal } from "$lib/types";
+import { aiCommitMessage, aiExplainCommit, aiPullRequest, aiReviewChanges, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
+import type { BlockProposal, ReviewFinding } from "$lib/types";
 import { aiStore, CLIS } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
@@ -154,6 +154,18 @@ export function explainCommit(
   const spec = activeSpec();
   return withSizeCheck((allowLarge) =>
     aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale, allowLarge), onText, onId),
+  );
+}
+
+/** Problems in what the commit will hold (staged plus `paths`); nothing is staged. */
+export function reviewChanges(
+  repoPath: string,
+  paths: string[] | null,
+  onId?: (id: string) => void,
+): Promise<ReviewFinding[]> {
+  const spec = activeSpec();
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiReviewChanges(repoPath, id, spec, paths, i18n.locale, allowLarge), () => {}, onId),
   );
 }
 

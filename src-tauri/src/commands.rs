@@ -1248,6 +1248,31 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     crate::ai::run(&app, &request_id, &provider, task).await
 }
 
+/// A review of what the next commit holds (staged plus `paths`), without staging.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.
+pub async fn ai_review_changes<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    request_id: String,
+    provider: Provider,
+    paths: Option<Vec<String>>,
+    locale: Option<String>,
+    allow_large: Option<bool>,
+) -> Result<Vec<crate::ai::review::Finding>, AppError> {
+    let task = blocking(move || {
+        crate::ai::review::task(
+            &PathBuf::from(repo_path),
+            &paths.unwrap_or_default(),
+            locale.as_deref(),
+            allow_large.unwrap_or(false),
+        )
+    })
+    .await?;
+    let text = crate::ai::run(&app, &request_id, &provider, task).await?;
+    crate::ai::review::parse(&text)
+}
+
 /// A pull request title and description for the current branch against `base`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.

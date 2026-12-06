@@ -166,6 +166,14 @@ export interface ConflictFile {
 /** "ai": the assistant's proposal for the block. */
 export type ConflictChoice = "ours" | "theirs" | "both" | "both-reversed" | "ai";
 
+/** A problem the assistant found in changes about to be committed. */
+export interface ReviewFinding {
+  severity: "high" | "medium" | "low";
+  file: string | null;
+  line: number | null;
+  message: string;
+}
+
 /** The assistant's proposal for one conflict block (index from 0). */
 export interface BlockProposal {
   index: number;

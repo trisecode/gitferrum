@@ -128,6 +128,7 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 63 | With several blocks, click "Resolve with AI". | One request proposes every open block (or every block when all are decided); ■ stops it. Edit the result by hand before saving if needed. |
 | 64 | On a branch with a few commits ahead of main, open Create pull request and click "Write with AI". | Title and description stream into the form, about the branch's own commits only (not what main added since). With a `.github/pull_request_template.md`, its sections are filled in. Text typed in the description first guides it; ■ stops it and restores what was there. |
 | 65 | Open Create pull request with no network (or a service that doesn't answer). | "Into" already holds main (or the first known branch) and Create is enabled; when the service answers, its default branch replaces it unless you picked one. |
+| 66 | Change a file adding a `print("debug")` and a line like `API_KEY = "sk-live-…"`; click Review (next to Amend). | Findings appear above Commit, the key as "high" first, each with file:line; nothing gets staged. Clicking one opens its diff; Escape comes back with the review — and the commit message being written — still there. Adding or removing a changed file marks the review as out of date. A clean change says nothing was found. |
 
 ## Before merging into `main`
 

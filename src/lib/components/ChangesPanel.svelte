@@ -1,19 +1,42 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, Square } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, Square, SearchCheck, CircleCheck, Loader2 } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
-  import { generateCommitMessage, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { generateCommitMessage, reviewChanges, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import type { ReviewFinding } from "$lib/types";
+  import { reviews, commitDrafts } from "$lib/stores/changes.svelte";
   import { aiStore } from "$lib/stores/ai.svelte";
 
-  let commitMessage = $state("");
+  /** The repository the message being written belongs to. */
+  let draftRepo = repoStore.activeRepo?.repoPath ?? null;
+  let commitMessage = $state(draftRepo ? (commitDrafts[draftRepo] ?? "") : "");
+  // The message is kept per repository: switching repositories, or opening
+  // a diff (which unmounts this panel) and coming back, keeps it.
+  $effect(() => {
+    const path = repoStore.activeRepo?.repoPath ?? null;
+    untrack(() => {
+      if (path === draftRepo) return;
+      draftRepo = path;
+      commitMessage = path ? (commitDrafts[path] ?? "") : "";
+    });
+  });
+  $effect(() => {
+    const message = commitMessage;
+    untrack(() => {
+      if (!draftRepo) return;
+      if (message) commitDrafts[draftRepo] = message;
+      else delete commitDrafts[draftRepo];
+    });
+  });
   let isCommitting = $state(false);
   let isAmend = $state(false);
   /** Sign the next commit; follows the identity's default until toggled. */
@@ -66,6 +89,55 @@
 
   function stopGenerating() {
     if (aiRequest) aiStore.cancel(aiRequest);
+  }
+
+  /** The last review of this repository's changes. */
+  let review = $derived(repoStore.activeRepo ? (reviews[repoStore.activeRepo.repoPath] ?? null) : null);
+  let reviewRequest = $state<string | null>(null);
+  let reviewing = $state(false);
+
+  async function handleReview() {
+    const repo = repoStore.activeRepo;
+    if (!repo || reviewing) return;
+    reviewing = true;
+    try {
+      const findings = await reviewChanges(repo.repoPath, aiPaths(), (id) => (reviewRequest = id));
+      reviews[repo.repoPath] = { findings, stale: false, signature: changeSignature() };
+    } catch (e) {
+      if (!isCancelled(e)) toastStore.error(aiErrorMessage(e));
+    } finally {
+      reviewing = false;
+      reviewRequest = null;
+    }
+  }
+
+  /** Which files are changed, and how: what a review saw. */
+  function changeSignature(): string {
+    return JSON.stringify([staged, unstaged, untracked]);
+  }
+
+  function clearReview() {
+    const path = repoStore.activeRepo?.repoPath;
+    if (path) delete reviews[path];
+  }
+
+  // A review describes the changes it saw: mark it once the list moves on
+  // (a refresh that finds the same changes leaves it alone).
+  $effect(() => {
+    const sig = changeSignature();
+    untrack(() => {
+      if (review && !review.stale && sig !== review.signature) review.stale = true;
+    });
+  });
+
+  /** Open the diff of a finding's file, wherever it is in the lists. */
+  function openFinding(f: ReviewFinding) {
+    if (!f.file) return;
+    const s = staged.find((x) => x.path === f.file);
+    if (s) return handleFileClick(s.path, "staged", s.old_path);
+    const u = unstaged.find((x) => x.path === f.file);
+    if (u) return handleFileClick(u.path, "unstaged", u.old_path);
+    if (untracked.includes(f.file)) return handleFileClick(f.file, "untracked");
   }
 
   let selectedFiles = $state(new Set<string>());
@@ -189,6 +261,7 @@
       commitMessage = "";
       selectedFiles = new Set();
       isAmend = false;
+      clearReview();
 
       await refreshRepo();
       toastStore.success(amended ? i18n.t.commitAmended : i18n.t.commitCreated);
@@ -485,7 +558,60 @@
           {i18n.t.signCommit}
         </label>
       {/if}
+      <div class="flex-1"></div>
+      {#if reviewing}
+        <button
+          onclick={() => reviewRequest && aiStore.cancel(reviewRequest)}
+          data-ai-review-stop
+          title={i18n.t.aiStop}
+          class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-text-muted hover:bg-bg-hover hover:text-text-primary"
+        ><Loader2 size={11} class="animate-spin" /> {i18n.t.aiReviewing} <Square size={9} /></button>
+      {:else}
+        <button
+          onclick={handleReview}
+          disabled={!canGenerate || generating}
+          data-ai-review
+          title={isAmend ? i18n.t.aiNotForAmend : canGenerate ? i18n.t.aiReviewHint(aiStore.label()) : i18n.t.aiNoChanges}
+          class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-bg-hover hover:text-accent disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
+        ><SearchCheck size={11} /> {i18n.t.aiReview}</button>
+      {/if}
     </div>
+
+    {#if review}
+      <div data-ai-review-result class="mt-2 max-h-48 overflow-y-auto rounded border border-border bg-bg-primary text-[11px]" class:opacity-60={review.stale}>
+        <div class="flex items-center gap-1.5 border-b border-border px-2 py-1 text-text-muted">
+          <SearchCheck size={11} />
+          <span class="flex-1">{review.stale ? i18n.t.aiReviewStale : i18n.t.aiReviewTitle(review.findings.length)}</span>
+          <button onclick={clearReview} title={i18n.t.close} aria-label={i18n.t.close} class="rounded p-0.5 hover:bg-bg-hover hover:text-text-primary"><X size={11} /></button>
+        </div>
+        {#if review.findings.length === 0}
+          <div data-ai-review-clean class="flex items-center gap-1.5 px-2 py-1.5 text-diff-add"><CircleCheck size={12} /> {i18n.t.aiReviewClean}</div>
+        {:else}
+          {#each review.findings as f}
+            <button
+              data-ai-finding={f.severity}
+              onclick={() => openFinding(f)}
+              disabled={!f.file}
+              class="flex w-full items-start gap-1.5 border-b border-border/60 px-2 py-1.5 text-left last:border-0 enabled:hover:bg-bg-hover"
+            >
+              <span
+                class="mt-px shrink-0 rounded px-1 text-[9px] font-semibold uppercase"
+                class:bg-diff-remove-bg={f.severity === "high"}
+                class:text-diff-remove={f.severity === "high"}
+                class:bg-yellow-400={f.severity === "medium"}
+                class:text-black={f.severity === "medium"}
+                class:bg-bg-tertiary={f.severity === "low"}
+                class:text-text-muted={f.severity === "low"}
+              >{i18n.t.aiSeverity[f.severity]}</span>
+              <span class="min-w-0 flex-1">
+                {#if f.file}<span class="font-mono text-text-muted">{f.file}{f.line ? `:${f.line}` : ""}</span><br />{/if}
+                <span class="text-text-primary">{f.message}</span>
+              </span>
+            </button>
+          {/each}
+        {/if}
+      </div>
+    {/if}
 
     <button
       onclick={handleCommit}

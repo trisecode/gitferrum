@@ -800,5 +800,21 @@ printf 'feat: final\n' > "$out"
         let title = pr.lines().next().unwrap();
         assert!(!title.is_empty() && title.chars().count() <= 100);
         assert!(pr.lines().count() > 2);
+
+        // A review of a change with a committed key and a leftover print.
+        std::fs::write(
+            dir.path().join("greet.py"),
+            "API_KEY = 'sk-live-4f9a8b7c6d5e'\n\ndef greet(name):\n    print('DEBUG', name)\n    print(f'hi {name}')\n",
+        )
+        .unwrap();
+        let task =
+            crate::ai::review::task(dir.path(), &["greet.py".into()], Some("es"), false).unwrap();
+        let reply = run(kind, None, None, &task, &Notify::new(), |_| {})
+            .await
+            .unwrap();
+        let findings = crate::ai::review::parse(&reply).unwrap();
+        eprintln!("review: {findings:#?}");
+        assert!(!findings.is_empty());
+        assert_eq!(findings[0].severity, crate::ai::review::Severity::High);
     }
 }
