@@ -76,7 +76,7 @@ export function squashGroups(steps: RebaseStep[]): { head: number; members: numb
   const groups: { head: number; members: number[]; last: number }[] = [];
   let current: { head: number; members: number[]; last: number } | null = null;
   steps.forEach((s, i) => {
-    if (s.action === "pick" || s.action === "reword") {
+    if (s.action === "pick" || s.action === "reword" || s.action === "edit") {
       current = { head: i, members: [], last: i };
       groups.push(current);
     } else if ((s.action === "squash" || s.action === "fixup") && current) {

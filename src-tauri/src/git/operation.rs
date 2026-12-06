@@ -163,7 +163,16 @@ pub fn continue_operation(repo_path: &Path) -> Result<PullResult, AppError> {
             conflict_files: remaining,
         });
     }
-    let args: &[&str] = match current_operation(repo_path) {
+    let operation = current_operation(repo_path);
+    // Stopped to edit: git takes staged changes into the commit, but refuses
+    // unstaged ones with a message about conflicts.
+    if operation == RepoOperation::Rebase
+        && rebase_progress(repo_path).is_some_and(|p| p.editing.is_some())
+        && !git(repo_path, &["diff", "--quiet"])?.status.success()
+    {
+        return Err(AppError::Other("unstaged-while-editing".into()));
+    }
+    let args: &[&str] = match operation {
         RepoOperation::Normal => return Err(AppError::Other("No operation in progress".into())),
         // The prepared MERGE_MSG is used as is.
         RepoOperation::Merge => &["commit", "--no-edit"],
@@ -188,6 +197,44 @@ pub fn skip_operation(repo_path: &Path) -> Result<PullResult, AppError> {
 }
 
 // ─── Rebase ─────────────────────────────────────────────────────────────────
+
+/// Where an interactive rebase stands.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct RebaseProgress {
+    /// Steps applied, the current one included.
+    pub done: u32,
+    pub total: u32,
+    /// The commit it stopped at to be edited, when it did (not on a
+    /// conflict), and its subject.
+    pub editing: Option<String>,
+    pub subject: Option<String>,
+}
+
+/// The interactive rebase in progress, if any.
+pub fn rebase_progress(repo_path: &Path) -> Option<RebaseProgress> {
+    let dir = git_dir(repo_path).ok()?.join("rebase-merge");
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    let num = |name: &str| read(name).and_then(|s| s.trim().parse().ok());
+    let total = num("end")?;
+    let done = num("msgnum").unwrap_or(0);
+    // "amend" holds the commit git stopped at for `edit` (also for a
+    // failed `exec`, which leaves no conflicts either); a conflict stop
+    // writes none.
+    let editing = read("amend")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && conflict_files(repo_path).is_empty());
+    let subject = editing.as_deref().and_then(|oid| {
+        git_ok(repo_path, &["log", "-1", "--format=%s", oid])
+            .ok()
+            .map(|s| s.trim().to_string())
+    });
+    Some(RebaseProgress {
+        done,
+        total,
+        editing,
+        subject,
+    })
+}
 
 /// Rebase the current branch onto `upstream` (a branch, tag or commit).
 pub fn rebase_onto(repo_path: &Path, upstream: &str) -> Result<PullResult, AppError> {
@@ -278,6 +325,8 @@ pub enum RebaseAction {
     Squash,
     Fixup,
     Drop,
+    /// Stop after applying it, to change it (files, or split it in several).
+    Edit,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -338,7 +387,10 @@ pub fn interactive_rebase(
     // A combined message waits for the end of its squash group.
     let mut pending: Option<PathBuf> = None;
     for (i, step) in steps.iter().enumerate() {
-        if matches!(step.action, RebaseAction::Pick | RebaseAction::Reword) {
+        if matches!(
+            step.action,
+            RebaseAction::Pick | RebaseAction::Reword | RebaseAction::Edit
+        ) {
             if let Some(file) = pending.take() {
                 todo.push_str(&amend(&file));
             }
@@ -348,6 +400,7 @@ pub fn interactive_rebase(
             RebaseAction::Squash => "squash",
             RebaseAction::Fixup => "fixup",
             RebaseAction::Drop => "drop",
+            RebaseAction::Edit => "edit",
         };
         todo.push_str(&format!("{verb} {}\n", step.oid));
 
@@ -360,7 +413,10 @@ pub fn interactive_rebase(
             std::fs::write(&msg_file, format!("{message}\n"))?;
             todo.push_str(&amend(&msg_file));
         }
-        if matches!(step.action, RebaseAction::Pick | RebaseAction::Reword) {
+        if matches!(
+            step.action,
+            RebaseAction::Pick | RebaseAction::Reword | RebaseAction::Edit
+        ) {
             if let Some(m) = step.squash_message.as_deref().map(str::trim) {
                 if !m.is_empty() {
                     let file = work.join(format!("squash-{i}"));
@@ -550,6 +606,52 @@ pub(crate) mod tests {
         );
         assert!(run(r, &["log", "-1", "--format=%B", "HEAD"]).contains('d'));
         assert!(r.join("b.txt").exists() && r.join("d.txt").exists());
+    }
+
+    #[test]
+    fn stops_to_edit_and_takes_staged_changes_into_the_commit() {
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "a.txt", "a\n", "a");
+        commit_file(r, "b.txt", "b\n", "b");
+        commit_file(r, "c.txt", "c\n", "c");
+        let plan = rebase_plan(r, "HEAD~2").unwrap();
+        let steps: Vec<RebaseStep> = plan
+            .iter()
+            .map(|c| RebaseStep {
+                oid: c.oid.clone(),
+                action: if c.subject == "b" {
+                    RebaseAction::Edit
+                } else {
+                    RebaseAction::Pick
+                },
+                message: None,
+                squash_message: None,
+            })
+            .collect();
+        let b = plan[0].oid.clone();
+
+        let res = interactive_rebase(r, "HEAD~2", &steps).unwrap();
+        assert!(res.success && !res.has_conflicts);
+        assert_eq!(current_operation(r), RepoOperation::Rebase);
+        let p = rebase_progress(r).unwrap();
+        assert_eq!((p.done, p.total), (1, 2));
+        assert_eq!(p.editing.as_deref(), Some(b.as_str()));
+        assert_eq!(p.subject.as_deref(), Some("b"));
+
+        // Unstaged changes are refused with a clear reason...
+        fs::write(r.join("b.txt"), "b changed\n").unwrap();
+        assert!(
+            matches!(continue_operation(r), Err(AppError::Other(m)) if m == "unstaged-while-editing")
+        );
+        // ...staged ones go into the commit.
+        run(r, &["add", "b.txt"]);
+        let res = continue_operation(r).unwrap();
+        assert!(res.success);
+        assert_eq!(current_operation(r), RepoOperation::Normal);
+        assert!(rebase_progress(r).is_none());
+        assert_eq!(run(r, &["log", "--format=%s"]), "c\nb\na");
+        assert_eq!(run(r, &["show", "HEAD~1:b.txt"]), "b changed");
     }
 
     #[test]

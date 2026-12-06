@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type {
+import type { RebaseProgress,
   ChangeKind,
   CompareResult,
   PatchInfo,
@@ -212,6 +212,10 @@ export async function getRepoState(repoPath: string): Promise<RepoOperation> {
 }
 
 // ─── Operations in progress, rebase, conflicts ───
+
+export async function rebaseProgress(repoPath: string): Promise<RebaseProgress | null> {
+  return invoke<RebaseProgress | null>("rebase_progress", { repoPath });
+}
 
 export async function continueOperation(repoPath: string): Promise<PullResult> {
   return invoke<PullResult>("continue_operation", { repoPath });

@@ -13,7 +13,10 @@
   let repo = $derived(repoStore.activeRepo);
   let operation = $derived(repo?.operation ?? "normal");
   let conflicts = $derived(repo?.status?.conflicted.length ?? 0);
-  let canSkip = $derived(operation === "rebase" || operation === "cherry-pick" || operation === "revert");
+  /** Stopped at an "edit" step of an interactive rebase. */
+  let editing = $derived(operation === "rebase" ? (repo?.rebase?.editing ?? null) : null);
+  // Skipping at an edit stop would drop the commit being edited.
+  let canSkip = $derived(!editing && (operation === "rebase" || operation === "cherry-pick" || operation === "revert"));
 
   let label = $derived(
     operation === "merge"
@@ -33,7 +36,8 @@
         step === "continue" ? await continueOperation(repo.repoPath) : await skipOperation(repo.repoPath);
       await handleOperationResult(result, step === "continue" ? i18n.t.operationCompleted : i18n.t.commitSkipped);
     } catch (e) {
-      toastStore.error(String(e));
+      const msg = String(e);
+      toastStore.error(msg.includes("unstaged-while-editing") ? i18n.t.unstagedWhileEditing : msg);
       await refreshRepo();
     } finally {
       busy = false;
@@ -65,9 +69,19 @@
       <CheckCircle2 size={14} class="shrink-0 text-diff-add" />
     {/if}
     <span class="font-semibold text-yellow-300">{i18n.t.operationInProgress(label)}</span>
-    <span class="truncate text-text-secondary">
-      {conflicts > 0 ? i18n.t.conflictsLeft(conflicts) : i18n.t.readyToContinue}
-    </span>
+    {#if operation === "rebase" && repo?.rebase}
+      <span data-rebase-step class="shrink-0 font-mono text-text-muted">{i18n.t.rebaseStep(repo.rebase.done, repo.rebase.total)}</span>
+    {/if}
+    {#if editing}
+      <span data-rebase-editing class="min-w-0 truncate text-text-secondary" title={i18n.t.rebaseEditingHint}>
+        <span class="text-amber-300">{i18n.t.rebaseEditing(editing.slice(0, 7), repo?.rebase?.subject ?? "")}</span>
+        · {i18n.t.rebaseEditingHint}
+      </span>
+    {:else}
+      <span class="truncate text-text-secondary">
+        {conflicts > 0 ? i18n.t.conflictsLeft(conflicts) : i18n.t.readyToContinue}
+      </span>
+    {/if}
     <div class="flex-1"></div>
     <button
       onclick={() => run("continue")}

@@ -80,3 +80,39 @@ test("moving a commit above one it builds on shows a warning", async ({ page, ma
   await rows.filter({ hasText: "add bye" }).locator("select").selectOption("drop");
   await expect(warning).toHaveCount(0);
 });
+
+test("stops at a commit to edit it, and adds staged changes to it", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "a\n", "c1");
+  repo.commit("b.txt", "b\n", "c2");
+  repo.commit("c.txt", "c\n", "c3");
+  await openRepo(repo);
+
+  await commitRow(page, "c1").click({ button: "right" });
+  await page.getByRole("button", { name: "Interactive rebase from here…" }).click();
+  const rows = page.getByRole("dialog", { name: "Interactive rebase" }).locator("[draggable=true]");
+  await rows.filter({ has: page.getByText("c2", { exact: true }) }).locator("select").selectOption("edit");
+  // Its base stays, so c2 keeps its id where the rebase stops.
+  const c2 = repo.git("rev-parse", "--short=7", "HEAD~1");
+  await page.getByRole("button", { name: "Start rebase" }).click();
+
+  await expect(page.getByText(`Stopped at ${c2} to edit it`)).toBeVisible();
+  await expect(page.locator("[data-rebase-editing]")).toContainText(`Editing ${c2} c2`);
+  await expect(page.locator("[data-rebase-step]")).toHaveText("1/2");
+  // Skipping would drop the commit being edited.
+  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(0);
+
+  // Unstaged changes: refused with what to do.
+  repo.write("b.txt", "b edited\n");
+  await expect(page.getByRole("button", { name: "b.txt", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("Stage the changed files to add them to the commit being edited")).toBeVisible();
+
+  // Staged: they go into c2, and the rebase finishes.
+  repo.git("add", "b.txt");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("Rebase in progress")).toHaveCount(0);
+  expect(repo.log()).toEqual(["c3", "c2", "c1"]);
+  expect(repo.git("show", "HEAD~1:b.txt")).toBe("b edited");
+  expect(repo.status()).toBe("");
+});

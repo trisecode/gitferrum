@@ -190,7 +190,16 @@ export interface RebaseCommit {
   files: string[];
 }
 
-export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
+export type RebaseAction = "pick" | "reword" | "edit" | "squash" | "fixup" | "drop";
+
+/** An interactive rebase in progress (rebase_progress). */
+export interface RebaseProgress {
+  done: number;
+  total: number;
+  /** The commit it stopped at to be edited (not on a conflict). */
+  editing: string | null;
+  subject: string | null;
+}
 
 export interface RebaseStep {
   oid: string;

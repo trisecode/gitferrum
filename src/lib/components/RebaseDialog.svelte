@@ -57,6 +57,7 @@
   const actions: { value: RebaseAction; label: () => string }[] = [
     { value: "pick", label: () => i18n.t.actionPick },
     { value: "reword", label: () => i18n.t.actionReword },
+    { value: "edit", label: () => i18n.t.actionEdit },
     { value: "squash", label: () => i18n.t.actionSquash },
     { value: "fixup", label: () => i18n.t.actionFixup },
     { value: "drop", label: () => i18n.t.actionDrop },
@@ -147,6 +148,7 @@
   const actionColor: Record<RebaseAction, string> = {
     pick: "text-text-primary",
     reword: "text-sky-300",
+    edit: "text-amber-300",
     squash: "text-violet-300",
     fixup: "text-violet-300",
     drop: "text-diff-remove",

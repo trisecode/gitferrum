@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, initRepo, ignorePaths, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, initRepo, ignorePaths, rebaseProgress, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -26,7 +26,7 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   const generation = (refreshGeneration.get(path) ?? 0) + 1;
   refreshGeneration.set(path, generation);
   const rows = Math.max(INITIAL_ROWS, repo.commitGraph?.nodes.length ?? 0);
-  const [status, graph, branches, operation, undo, bisect] = await Promise.all([
+  const [status, graph, branches, operation, undo, bisect, rebase] = await Promise.all([
     getStatus(path),
     // Unchanged refs (most watcher events): keep the rows already shown.
     refreshCommitGraph(path, rows, repo.graphFilter, repo.commitGraph?.version ?? null),
@@ -34,6 +34,7 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
     getRepoState(path),
     getUndoState(path),
     bisectState(path).catch(() => null),
+    rebaseProgress(path).catch(() => null),
   ]);
   // Read before a change a newer refresh already saw (e.g. bisect reset).
   if (refreshGeneration.get(path) !== generation) return;
@@ -51,6 +52,7 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
   const pruned = pruneFilter(repo.graphFilter, new Set(branches.map(fullRefName)));
   if (pruned !== repo.graphFilter) setGraphFilter(repo, pruned);
   repo.operation = operation;
+  repo.rebase = operation === "rebase" ? rebase : null;
   // The file in the conflict editor may have been resolved elsewhere.
   if (repo.conflictPath && !status.conflicted.includes(repo.conflictPath)) {
     repo.conflictPath = null;
@@ -100,6 +102,10 @@ export async function handleOperationResult(result: PullResult, successMessage: 
     toastStore.error(i18n.t.conflictsFound(result.conflict_files.length));
     uiStore.detailPaneOpen = false;
     uiStore.changesPanelOpen = true;
+  } else if (repoStore.activeRepo?.rebase?.editing) {
+    // Stopped at an "edit" step: not done yet.
+    const r = repoStore.activeRepo.rebase;
+    toastStore.show(i18n.t.rebaseStoppedToEdit((r.editing ?? "").slice(0, 7)));
   } else {
     toastStore.success(successMessage);
   }

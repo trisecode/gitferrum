@@ -134,6 +134,20 @@ pub async fn ignore_paths(
         .await
 }
 
+/// The interactive rebase in progress: how far, and the commit it stopped
+/// at to be edited.
+#[tauri::command]
+pub async fn rebase_progress(
+    repo_path: String,
+) -> Result<Option<crate::git::operation::RebaseProgress>, AppError> {
+    blocking(move || {
+        Ok(crate::git::operation::rebase_progress(&PathBuf::from(
+            repo_path,
+        )))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

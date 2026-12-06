@@ -22,6 +22,7 @@ macro_rules! app_commands {
             crate::commands::clone_repo,
             crate::commands::init_repo,
             crate::commands::ignore_paths,
+            crate::commands::rebase_progress,
             crate::commands::close_repo,
             crate::commands::switch_repo,
             crate::commands::get_open_repos,

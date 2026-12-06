@@ -86,6 +86,10 @@ describe("squashGroups", () => {
     ]);
   });
 
+  it("folds squashes into an edit step too", () => {
+    expect(squashGroups([st("edit"), st("fixup")])).toEqual([{ head: 0, members: [1], last: 1 }]);
+  });
+
   it("leaves out picks with nothing folded in", () => {
     expect(squashGroups([st("pick"), st("pick"), st("drop")])).toEqual([]);
   });

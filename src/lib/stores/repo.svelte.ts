@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { RebaseProgress, StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -15,6 +15,8 @@ export class RepoState {
   conflictPath = $state<string | null>(null);
   /** Merge / rebase / cherry-pick / revert in progress, if any. */
   operation = $state<RepoOperation>("normal");
+  /** The interactive rebase in progress: progress, and the commit it stopped at to edit. */
+  rebase = $state<RebaseProgress | null>(null);
   status = $state<RepoStatus | null>(null);
   /** Current HEAD commit (null in an empty repository). */
   head = $state<string | null>(null);

@@ -110,6 +110,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 79 | Right-click a committed file that changed → Stop tracking and ignore. | Its removal is staged, the file stays on disk, and `.gitignore` gets `/<path>`; after committing, editing it shows nothing. |
 | 80 | Settings → Tools → Editor empty; right-click a changed file → Open in editor; then Show in Finder. Set Editor to "Visual Studio Code" (or another installed editor) and open again. | First the system's app for that kind of file, then Finder with the file selected; then the editor chosen. A name of an app not installed shows the error. |
 | 81 | Right-click a file of an old commit that no longer exists → Open in editor. Right-click near the right or bottom edge of the window. Press Escape with a menu open. | "The file is not in the working copy". The menu stays inside the window. Escape closes it. Cmd+K → "Repository: Show in Finder" opens the repository folder. |
+| 82 | Interactive rebase: set a commit to Edit, start. Change a file, Continue; then stage it and Continue. | It stops with "Editing <oid> <subject>" and the step (1/3); Skip is hidden. Continue with unstaged changes explains to stage or discard them; staged, they go into that commit and the rebase goes on. |
+| 83 | Same, but at the stop commit the change yourself (Commit button), then Continue. | The commit is split: the original, then yours, then the rest. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance
