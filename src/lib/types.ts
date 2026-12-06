@@ -568,3 +568,13 @@ export interface StashEntry {
   /** Whether it holds untracked files. */
   untracked: boolean;
 }
+
+export interface PatchInfo {
+  /** Subjects of the commits inside; empty for a plain diff. */
+  commits: string[];
+  files: { path: string; added: number; removed: number }[];
+  /** Whether it applies to the working copy as it is now. */
+  applies: boolean;
+  /** Why it does not, as git says it. */
+  problem: string | null;
+}

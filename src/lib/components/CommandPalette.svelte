@@ -110,6 +110,7 @@
       if (repo.redo) action("redo", t.redoTooltip(describeUndo(repo.redo)), () => redoAction(), key("redo"));
       action("stash", t.paletteStash, () => (uiStore.stashDialog = { paths: [] }));
       action("stash-pop", t.palettePopStash, popLatest);
+      action("apply-patch", t.applyPatchTitle, () => (uiStore.applyPatchOpen = true));
       action("search", t.searchCommits, () => uiStore.openSearch(), key("search"));
       action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true), key("filter"));
       if (isFiltered(repo.graphFilter)) action("clear-filters", t.clearFilters, () => setGraphFilter(repo, { ...EMPTY_FILTER }));

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
   CompareResult,
+  PatchInfo,
   StashEntry,
   BlockProposal,
   ReviewFinding,
@@ -728,4 +729,26 @@ export async function aiTest(requestId: string, provider: ProviderSpec): Promise
 
 export async function aiCancel(requestId: string): Promise<void> {
   return invoke("ai_cancel", { requestId });
+}
+
+// ─── Patch files ───
+
+/** The commits as one patch, in the order given (oldest first). */
+export async function formatPatches(repoPath: string, oids: string[]): Promise<string> {
+  return invoke<string>("format_patches", { repoPath, oids });
+}
+
+export async function savePatches(repoPath: string, oids: string[], dest: string): Promise<void> {
+  return invoke("save_patches", { repoPath, oids, dest });
+}
+
+/** A patch from a file (`path`) or pasted (`text`). */
+export type PatchSource = { path: string } | { text: string };
+
+export async function inspectPatch(repoPath: string, source: PatchSource): Promise<PatchInfo> {
+  return invoke<PatchInfo>("inspect_patch", { repoPath, ...source });
+}
+
+export async function applyPatch(repoPath: string, source: PatchSource, asCommits: boolean): Promise<void> {
+  return invoke("apply_patch", { repoPath, ...source, asCommits });
 }

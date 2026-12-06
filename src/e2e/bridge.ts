@@ -8,7 +8,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 export interface E2EControls {
-  /** What the next folder picker returns (null = cancelled). */
+  /** What the next file or folder picker (open or save) returns (null = cancelled). */
   nextDialog: string | null;
   /** URLs passed to the shell plugin's open(). */
   opened: string[];
@@ -42,6 +42,7 @@ export function installE2EBridge() {
     async (cmd, args) => {
       controls.calls.push({ cmd, args });
       switch (cmd) {
+        case "plugin:dialog|save":
         case "plugin:dialog|open": {
           const picked = controls.nextDialog;
           controls.nextDialog = null;

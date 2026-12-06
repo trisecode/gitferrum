@@ -10,6 +10,7 @@ pub mod lfs;
 pub mod network;
 pub mod operation;
 pub mod patch;
+pub mod patches;
 pub mod reflog;
 pub mod refs;
 pub mod remote;

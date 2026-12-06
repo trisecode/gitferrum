@@ -67,6 +67,7 @@ class UIStore {
     /** Called when the user dismisses the dialog instead. */
     cancel?: () => void;
   } | null>(null);
+  applyPatchOpen = $state(false);
   /** Stash dialog; `paths` are the files selected in the Changes panel. */
   stashDialog = $state<{ paths: string[] } | null>(null);
   /** Branch-from-stash name prompt. */

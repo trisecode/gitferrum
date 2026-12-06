@@ -1449,3 +1449,50 @@ pub async fn ai_cancel(request_id: String) -> Result<(), AppError> {
     crate::ai::cancel(&request_id);
     Ok(())
 }
+
+// ─── Patch files ───
+
+/// The commits as one patch (oldest first), e.g. to copy.
+#[tauri::command]
+pub async fn format_patches(repo_path: String, oids: Vec<String>) -> Result<String, AppError> {
+    blocking(move || crate::git::patches::format(&PathBuf::from(repo_path), &oids)).await
+}
+
+#[tauri::command]
+pub async fn save_patches(
+    repo_path: String,
+    oids: Vec<String>,
+    dest: String,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::patches::save(&PathBuf::from(repo_path), &oids, &PathBuf::from(dest))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn inspect_patch(
+    repo_path: String,
+    path: Option<String>,
+    text: Option<String>,
+) -> Result<crate::git::patches::PatchInfo, AppError> {
+    blocking(move || {
+        let patch = crate::git::patches::read_source(path.as_deref(), text.as_deref())?;
+        crate::git::patches::inspect(&PathBuf::from(repo_path), &patch)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn apply_patch(
+    repo_path: String,
+    path: Option<String>,
+    text: Option<String>,
+    as_commits: bool,
+) -> Result<(), AppError> {
+    blocking(move || {
+        let patch = crate::git::patches::read_source(path.as_deref(), text.as_deref())?;
+        crate::git::patches::apply(&PathBuf::from(repo_path), &patch, as_commits)
+    })
+    .await
+}

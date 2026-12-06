@@ -20,6 +20,7 @@
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
   import CreateTagDialog from "./CreateTagDialog.svelte";
   import StashDialog from "./StashDialog.svelte";
+  import ApplyPatchDialog from "./ApplyPatchDialog.svelte";
   import CreateBranchDialog from "./CreateBranchDialog.svelte";
   import BranchDropMenu from "./BranchDropMenu.svelte";
   import MergeDialog from "./MergeDialog.svelte";
@@ -349,6 +350,9 @@
 {/if}
 {#if uiStore.stashDialog}
   <StashDialog />
+{/if}
+{#if uiStore.applyPatchOpen}
+  <ApplyPatchDialog />
 {/if}
 {#if uiStore.stashBranchFor}
   {@const stash = uiStore.stashBranchFor}

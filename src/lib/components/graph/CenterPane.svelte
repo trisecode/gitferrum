@@ -24,7 +24,8 @@
   import { toggleSelected, rangeSelect, selectedNodes, pickOrder, revertOrder, squashPlan } from "$lib/utils/selection";
   import { isFiltered } from "$lib/utils/graph-filter";
   import GraphFilterBar from "./GraphFilterBar.svelte";
-  import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree, GitCompareArrows } from "lucide-svelte";
+  import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree, GitCompareArrows, FileCode, FileDown } from "lucide-svelte";
+  import { copyPatch, savePatch, patchName } from "$lib/services/patches";
 
   /** Rows requested per page when scrolling past the loaded history. */
   const PAGE_SIZE = 500;
@@ -202,6 +203,24 @@
     if (!commitMenu) return;
     uiStore.createTag = { commit: commitMenu.commit.oid, shortOid: commitMenu.commit.short_oid };
     closeCommitMenu();
+  }
+
+  /** The selected commits, or the one right-clicked, oldest first. */
+  function patchOids(): string[] {
+    return batchMenu ? pickOrder(picked) : commitMenu ? [commitMenu.commit.oid] : [];
+  }
+
+  function handleCopyPatch() {
+    const oids = patchOids();
+    closeCommitMenu();
+    copyPatch(oids);
+  }
+
+  function handleSavePatch() {
+    const oids = patchOids();
+    const name = oids.length === 1 ? patchName(commitMenu?.commit.message ?? "") : `${oids.length}-commits`;
+    closeCommitMenu();
+    savePatch(oids, name);
   }
 
   async function handleCopySha() {
@@ -671,6 +690,8 @@
       {#if picked.length === 2}
         <ContextMenuItem label={i18n.t.compareTwo} icon={GitCompareArrows} onclick={compareTwo} />
       {/if}
+      <ContextMenuItem label={i18n.t.copyAsPatch} icon={FileCode} onclick={handleCopyPatch} />
+      <ContextMenuItem label={i18n.t.saveAsPatch} icon={FileDown} onclick={handleSavePatch} />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.clearSelection} icon={X} onclick={() => { clearSelection(); closeCommitMenu(); }} />
       {:else}
@@ -698,6 +719,8 @@
       <ContextMenuItem label={i18n.t.resetHard} icon={RotateCcw} onclick={() => handleReset("hard")} danger />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.copySha} icon={Copy} onclick={handleCopySha} />
+      <ContextMenuItem label={i18n.t.copyAsPatch} icon={FileCode} onclick={handleCopyPatch} />
+      <ContextMenuItem label={i18n.t.saveAsPatch} icon={FileDown} onclick={handleSavePatch} />
       {/if}
     </ContextMenu>
   {/if}
