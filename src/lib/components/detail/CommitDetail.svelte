@@ -9,11 +9,12 @@
   import { ciColor } from "$lib/utils/forge";
   import { open } from "@tauri-apps/plugin-shell";
   import CiBadge from "../CiBadge.svelte";
+  import Avatar from "../Avatar.svelte";
   import Markdown from "../ai/Markdown.svelte";
   import { explainCommit, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
   import AiWorking from "$lib/components/ai/AiWorking.svelte";
-  import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Sparkles, X } from "lucide-svelte";
+  import { GitCommit, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Sparkles, X } from "lucide-svelte";
 
   let { commit }: { commit: CommitNode } = $props();
 
@@ -102,7 +103,7 @@
 
   <div class="space-y-1 text-xs text-text-secondary">
     <div class="flex items-center gap-2">
-      <User size={12} />
+      <Avatar name={commit.author_name} email={commit.author_email} size={20} />
       <span>{commit.author_name} &lt;{commit.author_email}&gt;</span>
     </div>
     <div class="flex items-center gap-2">

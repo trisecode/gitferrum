@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Avatar from "../Avatar.svelte";
   import type { CommitNode } from "$lib/types";
   import { relativeTime } from "$lib/utils/time";
   import { ROW_HEIGHT } from "$lib/utils/graph-layout";
@@ -95,7 +96,10 @@
   </span>
 
   <!-- Narrow pane: drop author, then date, so the message stays readable. -->
-  <span class="hidden w-[120px] shrink-0 truncate px-2 text-xs text-text-secondary @[30rem]:block">{commit.author_name}</span>
+  <span class="hidden w-[140px] shrink-0 items-center gap-1.5 px-2 text-xs text-text-secondary @[30rem]:flex">
+    <Avatar name={commit.author_name} email={commit.author_email} size={16} />
+    <span class="min-w-0 truncate">{commit.author_name}</span>
+  </span>
   <span class="hidden w-[80px] shrink-0 pr-3 text-right text-xs text-text-muted @[20rem]:block">{relativeTime(commit.author_timestamp, i18n.t)}</span>
 </button>
 

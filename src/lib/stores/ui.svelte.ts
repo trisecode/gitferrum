@@ -24,6 +24,8 @@ class UIStore {
   ignoreWhitespace = $state(localStorage.getItem("gitferrum-ignore-ws") === "1");
   /** Highlight the changed words inside changed lines. */
   wordDiff = $state(localStorage.getItem("gitferrum-word-diff") !== "0");
+  /** Photos from Gravatar / GitHub; off by default (sends a hash of each email). */
+  showAvatars = $state(localStorage.getItem("gitferrum-avatars") === "1");
 
   /** External diff / merge tool ("" = git's diff.tool / merge.tool). */
   diffTool = $state(localStorage.getItem("gitferrum-diff-tool") ?? "");
@@ -146,6 +148,11 @@ class UIStore {
   setWordDiff(on: boolean) {
     this.wordDiff = on;
     localStorage.setItem("gitferrum-word-diff", on ? "1" : "0");
+  }
+
+  setShowAvatars(on: boolean) {
+    this.showAvatars = on;
+    localStorage.setItem("gitferrum-avatars", on ? "1" : "0");
   }
 
   /** Persist one of the tool settings. */

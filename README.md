@@ -34,6 +34,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Commit Graph Visualization** - SVG-based branch graph with color-coded lanes, merge curves, and infinite scroll
 - **Drag and Drop** - Drop a branch on another (sidebar or graph labels) to merge, rebase or fast-forward it, or on a remote branch to push
 - **Multi-Select** - `Cmd`/`Shift`-click commits to cherry-pick or revert them together, or squash consecutive ones
+- **Author Avatars** - Each author gets initials on a color of their own in the graph and commit details; turn on Settings → General → Author photos to load pictures from Gravatar (only a hash of the email is sent) or GitHub (for its no-reply addresses). Off by default
 - **Interactive Rebase** - Right-click a commit → Interactive rebase from here: reorder by dragging, and pick, reword, edit, squash, fixup or drop each commit. "Edit" stops at the commit: staged changes go into it on Continue, or commit them to split it. A banner shows the step and continues, skips or aborts
 - **Compare** - What a branch has that yours does not (right-click it → Compare with…), any two selected commits, or a commit against HEAD: the commits only on each side and the diff, since they diverged or directly, swappable in one click
 - **Stashes** - Stash every change, only the files you selected, with or without untracked files, under a message; click a stash to see what it holds, then apply, pop, turn it into a branch or drop it

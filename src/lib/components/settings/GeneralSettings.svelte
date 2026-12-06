@@ -35,6 +35,11 @@
         {/each}
       </div>
     </SettingRow>
+    <SettingRow label={i18n.t.authorPhotos} hint={i18n.t.authorPhotosHint}>
+      <div class="flex justify-end">
+        <input data-avatars-setting type="checkbox" class="h-4 w-4 accent-accent" checked={uiStore.showAvatars} onchange={(e) => uiStore.setShowAvatars(e.currentTarget.checked)} />
+      </div>
+    </SettingRow>
   </SettingsCard>
 
   <SettingsCard title={i18n.t.diffDefaults}>

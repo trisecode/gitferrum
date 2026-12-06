@@ -112,6 +112,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 81 | Right-click a file of an old commit that no longer exists → Open in editor. Right-click near the right or bottom edge of the window. Press Escape with a menu open. | "The file is not in the working copy". The menu stays inside the window. Escape closes it. Cmd+K → "Repository: Show in Finder" opens the repository folder. |
 | 82 | Interactive rebase: set a commit to Edit, start. Change a file, Continue; then stage it and Continue. | It stops with "Editing <oid> <subject>" and the step (1/3); Skip is hidden. Continue with unstaged changes explains to stage or discard them; staged, they go into that commit and the rebase goes on. |
 | 83 | Same, but at the stop commit the change yourself (Commit button), then Continue. | The commit is split: the original, then yours, then the rest. |
+| 84 | Open a repository with several authors. | Each row shows the author's initials on a color that stays the same for the same email; the commit details show it larger. No request leaves the app (Little Snitch or a proxy shows none). |
+| 85 | Settings → General → Author photos on. | Authors with a Gravatar (or a GitHub no-reply address) get their photo; the rest keep their initials. Turning it off brings the initials back. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

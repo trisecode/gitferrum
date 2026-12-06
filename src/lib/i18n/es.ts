@@ -727,6 +727,8 @@ export default {
   ignoreWhitespaceHint: "Compara las líneas sin tener en cuenta la indentación ni los espacios. Mientras tanto no se pueden preparar fragmentos.",
   wordDiff: "Diff por palabras",
   wordDiffHint: "Resalta las palabras que cambiaron dentro de cada línea",
+  authorPhotos: "Fotos de los autores",
+  authorPhotosHint: "Carga la foto de cada autor desde Gravatar (envía un hash de su email a gravatar.com) o GitHub (para sus direcciones no-reply). Desactivado: solo iniciales, no se envía nada.",
   whitespaceOnlyAll: "Solo cambiaron espacios",
   whitespaceOnly: "solo cambiaron espacios",
   openDiffTool: "Abrir en la herramienta de diff externa",

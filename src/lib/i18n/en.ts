@@ -727,6 +727,8 @@ export default {
   ignoreWhitespaceHint: "Compare lines ignoring indentation and spaces. Hunk staging is off meanwhile.",
   wordDiff: "Word diff",
   wordDiffHint: "Highlight the words that changed inside each line",
+  authorPhotos: "Author photos",
+  authorPhotosHint: "Loads each author's picture from Gravatar (sending a hash of their email to gravatar.com) or GitHub (for its no-reply addresses). Off: initials only, nothing is sent.",
   whitespaceOnlyAll: "Only whitespace changed",
   whitespaceOnly: "only whitespace changed",
   openDiffTool: "Open in external diff tool",
