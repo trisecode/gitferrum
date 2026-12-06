@@ -1,4 +1,4 @@
-import { aiCommitMessage, aiExplainCommit, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
+import { aiCommitMessage, aiExplainCommit, aiPullRequest, aiResolveConflict, aiTest, type ProviderSpec } from "$lib/services/git";
 import type { BlockProposal } from "$lib/types";
 import { aiStore, CLIS } from "$lib/stores/ai.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
@@ -155,6 +155,38 @@ export function explainCommit(
   return withSizeCheck((allowLarge) =>
     aiStore.stream((id) => aiExplainCommit(repoPath, oid, id, spec, i18n.locale, allowLarge), onText, onId),
   );
+}
+
+/** Split a reply into a pull request title (first line) and body. */
+export function splitPullRequest(text: string): { title: string; body: string } {
+  const t = text.replace(/^\s+/, "");
+  const nl = t.indexOf("\n");
+  const first = nl < 0 ? t : t.slice(0, nl);
+  const title = first
+    .replace(/^#+\s*/, "")
+    .replace(/^\*\*(.*)\*\*$/, "$1")
+    .replace(/^title:\s*/i, "")
+    .trim();
+  return { title, body: nl < 0 ? "" : t.slice(nl + 1).replace(/^\s*\n/, "").trimEnd() };
+}
+
+/**
+ * A pull request title and description for the current branch against
+ * `base`, in the commit message language setting.
+ */
+export function generatePullRequest(
+  repoPath: string,
+  remote: string,
+  base: string,
+  hint: string | null,
+  onText: (text: string) => void,
+  onId?: (id: string) => void,
+): Promise<{ title: string; body: string }> {
+  const spec = activeSpec();
+  const language = commitLanguage();
+  return withSizeCheck((allowLarge) =>
+    aiStore.stream((id) => aiPullRequest(repoPath, remote, base, id, spec, hint, language, allowLarge), onText, onId),
+  ).then(splitPullRequest);
 }
 
 /** Proposals for conflict blocks of `path` (indices from 0); nothing is written. */

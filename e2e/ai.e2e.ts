@@ -23,6 +23,8 @@ let seen: Seen[] = [];
 const COMMIT_REPLY = ["feat: add ", "a second line\n\nThe file now ", "ends with two."];
 const EXPLAIN_REPLY = ["## Summary\n\nThe commit **adds** ", "a line.\n\n- one\n", "- `two`\n"];
 
+const PR_REPLY = ["Add a greeting ", "for new users\n\n## Summary\n\nGreets ", "people by name.\n"];
+
 const CONFLICT_REPLY = [
   '<block index="1">\n<resolution>\nline 2 from main and feature\n</resolution>\n',
   "<reason>Both sides reworded line 2; this keeps both.</reason>\n</block>\n",
@@ -76,6 +78,10 @@ test.beforeAll(async () => {
         res
           .writeHead(401, { "content-type": "application/json" })
           .end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
+        return;
+      }
+      if (String(body.system).includes("pull request titles")) {
+        res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(PR_REPLY));
         return;
       }
       if (String(body.system).includes("merge conflicts")) {
@@ -250,6 +256,41 @@ test("proposes a conflict resolution that the user reviews before saving", async
   await page.getByRole("button", { name: "Save and mark resolved" }).click();
   await expect(page.getByText("All conflicts resolved", { exact: true })).toBeVisible();
   expect(repo.read("a.txt")).toBe("line 1\nline 2 from main and feature\nline 3\n");
+});
+
+test("writes a pull request title and description from the branch", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "one\n", "base work");
+  repo.git("remote", "add", "origin", "https://github.com/acme/app.git");
+  repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+  repo.git("switch", "-q", "-c", "greeting");
+  repo.commit("pull_request_template.md", "## Summary\n", "chore: add template");
+  repo.commit("hello.txt", "hello name\n", "feat: greet by name");
+  await openRepo(repo);
+  // The dialog used to loop on its own effects (effect_update_depth_exceeded).
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Create pull request");
+  await page.keyboard.press("Enter");
+  // The service is not reachable here: the base comes from the known branches.
+  await expect(page.locator("#pr-base")).toHaveValue("main");
+  await expect(page.getByRole("button", { name: "Create pull request" }).last()).toBeEnabled();
+  await page.locator("#pr-body").fill("mention onboarding");
+  await page.locator("[data-ai-pr-generate]").click();
+  await expect(page.locator("#pr-title")).toHaveValue("Add a greeting for new users");
+  await expect(page.locator("#pr-body")).toHaveValue("## Summary\n\nGreets people by name.");
+
+  expect(seen).toHaveLength(1);
+  const prompt: string = seen[0].body.messages[0].content;
+  expect(prompt).toContain("<base>origin/main</base>");
+  expect(prompt).toContain("- feat: greet by name");
+  expect(prompt).not.toContain("base work");
+  expect(prompt).toContain("+hello name");
+  expect(prompt).toContain("<template>\n## Summary");
+  expect(prompt).toContain("<developer_note>mention onboarding</developer_note>");
+  expect(errors).toEqual([]);
 });
 
 test("explains a commit with the model chosen in Settings", async ({ page, makeRepo, openRepo }) => {

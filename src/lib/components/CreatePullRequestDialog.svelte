@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
@@ -6,7 +7,9 @@
   import { checkPushStatus, forgeCreatePullRequest, forgeDefaultBranch } from "$lib/services/git";
   import { withNetwork, CANCELLED, errorMessage } from "$lib/services/network";
   import { loadPullRequests, pushAction } from "$lib/services/repo-actions";
-  import { GitPullRequestCreate, X, AlertTriangle } from "lucide-svelte";
+  import { GitPullRequestCreate, X, AlertTriangle, Sparkles, Square, Loader2 } from "lucide-svelte";
+  import { generatePullRequest, splitPullRequest, aiErrorMessage, isCancelled } from "$lib/services/ai";
+  import { aiStore } from "$lib/stores/ai.svelte";
   import { forgeName } from "$lib/utils/forge";
 
   let repo = $derived(repoStore.activeRepo);
@@ -28,22 +31,72 @@
   let needsPush = $state(false);
   let creating = $state(false);
 
+  /** The user chose the base: the service's default no longer replaces it. */
+  let basePicked = $state(false);
+
+  // A base right away from the known branches (the select shows its first
+  // option anyway); the service's default branch replaces it when it answers.
+  $effect(() => {
+    if (!base && bases.length > 0) base = ["main", "master", "develop"].find((b) => bases.includes(b)) ?? bases[0];
+  });
+
   $effect(() => {
     const r = repo;
     if (!r) return;
-    checkPushStatus(r.repoPath)
-      .then((s) => (needsPush = !s.has_upstream || (r.status?.ahead ?? 0) > 0))
-      .catch(() => (needsPush = true));
-    withNetwork("forge", r.repoPath, (call) => forgeDefaultBranch(r.repoPath, call))
-      .then((b) => {
-        if (b !== CANCELLED && !base) base = b;
-      })
-      .catch(() => {
-        if (!base) base = bases.includes("main") ? "main" : (bases[0] ?? "");
-      });
+    // Only `repo` re-runs this: the network activity it records is state
+    // too, and reading it here looped.
+    untrack(() => {
+      checkPushStatus(r.repoPath)
+        .then((s) => (needsPush = !s.has_upstream || (r.status?.ahead ?? 0) > 0))
+        .catch(() => (needsPush = true));
+      withNetwork("forge", r.repoPath, (call) => forgeDefaultBranch(r.repoPath, call))
+        .then((b) => {
+          if (b !== CANCELLED && b && !basePicked) base = b;
+        })
+        .catch(() => {});
+    });
   });
 
+  /** The assistant's request id while it writes the title and description. */
+  let aiRequest = $state<string | null>(null);
+  let generating = $state(false);
+
+  async function generate() {
+    const r = repo;
+    if (!r || generating || !base) return;
+    // A description typed first guides the assistant.
+    const hint = body.trim() || null;
+    const before = { title, body };
+    generating = true;
+    let streamed = "";
+    try {
+      const pr = await generatePullRequest(
+        r.repoPath,
+        remote,
+        base,
+        hint,
+        (t) => {
+          streamed += t;
+          const live = splitPullRequest(streamed);
+          title = live.title;
+          body = live.body;
+        },
+        (id) => (aiRequest = id),
+      );
+      title = pr.title || before.title;
+      body = pr.body;
+    } catch (e) {
+      title = before.title;
+      body = before.body;
+      if (!isCancelled(e)) toastStore.error(aiErrorMessage(e));
+    } finally {
+      generating = false;
+      aiRequest = null;
+    }
+  }
+
   function close() {
+    if (aiRequest) aiStore.cancel(aiRequest);
     uiStore.createPullRequestOpen = false;
   }
 
@@ -102,7 +155,7 @@
         </div>
         <div>
           <label for="pr-base" class="mb-1 block text-xs font-medium text-text-secondary">{i18n.t.prBase}</label>
-          <select id="pr-base" bind:value={base} class="{field} font-mono">
+          <select id="pr-base" bind:value={base} onchange={() => (basePicked = true)} class="{field} font-mono">
             {#if base && !bases.includes(base)}<option value={base}>{base}</option>{/if}
             {#each bases as b}<option value={b}>{b}</option>{/each}
           </select>
@@ -122,8 +175,30 @@
         <input id="pr-title" bind:value={title} placeholder={headCommit?.message ?? ""} class={field} />
       </div>
       <div>
-        <label for="pr-body" class="mb-1 block text-xs font-medium text-text-secondary">{i18n.t.prBody}</label>
-        <textarea id="pr-body" bind:value={body} rows="6" class="{field} resize-y"></textarea>
+        <div class="mb-1 flex items-center gap-2">
+          <label for="pr-body" class="text-xs font-medium text-text-secondary">{i18n.t.prBody}</label>
+          <div class="flex-1"></div>
+          {#if generating}
+            <span class="flex items-center gap-1 text-[11px] text-text-muted"><Loader2 size={11} class="animate-spin" /> {i18n.t.aiPrWriting}</span>
+            <button
+              type="button"
+              onclick={() => aiRequest && aiStore.cancel(aiRequest)}
+              title={i18n.t.aiStop}
+              aria-label={i18n.t.aiStop}
+              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            ><Square size={11} /></button>
+          {:else}
+            <button
+              type="button"
+              data-ai-pr-generate
+              onclick={generate}
+              disabled={!base || creating}
+              title={i18n.t.aiPrGenerateHint(aiStore.label())}
+              class="flex items-center gap-1 rounded border border-accent/50 px-2 py-0.5 text-[11px] text-accent hover:bg-accent/10 disabled:opacity-40"
+            ><Sparkles size={11} /> {i18n.t.aiPrGenerate}</button>
+          {/if}
+        </div>
+        <textarea id="pr-body" bind:value={body} rows="10" readonly={generating} class="{field} resize-y"></textarea>
       </div>
       <label class="flex items-center gap-2 text-xs text-text-secondary">
         <input type="checkbox" bind:checked={draft} class="accent-accent" />
@@ -135,7 +210,7 @@
       <button type="button" onclick={close} class="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover">{i18n.t.cancel}</button>
       <button
         type="submit"
-        disabled={creating || !title.trim() || !base || !head}
+        disabled={creating || generating || !title.trim() || !base || !head}
         class="rounded bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
       >
         {i18n.t.createPullRequest}

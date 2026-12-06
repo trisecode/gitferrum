@@ -1248,6 +1248,37 @@ pub async fn ai_explain_commit<R: tauri::Runtime>(
     crate::ai::run(&app, &request_id, &provider, task).await
 }
 
+/// A pull request title and description for the current branch against `base`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.
+pub async fn ai_pull_request<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    repo_path: String,
+    remote: String,
+    base: String,
+    request_id: String,
+    provider: Provider,
+    hint: Option<String>,
+    language: Option<String>,
+    allow_large: Option<bool>,
+) -> Result<String, AppError> {
+    let task = blocking(move || {
+        crate::ai::pr::task(
+            &PathBuf::from(repo_path),
+            &crate::ai::pr::PrOptions {
+                remote: &remote,
+                base: &base,
+                hint: hint.as_deref(),
+                language: language.as_deref(),
+                allow_large: allow_large.unwrap_or(false),
+            },
+        )
+    })
+    .await?;
+    let text = crate::ai::run(&app, &request_id, &provider, task).await?;
+    Ok(crate::ai::clean_message(&text))
+}
+
 /// Proposals for conflict blocks of `path` (indices from 0); nothing is written.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat.

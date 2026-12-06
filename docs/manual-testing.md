@@ -126,6 +126,8 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 61 | Point a CLI's Program path at a script that never prints anything (e.g. `sleep 600`) and click ✨. | After 3 minutes the request stops with a message to sign in, naming the CLI and its login command. ■ Stop still works before that. |
 | 62 | Merge two branches that change the same lines; in the conflict editor click ✨ Propose on a block. | The block gets an "AI proposal" choice, selected, with the merged lines and a one-line reason in the app's language. The file on disk is untouched until "Save and mark resolved". Picking another choice and back works. |
 | 63 | With several blocks, click "Resolve with AI". | One request proposes every open block (or every block when all are decided); ■ stops it. Edit the result by hand before saving if needed. |
+| 64 | On a branch with a few commits ahead of main, open Create pull request and click "Write with AI". | Title and description stream into the form, about the branch's own commits only (not what main added since). With a `.github/pull_request_template.md`, its sections are filled in. Text typed in the description first guides it; ■ stops it and restores what was there. |
+| 65 | Open Create pull request with no network (or a service that doesn't answer). | "Into" already holds main (or the first known branch) and Create is enabled; when the service answers, its default branch replaces it unless you picked one. |
 
 ## Before merging into `main`
 

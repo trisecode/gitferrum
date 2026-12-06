@@ -777,5 +777,28 @@ printf 'feat: final\n' > "$out"
             .collect::<Vec<_>>()
             .join("\n");
         assert!(text.contains("name"), "{text}");
+
+        // A pull request for the branch with the name change.
+        git(&["merge", "--abort"]);
+        git(&["checkout", "-q", "named"]);
+        let task = crate::ai::pr::task(
+            dir.path(),
+            &crate::ai::pr::PrOptions {
+                remote: "origin",
+                base: "docs",
+                hint: None,
+                language: Some("es"),
+                allow_large: false,
+            },
+        )
+        .unwrap();
+        let pr = run(kind, None, None, &task, &Notify::new(), |_| {})
+            .await
+            .unwrap();
+        let pr = crate::ai::clean_message(&pr);
+        eprintln!("pull request:\n{pr}");
+        let title = pr.lines().next().unwrap();
+        assert!(!title.is_empty() && title.chars().count() <= 100);
+        assert!(pr.lines().count() > 2);
     }
 }

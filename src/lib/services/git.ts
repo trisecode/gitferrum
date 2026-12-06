@@ -641,6 +641,19 @@ export async function aiExplainCommit(
   return invoke<string>("ai_explain_commit", { repoPath, oid, requestId, provider, locale, allowLarge });
 }
 
+export async function aiPullRequest(
+  repoPath: string,
+  remote: string,
+  base: string,
+  requestId: string,
+  provider: ProviderSpec,
+  hint: string | null,
+  language: string | null,
+  allowLarge = false,
+): Promise<string> {
+  return invoke<string>("ai_pull_request", { repoPath, remote, base, requestId, provider, hint, language, allowLarge });
+}
+
 export async function aiResolveConflict(
   repoPath: string,
   path: string,
