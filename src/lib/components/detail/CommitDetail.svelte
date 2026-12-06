@@ -12,7 +12,8 @@
   import Markdown from "../ai/Markdown.svelte";
   import { explainCommit, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
-  import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Sparkles, Square, X } from "lucide-svelte";
+  import AiWorking from "$lib/components/ai/AiWorking.svelte";
+  import { GitCommit, User, Clock, ShieldCheck, ShieldAlert, ShieldQuestion, Loader2, Sparkles, X } from "lucide-svelte";
 
   let { commit }: { commit: CommitNode } = $props();
 
@@ -175,18 +176,14 @@
         class="flex items-center gap-1.5 rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-bg-hover hover:text-accent"
       ><Sparkles size={12} /> {i18n.t.aiExplainCommit(aiStore.label())}</button>
     {:else}
-      <div class="rounded border border-border bg-bg-primary/40 p-2">
+      <div class="rounded border border-border bg-bg-primary/40 p-2" class:ai-working={explanation.running !== null && !explanation.text}>
         <div class="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
           <Sparkles size={11} class="text-accent" />
           {aiStore.label()}
           {#if explanation.running !== null}
-            <Loader2 size={11} class="animate-spin" />
-            <button
-              onclick={() => explanation?.running && aiStore.cancel(explanation.running)}
-              title={i18n.t.aiStop}
-              aria-label={i18n.t.aiStop}
-              class="ml-auto rounded p-0.5 hover:bg-bg-hover hover:text-text-primary"
-            ><Square size={10} /></button>
+            <span class="ml-auto">
+              <AiWorking label={i18n.t.aiExplaining} onstop={() => explanation?.running && aiStore.cancel(explanation.running)} size="xs" />
+            </span>
           {:else}
             <button
               onclick={() => (explained.delete(commit.oid), (explanation = null))}

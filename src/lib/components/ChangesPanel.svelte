@@ -6,11 +6,12 @@
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, Square, SearchCheck, CircleCheck, Loader2 } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
+  import AiWorking from "./ai/AiWorking.svelte";
   import { generateCommitMessage, reviewChanges, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import type { ReviewFinding } from "$lib/types";
   import { reviews, commitDrafts } from "$lib/stores/changes.svelte";
@@ -525,15 +526,12 @@
         readonly={generating}
         data-commit-message
         class="w-full resize-none rounded border border-border bg-bg-primary py-2 pl-3 pr-8 text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+        class:ai-working={generating}
       ></textarea>
       {#if generating}
-        <button
-          onclick={stopGenerating}
-          data-ai-stop
-          title={i18n.t.aiStop}
-          aria-label={i18n.t.aiStop}
-          class="absolute right-1.5 top-1.5 rounded p-1 text-accent hover:bg-bg-hover"
-        ><Square size={12} class="animate-pulse" /></button>
+        <div class="absolute bottom-2.5 right-1.5">
+          <AiWorking label={i18n.t.aiPrWriting} onstop={stopGenerating} stopAttr="data-ai-stop" size="xs" />
+        </div>
       {:else}
         <button
           onclick={handleGenerate}
@@ -560,12 +558,7 @@
       {/if}
       <div class="flex-1"></div>
       {#if reviewing}
-        <button
-          onclick={() => reviewRequest && aiStore.cancel(reviewRequest)}
-          data-ai-review-stop
-          title={i18n.t.aiStop}
-          class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-text-muted hover:bg-bg-hover hover:text-text-primary"
-        ><Loader2 size={11} class="animate-spin" /> {i18n.t.aiReviewing} <Square size={9} /></button>
+        <AiWorking label={i18n.t.aiReviewing} onstop={() => reviewRequest && aiStore.cancel(reviewRequest)} stopAttr="data-ai-review-stop" size="xs" />
       {:else}
         <button
           onclick={handleReview}

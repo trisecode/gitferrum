@@ -459,9 +459,23 @@ pub fn clean_message(text: &str) -> String {
 /// Requests in flight, by the id the webview gave, to cancel them.
 static RUNNING: LazyLock<Mutex<HashMap<String, Arc<Notify>>>> = LazyLock::new(Default::default);
 
+/// Stops that came before their request started (while its prompt was
+/// still being built): the request ends as soon as it starts.
+static CANCELLED_EARLY: LazyLock<Mutex<std::collections::HashSet<String>>> =
+    LazyLock::new(Default::default);
+
 pub fn cancel(id: &str) {
-    if let Some(n) = RUNNING.lock().get(id) {
+    let running = RUNNING.lock();
+    if let Some(n) = running.get(id) {
         n.notify_one();
+    } else {
+        let mut early = CANCELLED_EARLY.lock();
+        // Ids are never reused; a stop for one that never runs is dropped
+        // with the rest once there are many.
+        if early.len() > 256 {
+            early.clear();
+        }
+        early.insert(id.to_string());
     }
 }
 
@@ -517,12 +531,28 @@ pub async fn run<R: Runtime>(
     provider: &Provider,
     task: Task,
 ) -> Result<String, AppError> {
-    let notify = Arc::new(Notify::new());
-    RUNNING.lock().insert(id.to_string(), notify.clone());
-    let result = dispatch(provider, &task, &notify, |t| {
+    run_streaming(id, provider, &task, |t| {
         let _ = app.emit("ai-delta", Delta { id, text: t });
     })
-    .await;
+    .await
+}
+
+/// Run a task under `id` (for `cancel`), handing each piece to `on_text`.
+async fn run_streaming(
+    id: &str,
+    provider: &Provider,
+    task: &Task,
+    on_text: impl FnMut(&str),
+) -> Result<String, AppError> {
+    let notify = Arc::new(Notify::new());
+    {
+        let mut running = RUNNING.lock();
+        if CANCELLED_EARLY.lock().remove(id) {
+            return Err(ai_err("cancelled", "Cancelled"));
+        }
+        running.insert(id.to_string(), notify.clone());
+    }
+    let result = dispatch(provider, task, &notify, on_text).await;
     RUNNING.lock().remove(id);
     result
 }
@@ -666,6 +696,25 @@ mod tests {
             .unwrap_err()
             .to_string()
             .starts_with("ai-diff-too-large"));
+    }
+
+    #[tokio::test]
+    async fn a_stop_before_the_request_starts_still_stops_it() {
+        let id = "early-stop-test";
+        cancel(id);
+        let provider = Provider::Cli {
+            cli: cli::CliKind::Claude,
+            model: None,
+            path: Some("/nonexistent/claude".into()),
+        };
+        let err = run_streaming(id, &provider, &test_task(), |_| {})
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.starts_with("cancelled"), "{err}");
+        // Once used, the stop is gone: a new run with that id goes ahead.
+        assert!(!CANCELLED_EARLY.lock().contains(id));
+        assert!(!RUNNING.lock().contains_key(id));
     }
 
     #[test]

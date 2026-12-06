@@ -19,6 +19,8 @@ type Seen = {
 };
 let server: Server;
 let seen: Seen[] = [];
+/** How long the stand-in waits before answering (to see the "working" state). */
+let delayMs = 0;
 
 const COMMIT_REPLY = ["feat: add ", "a second line\n\nThe file now ", "ends with two."];
 const EXPLAIN_REPLY = ["## Summary\n\nThe commit **adds** ", "a line.\n\n- one\n", "- `two`\n"];
@@ -51,7 +53,7 @@ test.beforeAll(async () => {
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
-    req.on("end", () => {
+    req.on("end", () => setTimeout(() => {
       const body = raw ? JSON.parse(raw) : {};
       seen.push({
         url: req.url,
@@ -104,7 +106,7 @@ test.beforeAll(async () => {
       }
       const commit = String(body.system).includes("commit messages");
       res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(commit ? COMMIT_REPLY : EXPLAIN_REPLY));
-    });
+    }, delayMs));
   });
   await new Promise<void>((resolve) => server.listen(AI_PORT, "127.0.0.1", resolve));
 });
@@ -115,6 +117,7 @@ test.afterAll(async () => {
 
 test.beforeEach(() => {
   seen = [];
+  delayMs = 0;
 });
 
 test("writes a commit message for the staged changes", async ({ page, makeRepo, openRepo }) => {
@@ -384,6 +387,45 @@ test("writes a pull request title and description from the branch", async ({ pag
   expect(prompt).toContain("<template>\n## Summary");
   expect(prompt).toContain("<developer_note>mention onboarding</developer_note>");
   expect(errors).toEqual([]);
+});
+
+test("shows that the assistant is working while it waits for an answer", async ({ page, makeRepo, openRepo }) => {
+  const repo = makeRepo();
+  repo.commit("a.txt", "line 1\nline 2\nline 3\n", "base");
+  repo.git("switch", "-q", "-c", "feature");
+  repo.commit("a.txt", "line 1\nline 2 from feature\nline 3\n", "feature change");
+  repo.git("switch", "-q", "main");
+  repo.commit("a.txt", "line 1\nline 2 from main\nline 3\n", "main change");
+  repo.write("b.txt", "new\n");
+  await openRepo(repo);
+  delayMs = 1500;
+
+  // The commit message: a sparkle with what it is doing, the box lit up.
+  await page.locator("[data-ai-generate]").click();
+  const working = page.locator("[data-ai-working]");
+  await expect(working).toContainText("Writing…");
+  await expect(page.locator("[data-commit-message]")).toHaveClass(/ai-working/);
+  await expect(working).toHaveCount(0);
+  await expect(page.locator("[data-commit-message]")).not.toHaveClass(/ai-working/);
+
+  // Stop works from the indicator.
+  await page.locator("[data-commit-message]").fill("");
+  await page.locator("[data-ai-generate]").click();
+  await page.locator("[data-ai-stop]").click();
+  await expect(working).toHaveCount(0);
+  await expect(page.locator("[data-commit-message]")).toHaveValue("");
+
+  // A conflict block being proposed.
+  repo.git("stash", "-u");
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await page.getByLabel("Merge from").selectOption("feature");
+  await page.getByRole("button", { name: "Merge", exact: true }).last().click();
+  await page.getByRole("button", { name: "Resolve Manually" }).click();
+  await page.locator("[data-ai-resolve-block]").click();
+  await expect(page.locator("[data-ai-resolving]")).toContainText("Proposing…");
+  await expect(page.locator(".ai-working").first()).toBeVisible();
+  await expect(page.locator("[data-ai-proposal]")).toBeVisible();
+  await expect(page.locator("[data-ai-resolving]")).toHaveCount(0);
 });
 
 test("explains a commit with the model chosen in Settings", async ({ page, makeRepo, openRepo }) => {

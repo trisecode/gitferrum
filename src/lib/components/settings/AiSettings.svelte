@@ -10,6 +10,7 @@
   import SettingsCard from "./SettingsCard.svelte";
   import AiKeyField from "./AiKeyField.svelte";
   import SettingRow from "./SettingRow.svelte";
+  import AiWorking from "$lib/components/ai/AiWorking.svelte";
 
   /** Language names in their own language. */
   const LANGUAGE_NAMES: Record<string, string> = {
@@ -126,10 +127,14 @@
       <div class="space-y-3 px-4 pb-3 pl-11">
         {@render body()}
         <div class="flex items-center gap-2">
-          <button type="button" onclick={() => test(id)} disabled={testing !== null} data-ai-test class={secondaryButton}>
-            {#if testing === id}<Loader2 size={12} class="animate-spin" />{:else}<Plug size={12} />{/if}
-            {i18n.t.aiTestProvider}
-          </button>
+          {#if testing === id}
+            <AiWorking label={i18n.t.aiTesting} />
+          {:else}
+            <button type="button" onclick={() => test(id)} disabled={testing !== null} data-ai-test class={secondaryButton}>
+              <Plug size={12} />
+              {i18n.t.aiTestProvider}
+            </button>
+          {/if}
           {#if testResult?.id === id}
             <span data-ai-test-result class="min-w-0 flex-1 whitespace-pre-wrap text-[11px] {testResult.ok ? 'text-diff-add' : 'text-diff-remove'}">
               {testResult.ok ? i18n.t.aiTestOk(testResult.text) : testResult.text}

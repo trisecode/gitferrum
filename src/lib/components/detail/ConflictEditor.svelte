@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { ConflictChoice, ConflictFile, ConflictSegment } from "$lib/types";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
@@ -14,9 +15,10 @@
   import { composeResolution, conflictCount, hasConflictMarkers, linesForChoice } from "$lib/utils/conflict";
   import { proposeConflictResolution, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
+  import AiWorking from "$lib/components/ai/AiWorking.svelte";
   import { displayContent } from "$lib/utils/diff-view";
   import { resolveInMergeTool } from "$lib/services/tools";
-  import { AlertTriangle, Check, RotateCcw, FileWarning, SquareArrowOutUpRight, Loader2, Sparkles, Square } from "lucide-svelte";
+  import { AlertTriangle, Check, RotateCcw, FileWarning, SquareArrowOutUpRight, Loader2, Sparkles } from "lucide-svelte";
 
   type Block = Extract<ConflictSegment, { type: "conflict" }>;
 
@@ -50,7 +52,11 @@
     manual = null;
     baseOpen = new Set();
     proposals = [];
-    if (aiRun?.id) aiStore.cancel(aiRun.id);
+    // Read without tracking: this effect follows the file, not the request
+    // (tracking it reset the request the moment it started).
+    untrack(() => {
+      if (aiRun?.id) aiStore.cancel(aiRun.id);
+    });
     aiRun = null;
     if (!p || !r) return;
     getConflict(r.repoPath, p)
@@ -260,8 +266,7 @@
       <button disabled={busy} onclick={markAsIs} class="rounded border border-border px-2 py-0.5 text-text-secondary hover:bg-bg-hover disabled:opacity-40">{i18n.t.markResolvedAsIs}</button>
       <div class="flex-1"></div>
       {#if aiRun && aiRun.blocks.length > 1}
-        <span class="flex items-center gap-1 text-text-muted"><Loader2 size={11} class="animate-spin" /> {i18n.t.aiResolving}</span>
-        <button onclick={stopAi} title={i18n.t.aiStop} aria-label={i18n.t.aiStop} class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"><Square size={11} /></button>
+        <AiWorking label={i18n.t.aiResolvingN(aiRun.blocks.length)} onstop={stopAi} stopAttr="data-ai-resolve-stop" />
       {:else}
         <button
           data-ai-resolve-all
@@ -288,7 +293,7 @@
         {:else}
           {@const k = file.segments.slice(0, i).filter((s) => s.type === "conflict").length}
           {@const block = seg as Block}
-          <div class="border-y-2 border-yellow-400/40">
+          <div class="border-y-2 border-yellow-400/40" class:ai-working={aiRun?.blocks.includes(k)}>
             <div class="flex flex-wrap items-center gap-1 bg-bg-tertiary px-2 py-1">
               <span class="mr-1 text-[10px] font-semibold uppercase tracking-wider" class:text-yellow-400={choices[k] === null} class:text-diff-add={choices[k] !== null}>
                 {i18n.t.conflictN(k + 1, total)}
@@ -306,10 +311,9 @@
               {/each}
               <div class="flex-1"></div>
               {#if aiRun?.blocks.includes(k)}
-                <span data-ai-resolving class="flex items-center gap-1 text-[10px] text-text-muted"><Loader2 size={10} class="animate-spin" /></span>
-                {#if aiRun.blocks.length === 1}
-                  <button onclick={stopAi} title={i18n.t.aiStop} aria-label={i18n.t.aiStop} class="rounded p-0.5 text-text-muted hover:text-text-primary"><Square size={10} /></button>
-                {/if}
+                <span data-ai-resolving>
+                  <AiWorking label={i18n.t.aiProposing} onstop={aiRun.blocks.length === 1 ? stopAi : undefined} size="xs" />
+                </span>
               {:else}
                 <button
                   data-ai-resolve-block

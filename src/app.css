@@ -103,3 +103,48 @@ body,
   outline-offset: -1px;
   background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
+
+/* The assistant is working on this area: a light sweeps across it and its
+   outline breathes in the accent color. */
+.ai-working {
+  position: relative;
+  outline: 1px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  outline-offset: -1px;
+  animation: ai-breathe 1.6s ease-in-out infinite;
+}
+.ai-working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--color-accent) 14%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: ai-sweep 1.4s linear infinite;
+}
+@keyframes ai-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -100% 0; }
+}
+@keyframes ai-breathe {
+  0%, 100% { outline-color: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+  50% { outline-color: color-mix(in srgb, var(--color-accent) 80%, transparent); }
+}
+
+/* The sparkle of a running assistant request. */
+.ai-sparkle {
+  animation: ai-twinkle 1.2s ease-in-out infinite;
+}
+@keyframes ai-twinkle {
+  0%, 100% { transform: scale(0.85) rotate(0deg); opacity: 0.6; }
+  50% { transform: scale(1.15) rotate(20deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-working, .ai-working::after, .ai-sparkle { animation: none; }
+}

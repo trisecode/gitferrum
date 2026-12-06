@@ -7,9 +7,10 @@
   import { checkPushStatus, forgeCreatePullRequest, forgeDefaultBranch } from "$lib/services/git";
   import { withNetwork, CANCELLED, errorMessage } from "$lib/services/network";
   import { loadPullRequests, pushAction } from "$lib/services/repo-actions";
-  import { GitPullRequestCreate, X, AlertTriangle, Sparkles, Square, Loader2 } from "lucide-svelte";
+  import { GitPullRequestCreate, X, AlertTriangle, Sparkles } from "lucide-svelte";
   import { generatePullRequest, splitPullRequest, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
+  import AiWorking from "./ai/AiWorking.svelte";
   import { forgeName } from "$lib/utils/forge";
 
   let repo = $derived(repoStore.activeRepo);
@@ -172,21 +173,14 @@
 
       <div>
         <label for="pr-title" class="mb-1 block text-xs font-medium text-text-secondary">{i18n.t.prTitle}</label>
-        <input id="pr-title" bind:value={title} placeholder={headCommit?.message ?? ""} class={field} />
+        <input id="pr-title" bind:value={title} class:ai-working={generating} placeholder={headCommit?.message ?? ""} class={field} />
       </div>
       <div>
         <div class="mb-1 flex items-center gap-2">
           <label for="pr-body" class="text-xs font-medium text-text-secondary">{i18n.t.prBody}</label>
           <div class="flex-1"></div>
           {#if generating}
-            <span class="flex items-center gap-1 text-[11px] text-text-muted"><Loader2 size={11} class="animate-spin" /> {i18n.t.aiPrWriting}</span>
-            <button
-              type="button"
-              onclick={() => aiRequest && aiStore.cancel(aiRequest)}
-              title={i18n.t.aiStop}
-              aria-label={i18n.t.aiStop}
-              class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
-            ><Square size={11} /></button>
+            <AiWorking label={i18n.t.aiPrWriting} onstop={() => aiRequest && aiStore.cancel(aiRequest)} stopAttr="data-ai-pr-stop" />
           {:else}
             <button
               type="button"
@@ -198,7 +192,7 @@
             ><Sparkles size={11} /> {i18n.t.aiPrGenerate}</button>
           {/if}
         </div>
-        <textarea id="pr-body" bind:value={body} rows="10" readonly={generating} class="{field} resize-y"></textarea>
+        <textarea id="pr-body" bind:value={body} rows="10" readonly={generating} class:ai-working={generating} class="{field} resize-y"></textarea>
       </div>
       <label class="flex items-center gap-2 text-xs text-text-secondary">
         <input type="checkbox" bind:checked={draft} class="accent-accent" />

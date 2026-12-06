@@ -9,7 +9,8 @@
   import { validateRebase, moveItem, squashGroups } from "$lib/utils/conflict";
   import { generateSquashMessage, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
-  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical, Sparkles, Square, Combine } from "lucide-svelte";
+  import AiWorking from "./ai/AiWorking.svelte";
+  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical, Sparkles, Combine } from "lucide-svelte";
 
   interface Row extends RebaseStep {
     commit: RebaseCommit;
@@ -219,12 +220,7 @@
                   <Combine size={11} />
                   <span class="flex-1">{i18n.t.squashCombinedMessage(rows[g.head].commit.short_oid, g.members.length + 1)}</span>
                   {#if writing?.head === head}
-                    <button
-                      onclick={() => writing?.id && aiStore.cancel(writing.id)}
-                      title={i18n.t.aiStop}
-                      aria-label={i18n.t.aiStop}
-                      class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
-                    ><Square size={11} class="animate-pulse" /></button>
+                    <AiWorking label={i18n.t.aiPrWriting} onstop={() => writing?.id && aiStore.cancel(writing.id)} size="xs" />
                   {:else}
                     <button
                       data-ai-squash
@@ -240,6 +236,7 @@
                   value={squashMessages[head] ?? ""}
                   oninput={(e) => (squashMessages[head] = e.currentTarget.value)}
                   readonly={writing?.head === head}
+                  class:ai-working={writing?.head === head}
                   rows="3"
                   placeholder={i18n.t.squashMessagePlaceholder}
                   class="w-full resize-y rounded border border-border bg-bg-secondary px-2 py-1 font-mono text-xs text-text-primary placeholder:font-sans placeholder:text-text-muted focus:border-accent focus:outline-none"
