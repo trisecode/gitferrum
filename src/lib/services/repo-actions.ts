@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, initRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -240,6 +240,25 @@ export async function cloneAndOpenRepo(url: string, dest: string): Promise<boole
     return true;
   } catch (err) {
     toastStore.error(errorMessage(err));
+    return false;
+  }
+}
+
+/** Make a new repository, then open it. Returns whether it worked. */
+export async function initAndOpenRepo(path: string, branch: string, readme: boolean): Promise<boolean> {
+  try {
+    const { status, warning } = await initRepo(path, branch, readme);
+    const repo = repoStore.addRepo(path);
+    repo.status = status;
+    await refreshRepo(repo);
+    await watchRepo(path);
+    if (warning) toastStore.error(i18n.t.repoInitNoCommit(warning));
+    else toastStore.success(i18n.t.repoInitialized(repo.displayName));
+    return true;
+  } catch (err) {
+    const msg = errorMessage(err);
+    // The backend's text for the one refusal that is not a mistake.
+    toastStore.error(msg.includes("is a repository already") ? i18n.t.repoInitExists : msg);
     return false;
   }
 }

@@ -104,6 +104,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 73 | In a real project, Cmd+F and type `code:` followed by a function name. | The commits that added or removed it are found (not those that only edited around it); in each one's diff the name is highlighted. On a large history the first search takes a moment; it does not slow the app down afterwards. |
 | 74 | Cmd-click two commits → right-click → Save as patch…; save it; reset the branch back over them; palette → Apply patch… → Choose file. | The save panel offers a name; the dialog lists both commits (oldest first) and the files, "Applies cleanly"; Apply as 2 commits brings them back with their messages and authors. |
 | 75 | Right-click a commit → Copy as patch; paste it in Apply patch… on another branch where it conflicts. | The paste is read; a yellow notice explains it does not apply cleanly, with git's reason; Apply to working copy leaves conflict markers to resolve, Apply as commits fails and leaves nothing half done. |
+| 76 | Welcome screen → New Repository: pick a folder, type a name, keep "First commit with a README". | The folder is made, the repository opens on `main` with an "Initial commit" holding `README.md # <name>`. |
+| 77 | New Repository on a folder that already has files, README unticked; then New Repository on it again. | It opens with "No commits yet", the files listed as untracked with "Select all"; committing them makes the first commit. The second time: "This folder is a repository already", and the dialog keeps what was typed. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

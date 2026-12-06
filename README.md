@@ -51,6 +51,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Integrated Terminal** - Shells in the repository under the graph, several per repository, plus "open in external terminal"
 - **Light & Dark Themes** - Dark, light, or follow the system
 - **Clone Repositories** - Clone from any URL directly from the app
+- **New Repositories** - Create one in a new or existing folder, with the first branch's name and an optional first commit with a README
 - **Branch Management** - Create (at HEAD or any commit), rename, delete (local and remote), merge, and checkout branches
 - **Tag Management** - Create (lightweight, annotated and signed), delete (local and remote) tags
 - **Stash Management** - Stash and pop from the command palette; apply and drop from the sidebar

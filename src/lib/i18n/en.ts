@@ -47,6 +47,7 @@ export default {
   noStashes: "No stashes",
   noReposOpen: "No repositories open",
   noCommitsFound: "No commits found",
+  noCommitsYet: "No commits yet. Select files on the right and make the first one.",
 
   // Commit dialog
   commitChanges: "Commit Changes",
@@ -82,6 +83,19 @@ export default {
   // Toasts
   repoOpened: (name: string) => `Opened ${name}`,
   repoCloned: (name: string) => `Cloned ${name}`,
+  newRepository: "New Repository",
+  newRepoTooltip: "New repository",
+  initName: "Name",
+  initNamePlaceholder: "my-project (empty: the folder itself)",
+  initParent: "Folder",
+  initBranch: "First branch",
+  initReadme: "First commit with a README",
+  initWillCreate: "Creates the repository in",
+  initCreating: "Creating…",
+  initCreate: "Create Repository",
+  repoInitialized: (name: string) => `Created ${name}`,
+  repoInitNoCommit: (why: string) => `The repository was created, without a first commit: ${why}`,
+  repoInitExists: "This folder is a repository already. Open it with Open Repository.",
   fetchedFromRemote: "Fetched from remote",
   pulledFromRemote: "Pulled from remote",
   pushedToRemote: "Pushed to remote",

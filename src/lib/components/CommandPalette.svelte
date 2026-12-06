@@ -153,6 +153,7 @@
     }
     action("open-repo", t.openRepository, openRepository, key("openRepo"));
     action("clone", t.cloneRepository, () => (uiStore.cloneDialogOpen = true));
+    action("init", t.newRepository, () => (uiStore.initDialogOpen = true));
     action("sidebar", t.paletteToggleSidebar, () => uiStore.toggleSidebar(), key("toggleSidebar"));
     action("settings", t.settings, () => (uiStore.settingsOpen = true), key("settings"));
     action("theme", themeStore.resolved === "dark" ? t.paletteLightTheme : t.paletteDarkTheme, () =>

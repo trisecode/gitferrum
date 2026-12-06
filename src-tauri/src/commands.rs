@@ -87,6 +87,41 @@ pub async fn clone_repo<R: Runtime>(
     crate::git::status::get_status(&PathBuf::from(&dest))
 }
 
+/// A new repository, opened. `warning`: why it has no first commit, when
+/// one was asked for and could not be made.
+#[derive(serde::Serialize)]
+pub struct InitResult {
+    pub status: RepoStatus,
+    pub warning: Option<String>,
+}
+
+#[tauri::command]
+pub async fn init_repo(
+    path: String,
+    branch: String,
+    readme: bool,
+    state: State<'_, AppState>,
+) -> Result<InitResult, AppError> {
+    let dir = PathBuf::from(&path);
+    let target = dir.clone();
+    let warning = blocking(move || {
+        crate::git::init::init(
+            &target,
+            &crate::git::init::InitOptions {
+                branch: &branch,
+                readme,
+            },
+        )
+    })
+    .await?;
+    crate::git::open_repo(&dir)?;
+    state.add_repo(dir.clone());
+    Ok(InitResult {
+        status: crate::git::status::get_status(&dir)?,
+        warning,
+    })
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

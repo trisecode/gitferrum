@@ -466,13 +466,21 @@
     <!-- Untracked -->
     {#if untracked.length > 0}
       <div class="border-b border-border">
-        <button
-          onclick={() => (untrackedExpanded = !untrackedExpanded)}
-          class="flex w-full items-center gap-1 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted hover:bg-bg-hover"
-        >
-          {#if untrackedExpanded}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
-          <span class="flex-1 text-left">{i18n.t.untracked} ({untracked.length})</span>
-        </button>
+        <div class="flex w-full items-center gap-1 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+          <button onclick={() => (untrackedExpanded = !untrackedExpanded)} class="flex flex-1 items-center gap-1 hover:opacity-80">
+            {#if untrackedExpanded}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            <span class="flex-1 text-left">{i18n.t.untracked} ({untracked.length})</span>
+          </button>
+          <!-- The modified section's button selects these too. -->
+          {#if unstaged.length === 0}
+            <button
+              onclick={selectAllUnstaged}
+              class="text-[10px] font-normal normal-case tracking-normal text-text-muted hover:text-text-primary"
+            >
+              {i18n.t.selectAll}
+            </button>
+          {/if}
+        </div>
         {#if untrackedExpanded}
           {#each untracked as path}
             <label

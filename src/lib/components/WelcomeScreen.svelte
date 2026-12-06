@@ -3,7 +3,7 @@
   import { openAndLoadRepo } from "$lib/services/repo-actions";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { FolderOpen, Download } from "lucide-svelte";
+  import { FolderOpen, Download, FolderPlus } from "lucide-svelte";
   import logoSvg from "$lib/assets/logo.svg?url";
 
   let isOpening = $state(false);
@@ -41,6 +41,15 @@
       >
         <Download size={20} />
         {i18n.t.cloneRepository}
+      </button>
+
+      <button
+        onclick={() => (uiStore.initDialogOpen = true)}
+        data-welcome-init
+        class="inline-flex items-center gap-2 rounded-lg border border-border bg-bg-secondary px-6 py-3 font-medium text-text-primary transition-colors hover:bg-bg-hover"
+      >
+        <FolderPlus size={20} />
+        {i18n.t.newRepository}
       </button>
     </div>
   </div>

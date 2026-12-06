@@ -15,6 +15,7 @@
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import CommitDialog from "./CommitDialog.svelte";
   import CloneDialog from "./CloneDialog.svelte";
+  import InitDialog from "./InitDialog.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
@@ -224,6 +225,10 @@
 
 {#if uiStore.cloneDialogOpen}
   <CloneDialog />
+{/if}
+
+{#if uiStore.initDialogOpen}
+  <InitDialog />
 {/if}
 
 {#if networkStore.credentialRequest}

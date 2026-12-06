@@ -47,6 +47,7 @@ export default {
   noStashes: "Sin stashes",
   noReposOpen: "No hay repositorios abiertos",
   noCommitsFound: "No se encontraron commits",
+  noCommitsYet: "Aún no hay commits. Selecciona archivos a la derecha y haz el primero.",
 
   // Commit dialog
   commitChanges: "Confirmar cambios",
@@ -82,6 +83,19 @@ export default {
   // Toasts
   repoOpened: (name: string) => `Abierto ${name}`,
   repoCloned: (name: string) => `Clonado ${name}`,
+  newRepository: "Nuevo repositorio",
+  newRepoTooltip: "Nuevo repositorio",
+  initName: "Nombre",
+  initNamePlaceholder: "mi-proyecto (vacío: la carpeta misma)",
+  initParent: "Carpeta",
+  initBranch: "Primera rama",
+  initReadme: "Primer commit con un README",
+  initWillCreate: "Crea el repositorio en",
+  initCreating: "Creando…",
+  initCreate: "Crear repositorio",
+  repoInitialized: (name: string) => `Creado ${name}`,
+  repoInitNoCommit: (why: string) => `Se creó el repositorio, sin primer commit: ${why}`,
+  repoInitExists: "Esta carpeta ya es un repositorio. Ábrela con Abrir repositorio.",
   fetchedFromRemote: "Cambios traídos del remoto",
   pulledFromRemote: "Cambios traídos y combinados",
   pushedToRemote: "Cambios enviados al remoto",

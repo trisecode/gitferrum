@@ -56,6 +56,7 @@ class UIStore {
   changesPanelOpen = $state(true);
   commitDialogOpen = $state(false);
   cloneDialogOpen = $state(false);
+  initDialogOpen = $state(false);
   pushConfirm = $state<{ branch: string; remote: string } | null>(null);
   settingsOpen = $state(false);
   /** Generic confirmation (worktree / submodule removal…). */

@@ -57,6 +57,15 @@ export async function cloneRepo(url: string, dest: string, call: NetworkCall = {
   return invoke<RepoStatus>("clone_repo", { url, dest, ...net(call) });
 }
 
+/** A new repository at `path` (made if missing), opened. */
+export async function initRepo(
+  path: string,
+  branch: string,
+  readme: boolean,
+): Promise<{ status: RepoStatus; warning: string | null }> {
+  return invoke("init_repo", { path, branch, readme });
+}
+
 export async function closeRepo(path: string): Promise<string | null> {
   return invoke<string | null>("close_repo", { path });
 }

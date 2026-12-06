@@ -667,8 +667,9 @@
     {:else if repoStore.isLoading}
       <LoadingState message={i18n.t.loadingCommits} />
     {:else}
-      <div class="flex items-center justify-center p-8 text-text-muted">
-        {i18n.t.noCommitsFound}
+      <div data-graph-empty class="flex items-center justify-center p-8 text-center text-text-muted">
+        <!-- Nothing hidden and still nothing: a new repository. -->
+        {repoStore.activeRepo && !isFiltered(repoStore.activeRepo.graphFilter) ? i18n.t.noCommitsYet : i18n.t.noCommitsFound}
       </div>
     {/if}
 

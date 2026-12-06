@@ -6,6 +6,7 @@ pub mod forge;
 pub mod graph;
 pub mod history;
 pub mod identity;
+pub mod init;
 pub mod lfs;
 pub mod network;
 pub mod operation;

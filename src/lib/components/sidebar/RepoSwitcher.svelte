@@ -5,7 +5,7 @@
   import { openAndLoadRepo } from "$lib/services/repo-actions";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { X, FolderGit2, Plus, Download } from "lucide-svelte";
+  import { X, FolderGit2, Plus, Download, FolderPlus } from "lucide-svelte";
 
   async function handleOpenNew() {
     const selected = await open({ directory: true, multiple: false });
@@ -31,6 +31,14 @@
         title={i18n.t.cloneRepoTooltip}
       >
         <Download size={14} />
+      </button>
+      <button
+        onclick={() => (uiStore.initDialogOpen = true)}
+        data-sidebar-init
+        class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-accent"
+        title={i18n.t.newRepoTooltip}
+      >
+        <FolderPlus size={14} />
       </button>
       <button
         onclick={handleOpenNew}
