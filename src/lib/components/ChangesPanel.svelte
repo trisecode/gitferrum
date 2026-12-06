@@ -5,8 +5,10 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
-  import { refreshRepo, openConflictEditor, openFileView } from "$lib/services/repo-actions";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive } from "lucide-svelte";
+  import { refreshRepo, openConflictEditor, openFileView, ignoreAction } from "$lib/services/repo-actions";
+  import { ignoreChoices } from "$lib/utils/ignore";
+  import InputDialog from "./InputDialog.svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive, EyeOff } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
@@ -285,6 +287,14 @@
     openFileView({ mode, path, rev: null });
   }
 
+  /** The pattern dialog, filled with a pattern to edit. */
+  let ignoreEdit = $state<string | null>(null);
+
+  function ignore(pattern: string, untrack: string[] = []) {
+    closeDiscardMenu();
+    void ignoreAction(pattern, untrack);
+  }
+
   function closeDiscardMenu() {
     discardMenu = null;
   }
@@ -521,11 +531,43 @@
         <ContextMenuItem label={i18n.t.fileHistory} icon={History} onclick={() => showFileView("history")} />
         <ContextMenuItem label={i18n.t.blame} icon={ScanEye} onclick={() => showFileView("blame")} />
       {/if}
+      {#if !discardMenu.isUntracked}<div class="my-1 border-t border-border"></div>{/if}
+      {#if discardMenu.isUntracked}
+        {@const path = discardMenu.path}
+        {#each ignoreChoices(path) as c}
+          <ContextMenuItem
+            label={c.kind === "file" ? i18n.t.ignoreFile : c.kind === "extension" ? i18n.t.ignoreExtension(c.ext) : i18n.t.ignoreFolder(c.folder)}
+            icon={EyeOff}
+            onclick={() => ignore(c.pattern)}
+          />
+        {/each}
+        <ContextMenuItem
+          label={i18n.t.ignorePattern}
+          icon={EyeOff}
+          onclick={() => {
+            ignoreEdit = ignoreChoices(path)[0].pattern;
+            closeDiscardMenu();
+          }}
+        />
+      {:else}
+        {@const path = discardMenu.path}
+        <ContextMenuItem label={i18n.t.ignoreAndUntrack} icon={EyeOff} onclick={() => ignore(ignoreChoices(path)[0].pattern, [path])} />
+      {/if}
       {#if !discardMenu.staged}
-        {#if !discardMenu.isUntracked}<div class="my-1 border-t border-border"></div>{/if}
+        <div class="my-1 border-t border-border"></div>
         <ContextMenuItem label={i18n.t.discardChanges} icon={Trash2} onclick={handleDiscardFile} danger />
       {/if}
     </ContextMenu>
+  {/if}
+
+  {#if ignoreEdit !== null}
+    <InputDialog
+      title={i18n.t.ignorePatternTitle}
+      submitLabel={i18n.t.ignoreSubmit}
+      fields={[{ id: "pattern", label: i18n.t.ignorePatternLabel, value: ignoreEdit, hint: i18n.t.ignorePatternHint, required: true, mono: true }]}
+      onsubmit={(v) => ignoreAction(v.pattern)}
+      oncancel={() => (ignoreEdit = null)}
+    />
   {/if}
 
   <!-- Commit area -->

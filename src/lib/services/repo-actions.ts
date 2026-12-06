@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, initRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, initRepo, ignorePaths, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -237,6 +237,23 @@ export async function cloneAndOpenRepo(url: string, dest: string): Promise<boole
     await refreshRepo(repo);
     await watchRepo(dest);
     toastStore.success(i18n.t.repoCloned(repo.displayName));
+    return true;
+  } catch (err) {
+    toastStore.error(errorMessage(err));
+    return false;
+  }
+}
+
+/** Add a `.gitignore` line (and stop tracking `untrack`), then refresh. */
+export async function ignoreAction(pattern: string, untrack: string[] = []): Promise<boolean> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return false;
+  try {
+    const added = await ignorePaths(repo.repoPath, pattern, untrack);
+    if (untrack.length > 0) toastStore.success(i18n.t.ignoredUntracked(pattern));
+    else if (added) toastStore.success(i18n.t.ignoredAdded(pattern));
+    else toastStore.show(i18n.t.ignoredAlready(pattern));
+    await refreshRepo(repo);
     return true;
   } catch (err) {
     toastStore.error(errorMessage(err));

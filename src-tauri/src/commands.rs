@@ -122,6 +122,18 @@ pub async fn init_repo(
     })
 }
 
+/// Add a line to `.gitignore`, and stop tracking `untrack`. Whether the
+/// line was new.
+#[tauri::command]
+pub async fn ignore_paths(
+    repo_path: String,
+    pattern: String,
+    untrack: Vec<String>,
+) -> Result<bool, AppError> {
+    blocking(move || crate::git::ignore::ignore(&PathBuf::from(&repo_path), &pattern, &untrack))
+        .await
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

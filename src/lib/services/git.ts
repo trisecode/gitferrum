@@ -66,6 +66,11 @@ export async function initRepo(
   return invoke("init_repo", { path, branch, readme });
 }
 
+/** Add `pattern` to `.gitignore`; stop tracking `untrack`. Whether the line was new. */
+export async function ignorePaths(repoPath: string, pattern: string, untrack: string[] = []): Promise<boolean> {
+  return invoke<boolean>("ignore_paths", { repoPath, pattern, untrack });
+}
+
 export async function closeRepo(path: string): Promise<string | null> {
   return invoke<string | null>("close_repo", { path });
 }

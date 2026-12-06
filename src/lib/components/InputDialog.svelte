@@ -3,7 +3,7 @@
   import { X } from "lucide-svelte";
   import { untrack } from "svelte";
 
-  type Field = { id: string; label: string; placeholder?: string; hint?: string; required?: boolean; mono?: boolean };
+  type Field = { id: string; label: string; value?: string; placeholder?: string; hint?: string; required?: boolean; mono?: boolean };
 
   let {
     title,
@@ -21,7 +21,7 @@
   } = $props();
 
   // Fields are fixed for the dialog's lifetime.
-  let values = $state<Record<string, string>>(untrack(() => Object.fromEntries(fields.map((f) => [f.id, ""]))));
+  let values = $state<Record<string, string>>(untrack(() => Object.fromEntries(fields.map((f) => [f.id, f.value ?? ""]))));
   let busy = $state(false);
   let valid = $derived(fields.every((f) => !f.required || values[f.id]?.trim()));
 

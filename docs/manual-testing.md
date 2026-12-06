@@ -106,6 +106,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 75 | Right-click a commit → Copy as patch; paste it in Apply patch… on another branch where it conflicts. | The paste is read; a yellow notice explains it does not apply cleanly, with git's reason; Apply to working copy leaves conflict markers to resolve, Apply as commits fails and leaves nothing half done. |
 | 76 | Welcome screen → New Repository: pick a folder, type a name, keep "First commit with a README". | The folder is made, the repository opens on `main` with an "Initial commit" holding `README.md # <name>`. |
 | 77 | New Repository on a folder that already has files, README unticked; then New Repository on it again. | It opens with "No commits yet", the files listed as untracked with "Select all"; committing them makes the first commit. The second time: "This folder is a repository already", and the dialog keeps what was typed. |
+| 78 | Right-click a new file → Ignore all .log files; another → Ignore this file; another → Ignore with a pattern…, edit it. | Each time the files matched leave the list and `.gitignore` gets one line (made if missing, never twice). Escaped special characters (`#`, `!`, `[`) match only that file. |
+| 79 | Right-click a committed file that changed → Stop tracking and ignore. | Its removal is staged, the file stays on disk, and `.gitignore` gets `/<path>`; after committing, editing it shows nothing. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance
