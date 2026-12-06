@@ -12,6 +12,7 @@
   import { aiStore } from "$lib/stores/ai.svelte";
   import AiWorking from "./ai/AiWorking.svelte";
   import { forgeName } from "$lib/utils/forge";
+  import MergeForecast from "./MergeForecast.svelte";
 
   let repo = $derived(repoStore.activeRepo);
   let head = $derived(repo?.currentBranch ?? "");
@@ -162,6 +163,11 @@
           </select>
         </div>
       </div>
+
+      {#if base && head}
+        <!-- Against the service's copy of the base, as the merge will be. -->
+        <MergeForecast ours={`${remote}/${base}`} theirs="HEAD" />
+      {/if}
 
       {#if needsPush}
         <div class="flex items-center gap-2 rounded border border-yellow-400/40 bg-yellow-400/10 px-3 py-2 text-xs text-yellow-300">

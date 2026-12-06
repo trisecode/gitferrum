@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { RebaseProgress,
+import type { RebaseProgress, MergeForecast,
   ChangeKind,
   CompareResult,
   PatchInfo,
@@ -212,6 +212,11 @@ export async function getRepoState(repoPath: string): Promise<RepoOperation> {
 }
 
 // ─── Operations in progress, rebase, conflicts ───
+
+/** Whether merging `theirs` into `ours` would conflict (null: can't tell). */
+export async function mergeForecast(repoPath: string, ours: string, theirs: string): Promise<MergeForecast | null> {
+  return invoke<MergeForecast | null>("merge_forecast", { repoPath, ours, theirs });
+}
 
 export async function rebaseProgress(repoPath: string): Promise<RebaseProgress | null> {
   return invoke<RebaseProgress | null>("rebase_progress", { repoPath });

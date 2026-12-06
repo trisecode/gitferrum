@@ -6,6 +6,7 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { X, GitMerge } from "lucide-svelte";
+  import MergeForecast from "./MergeForecast.svelte";
 
   let selectedSource = $state(uiStore.mergeDialogOpen?.preselectedBranch ?? "");
   let isMerging = $state(false);
@@ -114,6 +115,7 @@
         <div class="rounded border border-border bg-bg-primary px-3 py-2">
           <p class="text-xs text-text-secondary">{i18n.t.mergeDescription(selectedSource, currentBranch)}</p>
         </div>
+        <MergeForecast ours="HEAD" theirs={selectedSource} />
       {/if}
     </div>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from "$lib/stores/i18n.svelte";
   import { AlertCircle } from "lucide-svelte";
+  import type { Snippet } from "svelte";
 
   let {
     title,
@@ -8,12 +9,15 @@
     confirmLabel,
     onconfirm,
     oncancel,
+    children,
   }: {
     title: string;
     message: string;
     confirmLabel?: string;
     onconfirm: () => void;
     oncancel: () => void;
+    /** More, under the message. */
+    children?: Snippet;
   } = $props();
 </script>
 
@@ -32,6 +36,7 @@
       <div>
         <h3 class="text-sm font-semibold text-text-primary">{title}</h3>
         <p class="mt-1 text-xs text-text-secondary">{message}</p>
+        {#if children}<div class="mt-2">{@render children()}</div>{/if}
       </div>
     </div>
 

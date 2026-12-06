@@ -16,6 +16,7 @@
   import CommitDialog from "./CommitDialog.svelte";
   import CloneDialog from "./CloneDialog.svelte";
   import InitDialog from "./InitDialog.svelte";
+  import MergeForecast from "./MergeForecast.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
   import MergeConflictDialog from "./MergeConflictDialog.svelte";
@@ -399,7 +400,9 @@
     confirmLabel={i18n.t.rebaseOntoTitle}
     onconfirm={handleRebaseOntoConfirm}
     oncancel={() => (uiStore.rebaseOntoConfirm = null)}
-  />
+  >
+    <MergeForecast ours={uiStore.rebaseOntoConfirm.target} theirs="HEAD" />
+  </ConfirmDialog>
 {/if}
 
 {#if uiStore.deleteBranchConfirm}

@@ -114,6 +114,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 83 | Same, but at the stop commit the change yourself (Commit button), then Continue. | The commit is split: the original, then yours, then the rest. |
 | 84 | Open a repository with several authors. | Each row shows the author's initials on a color that stays the same for the same email; the commit details show it larger. No request leaves the app (Little Snitch or a proxy shows none). |
 | 85 | Settings → General → Author photos on. | Authors with a Gravatar (or a GitHub no-reply address) get their photo; the rest keep their initials. Turning it off brings the initials back. |
+| 86 | Merge button → pick a branch that changes the same lines; then one that doesn't. Drag the first onto the current branch; right-click it → Rebase onto. | "Would conflict in N files" with the files, then "No conflicts expected"; the drop menu and the rebase confirmation say the same. HEAD, the index and the working copy are untouched. |
+| 87 | Create pull request from a branch that conflicts with the base on the service. | The dialog warns before creating it, against `origin/<base>`. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

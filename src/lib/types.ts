@@ -190,6 +190,13 @@ export interface RebaseCommit {
   files: string[];
 }
 
+/** What merging one branch into another would do (merge_forecast). */
+export interface MergeForecast {
+  up_to_date: boolean;
+  fast_forward: boolean;
+  conflicts: string[];
+}
+
 export type RebaseAction = "pick" | "reword" | "edit" | "squash" | "fixup" | "drop";
 
 /** An interactive rebase in progress (rebase_progress). */

@@ -148,6 +148,18 @@ pub async fn rebase_progress(
     .await
 }
 
+/// Whether merging `theirs` into `ours` would conflict, worked out in
+/// memory. `None` when it cannot be told.
+#[tauri::command]
+pub async fn merge_forecast(
+    repo_path: String,
+    ours: String,
+    theirs: String,
+) -> Result<Option<crate::git::forecast::MergeForecast>, AppError> {
+    blocking(move || crate::git::forecast::forecast(&PathBuf::from(repo_path), &ours, &theirs))
+        .await
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

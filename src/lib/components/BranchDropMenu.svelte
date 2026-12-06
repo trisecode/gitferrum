@@ -4,6 +4,7 @@
   import { dropLabel, runDrop, type DropAction, type DropOption } from "$lib/services/branch-drop";
   import ContextMenu from "./ContextMenu.svelte";
   import ContextMenuItem from "./ContextMenuItem.svelte";
+  import MergeForecast from "./MergeForecast.svelte";
   import { GitMerge, GitPullRequestArrow, FastForward, ArrowUpFromLine } from "lucide-svelte";
 
   const icons: Record<DropAction, typeof GitMerge> = {
@@ -29,6 +30,10 @@
     <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
       {i18n.t.dropMenuTitle(drop.source.name, drop.target.name)}
     </div>
+    {#if drop.options.some((o) => o.action === "merge" || o.action === "rebase")}
+      <!-- The same files conflict either way (a rebase may stop on each commit). -->
+      <MergeForecast ours={drop.target.name} theirs={drop.source.name} compact />
+    {/if}
     <div class="my-1 border-t border-border"></div>
     {#each drop.options as option}
       <ContextMenuItem label={dropLabel(option)} icon={icons[option.action]} onclick={() => choose(option)} />

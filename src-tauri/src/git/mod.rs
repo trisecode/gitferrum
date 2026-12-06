@@ -2,6 +2,7 @@ pub mod actions;
 pub mod bisect;
 pub mod conflict;
 pub mod diff;
+pub mod forecast;
 pub mod forge;
 pub mod graph;
 pub mod history;
