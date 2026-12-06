@@ -5,7 +5,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { getDiff, getCommitGraph, cherryPick, revertCommit, resetToCommit, searchCommits } from "$lib/services/git";
   import { tick } from "svelte";
-  import { refreshRepo, fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo } from "$lib/services/repo-actions";
+  import { refreshRepo, fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo, openCompare } from "$lib/services/repo-actions";
   import { networkStore } from "$lib/stores/network.svelte";
   import NetworkActivity from "../NetworkActivity.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
@@ -24,7 +24,7 @@
   import { toggleSelected, rangeSelect, selectedNodes, pickOrder, revertOrder, squashPlan } from "$lib/utils/selection";
   import { isFiltered } from "$lib/utils/graph-filter";
   import GraphFilterBar from "./GraphFilterBar.svelte";
-  import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree } from "lucide-svelte";
+  import { Filter, Layers, History, Crosshair, ThumbsUp, ThumbsDown, FolderTree, GitCompareArrows } from "lucide-svelte";
 
   /** Rows requested per page when scrolling past the loaded history. */
   const PAGE_SIZE = 500;
@@ -88,6 +88,20 @@
   function batchRevert() {
     const oids = revertOrder(picked);
     return runBatch((path) => revertCommit(path, oids), i18n.t.revertedN(oids.length));
+  }
+
+  /** Two commits picked: what changed from the older to the newer. */
+  function compareTwo() {
+    if (picked.length !== 2) return;
+    const [newer, older] = picked;
+    closeCommitMenu();
+    openCompare(older.oid, newer.oid, { from: older.short_oid, to: newer.short_oid }, false);
+  }
+
+  function compareWithHead() {
+    const c = commitMenu?.commit;
+    closeCommitMenu();
+    if (c) openCompare(c.oid, "HEAD", { from: c.short_oid, to: repoStore.currentBranch ?? "HEAD" }, false);
   }
 
   function batchSquash() {
@@ -246,7 +260,8 @@
     if (repoStore.selectedCommit?.oid === commit.oid) {
       repo.selectedCommit = null;
       repo.diff = null;
-      uiStore.detailPaneOpen = false;
+      // With a comparison open, it shows again instead.
+      if (!repo.compare) uiStore.detailPaneOpen = false;
       return;
     }
     await selectCommit(commit);
@@ -585,6 +600,11 @@
       >
         <ListOrdered size={12} /> {i18n.t.squashAction}
       </button>
+      {#if picked.length === 2}
+        <button data-compare-selected onclick={compareTwo} class="flex items-center gap-1 rounded px-2 py-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+          <GitCompareArrows size={12} /> {i18n.t.compare}
+        </button>
+      {/if}
       <button onclick={clearSelection} title={i18n.t.clearSelection} aria-label={i18n.t.clearSelection} class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary">
         <X size={12} />
       </button>
@@ -639,6 +659,9 @@
       {#if squash}
         <ContextMenuItem label={i18n.t.squashSelected(picked.length)} icon={ListOrdered} onclick={batchSquash} />
       {/if}
+      {#if picked.length === 2}
+        <ContextMenuItem label={i18n.t.compareTwo} icon={GitCompareArrows} onclick={compareTwo} />
+      {/if}
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.clearSelection} icon={X} onclick={() => { clearSelection(); closeCommitMenu(); }} />
       {:else}
@@ -649,6 +672,9 @@
       <ContextMenuItem label={i18n.t.cherryPickCommit} icon={Cherry} onclick={handleCherryPick} />
       <ContextMenuItem label={i18n.t.revertCommitLabel} icon={Undo2} onclick={handleRevert} />
       <ContextMenuItem label={i18n.t.interactiveRebaseFromHere} icon={ListOrdered} onclick={handleInteractiveRebase} />
+      {#if commitMenu.commit.oid !== repoStore.activeRepo?.head}
+        <ContextMenuItem label={i18n.t.compareWithHead} icon={GitCompareArrows} onclick={compareWithHead} />
+      {/if}
       <ContextMenuItem label={i18n.t.paletteAddWorktree} icon={FolderTree} onclick={() => commitAction(() => (uiStore.addWorktree = { start: commitMenu!.commit.oid }))} />
       <div class="my-1 border-t border-border"></div>
       {#if repoStore.activeRepo?.bisect}

@@ -751,6 +751,26 @@ pub async fn blame_file(
 }
 
 #[tauri::command]
+pub async fn compare_refs(
+    repo_path: String,
+    from: String,
+    to: String,
+    since_base: bool,
+    ignore_whitespace: Option<bool>,
+) -> Result<crate::git::diff::CompareResult, AppError> {
+    blocking(move || {
+        crate::git::diff::compare(
+            &PathBuf::from(repo_path),
+            &from,
+            &to,
+            since_base,
+            ignore_whitespace.unwrap_or(false),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn get_commit_file_diff(
     repo_path: String,
     commit: String,

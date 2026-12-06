@@ -1,5 +1,6 @@
 use crate::error::AppError;
 use crate::types::{DiffHunk, DiffLine, DiffResult, DiffStats, FileDiff, FileStatus, LineKind};
+use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 
@@ -55,6 +56,130 @@ pub fn get_diff(
     args.extend(DIFF_FLAGS);
     whitespace_flag(&mut args, ignore_whitespace);
     run_diff(repo_path, &args)
+}
+
+/// Commits listed in a comparison (one side's own commits).
+const COMPARE_COMMITS: usize = 200;
+
+/// A commit only one side of a comparison has.
+#[derive(Debug, Clone, Serialize)]
+pub struct CompareCommit {
+    pub oid: String,
+    pub short_oid: String,
+    pub subject: String,
+    pub author_name: String,
+    pub timestamp: i64,
+}
+
+/// Two references compared: what changes from `from` to `to`, and the
+/// commits each has that the other does not.
+#[derive(Debug, Clone, Serialize)]
+pub struct CompareResult {
+    /// The commits the diff compares (with `since_base`, `from` is the
+    /// merge base).
+    pub from: String,
+    pub to: String,
+    /// Where the two diverged, if they share history.
+    pub base: Option<String>,
+    /// Commits in `to` but not in `from`, newest first (at most 200).
+    pub ahead: Vec<CompareCommit>,
+    pub ahead_count: usize,
+    /// Commits in `from` but not in `to`.
+    pub behind_count: usize,
+    pub diff: DiffResult,
+}
+
+fn git_text(repo: &Path, args: &[&str]) -> Result<String, AppError> {
+    let out = Command::new("git").current_dir(repo).args(args).output()?;
+    if !out.status.success() {
+        return Err(AppError::Git(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The commit a branch, tag or hash names.
+fn resolve_commit(repo: &Path, rev: &str) -> Result<String, AppError> {
+    if rev.is_empty() || rev.starts_with('-') {
+        return Err(AppError::Other(format!("Invalid revision '{rev}'")));
+    }
+    git_text(
+        repo,
+        &["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")],
+    )
+    .map(|s| s.trim().to_string())
+    .map_err(|_| AppError::Other(format!("Unknown revision '{rev}'")))
+}
+
+fn count(repo: &Path, range: &str) -> Result<usize, AppError> {
+    Ok(git_text(repo, &["rev-list", "--count", range])?
+        .trim()
+        .parse()
+        .unwrap_or(0))
+}
+
+/// Compare two branches, tags or commits. With `since_base`, the diff only
+/// shows what `to` changed since the two diverged (like `from...to`), not
+/// what `from` changed meanwhile.
+pub fn compare(
+    repo: &Path,
+    from: &str,
+    to: &str,
+    since_base: bool,
+    ignore_whitespace: bool,
+) -> Result<CompareResult, AppError> {
+    let from = resolve_commit(repo, from)?;
+    let to = resolve_commit(repo, to)?;
+    let base = git_text(repo, &["merge-base", &from, &to])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let diff_from = match (&base, since_base) {
+        (Some(b), true) => b.clone(),
+        _ => from.clone(),
+    };
+
+    let mut args = vec!["diff"];
+    args.extend(DIFF_FLAGS);
+    whitespace_flag(&mut args, ignore_whitespace);
+    args.extend([diff_from.as_str(), to.as_str(), "--"]);
+    let diff = run_diff(repo, &args)?;
+
+    let ahead_range = format!("{from}..{to}");
+    let limit = format!("-n{COMPARE_COMMITS}");
+    let ahead = git_text(
+        repo,
+        &[
+            "log",
+            &limit,
+            "--format=%H%x00%h%x00%an%x00%at%x00%s",
+            &ahead_range,
+            "--",
+        ],
+    )?
+    .lines()
+    .filter_map(|l| {
+        let mut p = l.splitn(5, '\0');
+        Some(CompareCommit {
+            oid: p.next()?.to_string(),
+            short_oid: p.next()?.to_string(),
+            author_name: p.next()?.to_string(),
+            timestamp: p.next()?.parse().unwrap_or(0),
+            subject: p.next().unwrap_or("").to_string(),
+        })
+    })
+    .collect();
+
+    Ok(CompareResult {
+        ahead,
+        ahead_count: count(repo, &ahead_range)?,
+        behind_count: count(repo, &format!("{to}..{from}"))?,
+        from: diff_from,
+        to,
+        base,
+        diff,
+    })
 }
 
 /// What one commit did to one file. `old_path` (a rename's source) is
@@ -549,5 +674,46 @@ new file mode 100644
 
         let staged = get_file_diff(&path, "file1.txt", None, ChangeKind::Staged).unwrap();
         assert!(staged.files.is_empty());
+    }
+
+    #[test]
+    fn compares_two_branches_directly_and_since_they_diverged() {
+        use crate::git::operation::tests::{commit_file, new_repo, run};
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "shared.txt", "one\n", "base");
+        run(r, &["checkout", "-q", "-b", "feature"]);
+        commit_file(r, "feature.txt", "f\n", "feat: add feature");
+        commit_file(r, "shared.txt", "one\ntwo\n", "feat: extend shared");
+        run(r, &["checkout", "-q", "main"]);
+        commit_file(r, "main.txt", "m\n", "main only");
+
+        let c = compare(r, "main", "feature", true, false).unwrap();
+        let base = run(r, &["merge-base", "main", "feature"]);
+        assert_eq!(c.base.as_deref(), Some(base.trim()));
+        assert_eq!(c.from, base.trim());
+        assert_eq!(c.ahead_count, 2);
+        assert_eq!(c.behind_count, 1);
+        let subjects: Vec<_> = c.ahead.iter().map(|a| a.subject.as_str()).collect();
+        assert_eq!(subjects, ["feat: extend shared", "feat: add feature"]);
+        let mut paths: Vec<_> = c.diff.files.iter().map(|f| f.path.as_str()).collect();
+        paths.sort();
+        // Since they diverged: main's own file is not part of it.
+        assert_eq!(paths, ["feature.txt", "shared.txt"]);
+
+        // Directly: main.txt shows up as deleted on the way to feature.
+        let d = compare(r, "main", "feature", false, false).unwrap();
+        assert!(d
+            .diff
+            .files
+            .iter()
+            .any(|f| f.path == "main.txt" && matches!(f.status, FileStatus::Deleted)));
+
+        // Swapped: what main has that feature does not.
+        let s = compare(r, "feature", "main", true, false).unwrap();
+        assert_eq!((s.ahead_count, s.behind_count), (1, 2));
+
+        assert!(compare(r, "main", "nope", true, false).is_err());
+        assert!(compare(r, "--output=x", "main", true, false).is_err());
     }
 }

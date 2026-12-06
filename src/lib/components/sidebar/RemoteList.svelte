@@ -3,12 +3,12 @@
   let dropOver = $state<string | null>(null);
   import type { RefLabel } from "$lib/types";
   import { gitAction } from "$lib/services/git";
-  import { refreshRepo } from "$lib/services/repo-actions";
+  import { refreshRepo, openCompare } from "$lib/services/repo-actions";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { Globe, GitBranchPlus, GitFork, Eye, Trash2, GitPullRequestArrow } from "lucide-svelte";
+  import { Globe, GitBranchPlus, GitFork, Eye, Trash2, GitPullRequestArrow, GitCompareArrows } from "lucide-svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import ContextMenuItem from "../ContextMenuItem.svelte";
 
@@ -97,6 +97,15 @@
       toastStore.error(String(e));
     }
   }
+
+  /** What the remote branch has that the current one does not. */
+  function handleCompare() {
+    if (!menu) return;
+    const name = menu.branch;
+    const current = repoStore.currentBranch ?? "HEAD";
+    closeMenu();
+    openCompare(current, name, { from: current, to: name });
+  }
 </script>
 
 {#each branches as branch}
@@ -127,6 +136,7 @@
       <ContextMenuItem label={i18n.t.createCustomName} icon={GitFork} onclick={handleNewBranch} />
       <ContextMenuItem label={i18n.t.browseDetached} icon={Eye} onclick={handleBrowse} />
       <ContextMenuItem label={i18n.t.rebaseOnto(menu.branch)} icon={GitPullRequestArrow} onclick={handleRebaseOnto} />
+      <ContextMenuItem label={i18n.t.compareWith(repoStore.currentBranch ?? "HEAD")} icon={GitCompareArrows} onclick={handleCompare} />
       <div class="my-1 border-t border-border"></div>
       <ContextMenuItem label={i18n.t.deleteRemoteBranch} icon={Trash2} onclick={handleDeleteRemoteBranch} danger />
     {:else}

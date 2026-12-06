@@ -65,6 +65,8 @@ fn git_output(repo: &Path, args: &[&str]) -> Option<Vec<u8>> {
 pub enum DiffTarget {
     /// What a commit did (against its first parent).
     Commit { commit: String },
+    /// One commit against another.
+    Compare { from: String, to: String },
     /// Index against HEAD.
     Staged,
     /// Working tree against the index.
@@ -187,6 +189,10 @@ fn difftool_args(
             });
             args.push(commit.clone());
         }
+        DiffTarget::Compare { from, to } => {
+            args.push(from.clone());
+            args.push(to.clone());
+        }
         DiffTarget::Staged => args.push("--cached".into()),
         DiffTarget::Unstaged => {}
     }
@@ -207,6 +213,11 @@ pub fn open_difftool(
     old_path: Option<&str>,
     tool: Option<&str>,
 ) -> Result<(), AppError> {
+    if let DiffTarget::Compare { from, to } = target {
+        if from.starts_with('-') || to.starts_with('-') {
+            return Err(AppError::Other("Invalid revision".into()));
+        }
+    }
     let tool = pick_tool(repo, tool, false)?;
     let mut cmd = tool_command(repo, tool.as_deref());
     let mut args = difftool_args(repo, target, path, old_path);

@@ -201,7 +201,10 @@ export function imageType(path: string): string | null {
 }
 
 /** Where a diff's files come from: a commit, or one side of the working copy. */
-export type DiffSource = { kind: "commit"; commit: string } | { kind: "staged" | "unstaged" | "untracked" };
+export type DiffSource =
+  | { kind: "commit"; commit: string }
+  | { kind: "compare"; from: string; to: string }
+  | { kind: "staged" | "unstaged" | "untracked" };
 
 /** A version of a file: `rev` null = working tree, "" = index, else a commit. */
 export interface FileVersion {
@@ -220,6 +223,10 @@ export function imageSides(file: FileDiff, source: DiffSource): { before: FileVe
     case "commit":
       before = { rev: `${source.commit}^1`, path: oldPath };
       after = { rev: source.commit, path: file.path };
+      break;
+    case "compare":
+      before = { rev: source.from, path: oldPath };
+      after = { rev: source.to, path: file.path };
       break;
     case "staged":
       before = { rev: "HEAD", path: oldPath };

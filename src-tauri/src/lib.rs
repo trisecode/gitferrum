@@ -48,6 +48,7 @@ macro_rules! app_commands {
             crate::commands::get_file_history,
             crate::commands::blame_file,
             crate::commands::get_commit_file_diff,
+            crate::commands::compare_refs,
             crate::commands::forge_repo,
             crate::commands::forge_pull_requests,
             crate::commands::forge_default_branch,

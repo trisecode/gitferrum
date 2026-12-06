@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RefLabel } from "$lib/types";
   import { gitAction, renameBranch } from "$lib/services/git";
-  import { refreshRepo } from "$lib/services/repo-actions";
+  import { refreshRepo, openCompare } from "$lib/services/repo-actions";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
@@ -13,7 +13,7 @@
   import { fullRefName } from "$lib/utils/graph-filter";
   import { setGraphFilter } from "$lib/services/repo-actions";
   import { toggleHidden, toggleSolo } from "$lib/utils/graph-filter";
-  import { Eye, EyeOff, Crosshair, FolderTree } from "lucide-svelte";
+  import { Eye, EyeOff, Crosshair, FolderTree, GitCompareArrows } from "lucide-svelte";
 
   /** Branch → path of the other worktree it is checked out in. */
   let elsewhere = $derived(
@@ -114,6 +114,15 @@
     uiStore.rebaseOntoConfirm = { target };
   }
 
+  /** What this branch has that the current one does not. */
+  function handleCompare() {
+    if (!menu) return;
+    const name = menu.branch.name;
+    const current = repoStore.currentBranch ?? "HEAD";
+    closeMenu();
+    openCompare(current, name, { from: current, to: name });
+  }
+
   function handleMerge() {
     if (!menu) return;
     const name = menu.branch.name;
@@ -186,6 +195,7 @@
       {#if !menu.branch.is_head}
         <ContextMenuItem label={i18n.t.mergeBranchInto} icon={GitMerge} onclick={handleMerge} />
         <ContextMenuItem label={i18n.t.rebaseOnto(menu.branch.name)} icon={GitPullRequestArrow} onclick={handleRebaseOnto} />
+        <ContextMenuItem label={i18n.t.compareWith(repoStore.currentBranch ?? "HEAD")} icon={GitCompareArrows} onclick={handleCompare} />
         <div class="my-1 border-t border-border"></div>
         <ContextMenuItem label={i18n.t.deleteBranch} icon={Trash2} onclick={() => handleDelete(false)} danger />
         <ContextMenuItem label={i18n.t.forceDeleteBranch} icon={Trash2} onclick={() => handleDelete(true)} danger />

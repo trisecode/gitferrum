@@ -520,3 +520,39 @@ export interface ReflogEntry {
   /** No branch or tag reaches it any more. */
   unreachable: boolean;
 }
+
+/** A commit only one side of a comparison has. */
+export interface CompareCommit {
+  oid: string;
+  short_oid: string;
+  subject: string;
+  author_name: string;
+  timestamp: number;
+}
+
+export interface CompareResult {
+  /** The commits the diff compares (with `sinceBase`, `from` is the merge base). */
+  from: string;
+  to: string;
+  /** Where the two diverged, if they share history. */
+  base: string | null;
+  /** Commits in `to` but not in `from`, newest first (at most 200). */
+  ahead: CompareCommit[];
+  ahead_count: number;
+  /** Commits in `from` but not in `to`. */
+  behind_count: number;
+  diff: DiffResult;
+}
+
+/** Two branches, tags or commits compared in the detail pane. */
+export interface CompareState {
+  from: string;
+  to: string;
+  fromLabel: string;
+  toLabel: string;
+  /** Only what `to` changed since the two diverged (else every difference). */
+  sinceBase: boolean;
+  result: CompareResult | null;
+  loading: boolean;
+  error: string | null;
+}

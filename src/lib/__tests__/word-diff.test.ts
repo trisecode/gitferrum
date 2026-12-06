@@ -110,6 +110,13 @@ describe("images", () => {
     });
   });
 
+  it("compares one commit with another", () => {
+    expect(imageSides(file("renamed", "new.png", "old.png"), { kind: "compare", from: "aaa", to: "bbb" })).toEqual({
+      before: { rev: "aaa", path: "old.png" },
+      after: { rev: "bbb", path: "new.png" },
+    });
+  });
+
   it("uses the old path of a rename", () => {
     expect(imageSides(file("renamed", "new.png", "old.png"), { kind: "staged" }).before).toEqual({ rev: "HEAD", path: "old.png" });
   });

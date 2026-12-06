@@ -98,6 +98,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 41 | Theme: System, then change the OS appearance. | The app follows it live, graph and syntax colors included. |
 | 42 | Light theme: go through graph, diff (with word diff), blame, conflict editor, dialogs. | Everything is readable; no dark-only colors left. |
 | 43 | Rebind Push to a shortcut, use it; Reset all. | Push runs from the keys; after Reset all, defaults are back and Push has none. |
+| 69 | Right-click a branch → Compare with <current>; then Direct, swap (⇄), Ignore whitespace, and the external-diff button on a file. | The commits only in that branch and the diff since they diverged; Direct adds what the current branch changed meanwhile; ⇄ shows the other side; the diff tool opens both commits' versions. Clicking a listed commit opens it with "Back to the comparison" above. |
+| 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance
 

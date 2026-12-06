@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -144,6 +144,8 @@ export async function reloadDiff(repo: RepoState | null = repoStore.activeRepo):
       const oid = repo.selectedCommit.oid;
       const diff = await getDiff(repo.repoPath, oid, undefined, uiStore.ignoreWhitespace);
       if (repo.selectedCommit?.oid === oid) repo.diff = diff;
+    } else if (repo.compare && !repo.diffContext) {
+      await loadCompare(repo);
     } else {
       await reloadFileDiff(repo);
     }
@@ -486,4 +488,67 @@ export async function checkoutPullRequestAction(pr: PullRequest): Promise<void> 
     toastStore.error(errorMessage(e));
     await refreshRepo(repo);
   }
+}
+
+// ─── Compare ───
+
+let compareSeq = 0;
+
+/**
+ * Compare two branches, tags or commits in the detail pane. `sinceBase`
+ * shows only what `to` changed since the two diverged.
+ */
+export async function openCompare(
+  from: string,
+  to: string,
+  labels: { from: string; to: string },
+  sinceBase = true,
+): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  repo.compare = { from, to, fromLabel: labels.from, toLabel: labels.to, sinceBase, result: null, loading: true, error: null };
+  repo.selectedCommit = null;
+  repo.diff = null;
+  repo.diffContext = null;
+  repo.conflictPath = null;
+  repo.fileView = null;
+  repo.prView = null;
+  repo.multiSelect = [];
+  uiStore.openDetailPane();
+  widenDetailPane(0.5);
+  await loadCompare(repo);
+}
+
+/** Load (again) the comparison shown in the detail pane. */
+export async function loadCompare(repo: RepoState | null = repoStore.activeRepo): Promise<void> {
+  const c = repo?.compare;
+  if (!repo || !c) return;
+  const seq = ++compareSeq;
+  c.loading = true;
+  c.error = null;
+  try {
+    const result = await compareRefs(repo.repoPath, c.from, c.to, c.sinceBase, uiStore.ignoreWhitespace);
+    if (seq === compareSeq && repo.compare) repo.compare.result = result;
+  } catch (e) {
+    if (seq === compareSeq && repo.compare) repo.compare.error = errorMessage(e);
+  } finally {
+    if (seq === compareSeq && repo.compare) repo.compare.loading = false;
+  }
+}
+
+/** Compare the other way round: what `from` has that `to` does not. */
+export function swapCompare(): Promise<void> {
+  const c = repoStore.activeRepo?.compare;
+  if (!c) return Promise.resolve();
+  [c.from, c.to] = [c.to, c.from];
+  [c.fromLabel, c.toLabel] = [c.toLabel, c.fromLabel];
+  c.result = null;
+  return loadCompare();
+}
+
+export function setCompareMode(sinceBase: boolean): Promise<void> {
+  const c = repoStore.activeRepo?.compare;
+  if (!c || c.sinceBase === sinceBase) return Promise.resolve();
+  c.sinceBase = sinceBase;
+  return loadCompare();
 }

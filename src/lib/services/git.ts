@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ChangeKind,
+  CompareResult,
   BlockProposal,
   ReviewFinding,
   ConflictFile,
@@ -89,6 +90,17 @@ export async function refreshCommitGraph(
 
 export async function searchCommits(repoPath: string, query: string, filter?: GraphFilter | null): Promise<number[]> {
   return invoke<number[]>("search_commits", { repoPath, query, filter: filter ?? null });
+}
+
+/** Compare two branches, tags or commits. */
+export async function compareRefs(
+  repoPath: string,
+  from: string,
+  to: string,
+  sinceBase: boolean,
+  ignoreWhitespace = false,
+): Promise<CompareResult> {
+  return invoke<CompareResult>("compare_refs", { repoPath, from, to, sinceBase, ignoreWhitespace });
 }
 
 export async function getDiff(
@@ -531,7 +543,11 @@ export async function readFileBytes(repoPath: string, rev: string | null, path: 
   return invoke<string | null>("read_file_bytes", { repoPath, rev, path });
 }
 
-export type DiffToolTarget = { kind: "commit"; commit: string } | { kind: "staged" } | { kind: "unstaged" };
+export type DiffToolTarget =
+  | { kind: "commit"; commit: string }
+  | { kind: "compare"; from: string; to: string }
+  | { kind: "staged" }
+  | { kind: "unstaged" };
 
 /** Open one file's change in the external diff tool (`tool` "" = git config). */
 export async function openDifftool(

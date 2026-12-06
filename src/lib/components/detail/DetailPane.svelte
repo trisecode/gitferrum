@@ -8,8 +8,26 @@
   import FileHistoryView from "../history/FileHistoryView.svelte";
   import BlameView from "../history/BlameView.svelte";
   import PullRequestView from "./PullRequestView.svelte";
-  import { X } from "lucide-svelte";
+  import CompareView from "./CompareView.svelte";
+  import { X, ArrowLeft } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
+
+  /** The comparison shows unless a commit or a working-copy file replaced it. */
+  let comparing = $derived(
+    !!repoStore.activeRepo?.compare &&
+      !repoStore.activeRepo.selectedCommit &&
+      !repoStore.activeRepo.diffContext &&
+      !repoStore.activeRepo.conflictPath &&
+      !repoStore.activeRepo.fileView &&
+      !repoStore.activeRepo.prView,
+  );
+
+  function backToCompare() {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
+    repo.selectedCommit = null;
+    repo.diff = null;
+  }
 </script>
 
 <aside class="flex flex-col overflow-hidden border-l border-border bg-bg-secondary">
@@ -21,7 +39,9 @@
           ? repoStore.activeRepo.fileView.mode === "blame" ? i18n.t.blame : i18n.t.fileHistory
           : repoStore.activeRepo?.prView
             ? repoStore.activeRepo.forge?.kind === "gitlab" ? i18n.t.mergeRequests : i18n.t.pullRequests
-            : i18n.t.details}
+            : comparing
+              ? i18n.t.compare
+              : i18n.t.details}
     </span>
     <button
       onclick={() => {
@@ -33,6 +53,7 @@
           repoStore.activeRepo.conflictPath = null;
           repoStore.activeRepo.fileView = null;
           repoStore.activeRepo.prView = null;
+          repoStore.activeRepo.compare = null;
         }
       }}
       class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
@@ -59,11 +80,35 @@
     {#if repoStore.activeRepo?.conflictPath}
       <ConflictEditor />
     {:else}
+    {#if comparing && repoStore.activeRepo?.compare}
+      {@const compare = repoStore.activeRepo.compare}
+      <CompareView {compare} />
+      {#if compare.result && compare.result.diff.files.length > 0}
+        <FileList files={compare.result.diff.files} stats={compare.result.diff.stats} />
+        <DiffView
+          files={compare.result.diff.files}
+          context={null}
+          source={{ kind: "compare", from: compare.result.from, to: compare.result.to }}
+        />
+      {/if}
+    {:else if repoStore.activeRepo?.compare && repoStore.selectedCommit}
+      <button
+        data-compare-back
+        onclick={backToCompare}
+        class="flex w-full items-center gap-1.5 border-b border-border px-3 py-1.5 text-left text-xs text-accent hover:bg-bg-hover"
+      >
+        <ArrowLeft size={12} class="shrink-0" />
+        <span class="shrink-0">{i18n.t.compareBack}</span>
+        <span class="min-w-0 truncate font-mono text-text-muted">
+          {repoStore.activeRepo.compare.fromLabel} ⇄ {repoStore.activeRepo.compare.toLabel}
+        </span>
+      </button>
+    {/if}
     {#if repoStore.selectedCommit}
       <CommitDetail commit={repoStore.selectedCommit} />
     {/if}
 
-    {#if repoStore.diff}
+    {#if repoStore.diff && !comparing}
       <FileList files={repoStore.diff.files} stats={repoStore.diff.stats} />
       <DiffView
         files={repoStore.diff.files}

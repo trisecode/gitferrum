@@ -41,7 +41,7 @@ export async function openInDiffTool(file: FileDiff, source: DiffSource): Promis
   const repo = repoStore.activeRepo;
   if (!repo || source.kind === "untracked") return;
   try {
-    const target: DiffToolTarget = source.kind === "commit" ? source : { kind: source.kind };
+    const target: DiffToolTarget = source.kind === "commit" || source.kind === "compare" ? source : { kind: source.kind };
     await openDifftool(repo.repoPath, target, file.path, file.old_path ?? null, uiStore.diffTool);
   } catch (e) {
     const msg = toolError(e);
