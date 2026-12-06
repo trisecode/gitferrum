@@ -7,6 +7,7 @@ import {
   validateRebase,
   moveItem,
   squashGroups,
+  reorderRisks,
 } from "$lib/utils/conflict";
 
 const segments: ConflictSegment[] = [
@@ -87,5 +88,22 @@ describe("squashGroups", () => {
 
   it("leaves out picks with nothing folded in", () => {
     expect(squashGroups([st("pick"), st("pick"), st("drop")])).toEqual([]);
+  });
+});
+
+describe("reorderRisks", () => {
+  const row = (oid: string, order: number, files: string[], action: RebaseStep["action"] = "pick") => ({ oid, action, order, files });
+
+  it("flags a commit moved above an earlier one that changes the same file", () => {
+    // History: add (greet.py), docs (README), fix (greet.py); fix moved to the top.
+    const risks = reorderRisks([row("fix", 2, ["greet.py"]), row("add", 0, ["greet.py", "x"]), row("docs", 1, ["README"])]);
+    expect([...risks]).toEqual([["fix", { before: "add", files: ["greet.py"] }]]);
+  });
+
+  it("is quiet for the original order, unrelated files and dropped commits", () => {
+    expect(reorderRisks([row("a", 0, ["f"]), row("b", 1, ["f"])]).size).toBe(0);
+    expect(reorderRisks([row("b", 1, ["g"]), row("a", 0, ["f"])]).size).toBe(0);
+    expect(reorderRisks([row("b", 1, ["f"]), row("a", 0, ["f"], "drop")]).size).toBe(0);
+    expect(reorderRisks([row("b", 1, ["f"], "drop"), row("a", 0, ["f"])]).size).toBe(0);
   });
 });

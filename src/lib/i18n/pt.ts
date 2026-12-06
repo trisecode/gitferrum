@@ -778,6 +778,7 @@ export default {
   aiReviewStale: "Revisão (os arquivos alterados já não são os mesmos)",
   aiReviewClean: "Nada a corrigir foi encontrado.",
   aiSeverity: { high: "alta", medium: "média", low: "baixa" },
+  reorderRisk: (oid: string, files: string) => `Agora vem antes de ${oid}, que também altera ${files}: pode dar conflito.`,
   squashCombinedMessage: (oid: string, n: number) => `Mensagem de ${oid} com mais ${n - 1} combinados`,
   squashMessagePlaceholder: "Vazio: o padrão do git, todas as mensagens uma após a outra.",
   aiSquashHint: (name: string) => `Escrever uma única mensagem para os commits combinados com ${name}.`,

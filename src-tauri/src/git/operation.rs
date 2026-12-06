@@ -201,6 +201,9 @@ pub struct RebaseCommit {
     pub short_oid: String,
     pub author_name: String,
     pub subject: String,
+    /// Paths the commit changes (both sides of a rename), so the dialog can
+    /// warn when a reorder puts a commit before one it builds on.
+    pub files: Vec<String>,
 }
 
 /// Commits that an interactive rebase on top of `base` would rewrite, oldest
@@ -210,20 +213,34 @@ pub fn rebase_plan(repo_path: &Path, base: &str) -> Result<Vec<RebaseCommit>, Ap
     let range = format!("{base}..HEAD");
     let out = git(
         repo_path,
-        &["log", "--reverse", "--format=%H%x00%h%x00%an%x00%s", &range],
+        &[
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--reverse",
+            "--no-renames",
+            "--name-only",
+            "--format=%x01%H%x00%h%x00%an%x00%s",
+            &range,
+        ],
     )?;
     if !out.status.success() {
         return Err(AppError::Git(stderr_or(&out, "Could not list commits")));
     }
     Ok(String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter_map(|l| {
-            let mut p = l.splitn(4, '\0');
+        .split('\x01')
+        .filter_map(|entry| {
+            let mut lines = entry.lines();
+            let mut p = lines.next()?.splitn(4, '\0');
             Some(RebaseCommit {
                 oid: p.next()?.to_string(),
                 short_oid: p.next()?.to_string(),
                 author_name: p.next()?.to_string(),
                 subject: p.next().unwrap_or("").to_string(),
+                files: lines
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_string)
+                    .collect(),
             })
         })
         .collect())
@@ -455,6 +472,25 @@ pub(crate) mod tests {
         let plan = rebase_plan(tmp.path(), &base).unwrap();
         let subjects: Vec<_> = plan.iter().map(|c| c.subject.as_str()).collect();
         assert_eq!(subjects, ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn plan_lists_the_files_each_commit_changes() {
+        let tmp = new_repo();
+        let r = tmp.path();
+        commit_file(r, "base.txt", "0\n", "base");
+        let base = run(r, &["rev-parse", "HEAD"]);
+        commit_file(r, "a.txt", "1\n", "one");
+        fs::create_dir(r.join("dir")).unwrap();
+        commit_file(r, "dir/ñ b.txt", "2\n", "two");
+        run(r, &["mv", "a.txt", "c.txt"]);
+        run(r, &["commit", "-qm", "rename"]);
+        let plan = rebase_plan(r, &base).unwrap();
+        let files: Vec<_> = plan.iter().map(|c| c.files.clone()).collect();
+        assert_eq!(files[0], ["a.txt"]);
+        assert_eq!(files[1], ["dir/ñ b.txt"]);
+        assert_eq!(files[2], ["a.txt", "c.txt"]);
+        assert_eq!(plan[2].subject, "rename");
     }
 
     #[test]

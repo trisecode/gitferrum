@@ -186,6 +186,8 @@ export interface RebaseCommit {
   short_oid: string;
   author_name: string;
   subject: string;
+  /** Paths the commit changes. */
+  files: string[];
 }
 
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";

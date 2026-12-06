@@ -6,14 +6,16 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { getRebasePlan, interactiveRebase } from "$lib/services/git";
   import { handleOperationResult, refreshRepo } from "$lib/services/repo-actions";
-  import { validateRebase, moveItem, squashGroups } from "$lib/utils/conflict";
+  import { validateRebase, moveItem, squashGroups, reorderRisks } from "$lib/utils/conflict";
   import { generateSquashMessage, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import { aiStore } from "$lib/stores/ai.svelte";
   import AiWorking from "./ai/AiWorking.svelte";
-  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical, Sparkles, Combine } from "lucide-svelte";
+  import { X, GripVertical, ChevronUp, ChevronDown, GitCommitVertical, Sparkles, Combine, AlertTriangle } from "lucide-svelte";
 
   interface Row extends RebaseStep {
     commit: RebaseCommit;
+    /** Position in the original history. */
+    order: number;
   }
 
   let base = $derived(uiStore.rebaseDialog);
@@ -40,8 +42,9 @@
           rows = [];
           return;
         }
-        rows = plan.map((commit) => ({
+        rows = plan.map((commit, order) => ({
           commit,
+          order,
           oid: commit.oid,
           action: preset[commit.oid] ?? "pick",
           message: commit.subject,
@@ -60,6 +63,11 @@
   ];
 
   let problem = $derived(validateRebase(rows));
+
+  /** Commits moved above one that changes the same files. */
+  let risks = $derived(reorderRisks(rows.map((r) => ({ oid: r.oid, action: r.action, order: r.order, files: r.commit.files }))));
+  const shortOf = (oid: string) => rows.find((r) => r.oid === oid)?.commit.short_oid ?? oid.slice(0, 7);
+  const fileList = (files: string[]) => (files.length > 2 ? `${files.slice(0, 2).join(", ")}…` : files.join(", "));
 
   /** Squash groups, and the message typed or written for each (by head commit). */
   let groups = $derived(squashGroups(rows));
@@ -212,6 +220,17 @@
                 <button disabled={i === rows.length - 1} onclick={() => move(i, i + 1)} title={i18n.t.moveDown} class="text-text-muted hover:text-text-primary disabled:opacity-20"><ChevronDown size={12} /></button>
               </div>
             </div>
+            {#if risks.get(row.oid)}
+              {@const risk = risks.get(row.oid)!}
+              <div
+                data-reorder-risk={row.commit.short_oid}
+                title={risk.files.join(", ")}
+                class="flex items-center gap-1.5 border-b border-border bg-yellow-400/5 px-3 py-1 text-[11px] text-yellow-400 last:border-b-0"
+              >
+                <AlertTriangle size={11} class="shrink-0" />
+                {i18n.t.reorderRisk(shortOf(risk.before), fileList(risk.files))}
+              </div>
+            {/if}
             {#if groupAt.get(i)}
               {@const g = groupAt.get(i)!}
               {@const head = rows[g.head].oid}

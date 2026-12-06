@@ -130,6 +130,7 @@ The e2e suite covers the commit message, the explanation, the model setting, a r
 | 65 | Open Create pull request with no network (or a service that doesn't answer). | "Into" already holds main (or the first known branch) and Create is enabled; when the service answers, its default branch replaces it unless you picked one. |
 | 66 | Change a file adding a `print("debug")` and a line like `API_KEY = "sk-live-…"`; click Review (next to Amend). | Findings appear above Commit, the key as "high" first, each with file:line; nothing gets staged. Clicking one opens its diff; Escape comes back with the review — and the commit message being written — still there. Adding or removing a changed file marks the review as out of date. A clean change says nothing was found. |
 | 67 | Interactive rebase: set a commit to squash (or fixup) into the one above it. | Under the group, a "Message for <oid> with N more folded in" box appears. Empty keeps git's default (every message one after the other). ✨ writes one message for the combined change, leaving out "wip"/"fix typo"; ■ stops it. Start rebase uses the message in the box. |
+| 68 | Interactive rebase: move a commit above an earlier one that changes the same file (a "fix typo" above the commit it fixes). | A yellow line under it says it now comes before <oid>, which also changes <file>, and may not apply cleanly. Moving it back, or dropping the other commit, removes the line. Moving commits that touch different files shows nothing. |
 
 ## Before merging into `main`
 
