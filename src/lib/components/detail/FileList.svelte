@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DiffStats, FileDiff } from "$lib/types";
-  import { FilePlus, FileEdit, FileX, FileSymlink, Copy, History, ScanEye } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileSymlink, Copy, History, ScanEye, SquarePen, FolderSearch } from "lucide-svelte";
+  import { openFileInEditor, revealInFileManager, revealLabel } from "$lib/services/tools";
   import { repoStore } from "$lib/stores/repo.svelte";
   import { openFileView } from "$lib/services/repo-actions";
   import ContextMenu from "../ContextMenu.svelte";
@@ -77,5 +78,10 @@
     {#if menu.file.status !== "deleted"}
       <ContextMenuItem label={i18n.t.blameAtCommit} icon={ScanEye} onclick={() => show("blame")} />
     {/if}
+    <!-- The file as it is now in the working copy, if it is there. -->
+    {@const path = menu.file.path}
+    <div class="my-1 border-t border-border"></div>
+    <ContextMenuItem label={i18n.t.openInEditor} icon={SquarePen} onclick={() => (openFileInEditor(path), (menu = null))} />
+    <ContextMenuItem label={revealLabel()} icon={FolderSearch} onclick={() => (revealInFileManager(path), (menu = null))} />
   </ContextMenu>
 {/if}

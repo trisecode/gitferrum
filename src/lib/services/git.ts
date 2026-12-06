@@ -597,6 +597,15 @@ export async function runMergetool(repoPath: string, path: string, tool: string)
   return invoke<boolean>("run_mergetool", { repoPath, path, tool: tool || null });
 }
 
+export async function openInEditor(repoPath: string, path: string, editor: string): Promise<void> {
+  return invoke("open_in_editor", { repoPath, path, editor: editor || null });
+}
+
+/** Show a file ("" for the repository) in the system's file manager. */
+export async function revealPath(repoPath: string, path: string): Promise<void> {
+  return invoke("reveal_path", { repoPath, path });
+}
+
 export async function openExternalTerminal(path: string, app: string): Promise<void> {
   return invoke("open_external_terminal", { path, app: app || null });
 }

@@ -24,6 +24,15 @@
         {/each}
       </select>
     </SettingRow>
+    <SettingRow label={i18n.t.editorSetting} hint={i18n.t.editorHint} for="editor-app">
+      <input
+        id="editor-app"
+        value={uiStore.editorApp}
+        onchange={(e) => uiStore.setTool("editorApp", e.currentTarget.value.trim())}
+        placeholder={isMac() ? "Visual Studio Code" : "code"}
+        class={input}
+      />
+    </SettingRow>
   </SettingsCard>
 
   <SettingsCard title={i18n.t.terminalSettings}>

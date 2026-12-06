@@ -315,6 +315,95 @@ pub fn open_external_terminal(dir: &Path, app: Option<&str>) -> Result<(), AppEr
     spawn_detached(cmd)
 }
 
+/// A file of the working copy, checked to be inside it and to exist.
+fn working_file(repo: &Path, path: &str) -> Result<std::path::PathBuf, AppError> {
+    let rel = Path::new(path);
+    if path.is_empty()
+        || rel.is_absolute()
+        || rel.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(AppError::Other(format!("invalid path: {path}")));
+    }
+    let full = repo.join(rel);
+    if !full.exists() {
+        return Err(AppError::Other("missing-file".into()));
+    }
+    Ok(full)
+}
+
+/// Open a working-copy file in `editor` (an app name on macOS, a program
+/// elsewhere), or in the app the system uses for it.
+pub fn open_in_editor(repo: &Path, path: &str, editor: Option<&str>) -> Result<(), AppError> {
+    let full = working_file(repo, path)?;
+    let editor = editor.map(str::trim).filter(|e| !e.is_empty());
+    let mut cmd;
+    if cfg!(target_os = "macos") {
+        cmd = Command::new("open");
+        if let Some(app) = editor {
+            cmd.args(["-a", app]);
+        }
+        cmd.arg(&full);
+    } else if cfg!(windows) {
+        match editor {
+            Some(app) => {
+                cmd = Command::new(app);
+                cmd.arg(&full);
+            }
+            None => {
+                cmd = Command::new("cmd");
+                cmd.args(["/C", "start", ""]).arg(&full);
+            }
+        }
+    } else {
+        cmd = Command::new(editor.unwrap_or("xdg-open"));
+        cmd.arg(&full);
+    }
+    cmd.current_dir(repo)
+        .env("PATH", tool_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    spawn_detached(cmd)
+}
+
+/// Show a working-copy file (or the repository, for "") in the system's
+/// file manager, selected where the system can.
+pub fn reveal(repo: &Path, path: &str) -> Result<(), AppError> {
+    let full = if path.is_empty() {
+        repo.to_path_buf()
+    } else {
+        working_file(repo, path)?
+    };
+    let mut cmd;
+    if cfg!(target_os = "macos") {
+        cmd = Command::new("open");
+        cmd.arg("-R").arg(&full);
+    } else if cfg!(windows) {
+        cmd = Command::new("explorer");
+        let mut arg = std::ffi::OsString::from("/select,");
+        arg.push(&full);
+        cmd.arg(arg);
+    } else {
+        // No portable "select": open the folder holding it.
+        let dir = if full.is_dir() {
+            full.clone()
+        } else {
+            full.parent().unwrap_or(repo).to_path_buf()
+        };
+        cmd = Command::new("xdg-open");
+        cmd.arg(dir);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    // explorer exits with 1 even when it worked.
+    if cfg!(windows) {
+        cmd.spawn()?;
+        return Ok(());
+    }
+    spawn_detached(cmd)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,5 +550,25 @@ mod tests {
             .iter()
             .any(|a| a.starts_with("difftool.gitferrum-vscode.cmd=code --wait")));
         assert!(tool_config("meld").is_empty());
+    }
+
+    #[test]
+    fn opens_only_existing_files_inside_the_repository() {
+        let dir = repo();
+        for bad in ["", "../x", "/etc/hosts", "a/../../x"] {
+            assert!(
+                matches!(working_file(dir.path(), bad), Err(AppError::Other(m)) if m.starts_with("invalid path")),
+                "{bad}"
+            );
+        }
+        assert!(
+            matches!(working_file(dir.path(), "gone.txt"), Err(AppError::Other(m)) if m == "missing-file")
+        );
+        assert_eq!(
+            working_file(dir.path(), "img.bin").unwrap(),
+            dir.path().join("img.bin")
+        );
+        assert!(open_in_editor(dir.path(), "gone.txt", None).is_err());
+        assert!(reveal(dir.path(), "../x").is_err());
     }
 }

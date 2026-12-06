@@ -1249,6 +1249,24 @@ pub async fn open_external_terminal(path: String, app: Option<String>) -> Result
 }
 
 #[tauri::command]
+pub async fn open_in_editor(
+    repo_path: String,
+    path: String,
+    editor: Option<String>,
+) -> Result<(), AppError> {
+    blocking(move || {
+        crate::git::tools::open_in_editor(&PathBuf::from(repo_path), &path, editor.as_deref())
+    })
+    .await
+}
+
+/// Show a file ("" for the repository) in Finder / Explorer / the file manager.
+#[tauri::command]
+pub async fn reveal_path(repo_path: String, path: String) -> Result<(), AppError> {
+    blocking(move || crate::git::tools::reveal(&PathBuf::from(repo_path), &path)).await
+}
+
+#[tauri::command]
 pub async fn terminal_open<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     terminals: tauri::State<'_, crate::terminal::Terminals>,

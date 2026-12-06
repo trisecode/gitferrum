@@ -2,7 +2,8 @@ import { repoStore } from "$lib/stores/repo.svelte";
 import { uiStore } from "$lib/stores/ui.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openDifftool, runMergetool, openExternalTerminal, type DiffToolTarget } from "$lib/services/git";
+import { openDifftool, runMergetool, openExternalTerminal, openInEditor, revealPath, type DiffToolTarget } from "$lib/services/git";
+import { isMac } from "$lib/utils/keymap";
 import { errorMessage } from "$lib/services/network";
 import type { FileDiff } from "$lib/types";
 import type { DiffSource } from "$lib/utils/diff-view";
@@ -67,6 +68,41 @@ export async function resolveInMergeTool(path: string): Promise<boolean> {
     if (msg === i18n.t.noMergeTool) openToolSettings();
     return false;
   }
+}
+
+/** Backend errors of opening a file, as the user should read them. */
+function fileError(e: unknown): string {
+  const msg = errorMessage(e);
+  return msg.includes("missing-file") ? i18n.t.fileNotOnDisk : msg;
+}
+
+/** Open a working-copy file in the editor chosen in Settings (or the system's). */
+export async function openFileInEditor(path: string): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  try {
+    await openInEditor(repo.repoPath, path, uiStore.editorApp);
+  } catch (e) {
+    toastStore.error(fileError(e));
+  }
+}
+
+/** Show a working-copy file ("" for the repository) in Finder / Explorer. */
+export async function revealInFileManager(path: string): Promise<void> {
+  const repo = repoStore.activeRepo;
+  if (!repo) return;
+  try {
+    await revealPath(repo.repoPath, path);
+  } catch (e) {
+    toastStore.error(fileError(e));
+  }
+}
+
+/** "Show in Finder" and its Windows and Linux names. */
+export function revealLabel(): string {
+  if (isMac()) return i18n.t.revealFinder;
+  if (typeof navigator !== "undefined" && /Win/.test(navigator.platform || navigator.userAgent)) return i18n.t.revealExplorer;
+  return i18n.t.revealFolder;
 }
 
 export async function openRepoInTerminal(path = repoStore.activeRepo?.repoPath): Promise<void> {

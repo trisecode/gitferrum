@@ -44,6 +44,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Changes Panel** - View staged, modified, and untracked files with one-click staging and inline commit
 - **Discard Changes** - Discard individual file changes via right-click context menu or discard all unstaged/untracked changes at once, with confirmation dialog
 - **Ignore Files** - Right-click a new file to add it, its extension, its folder or a pattern of your own to `.gitignore`; or stop tracking a committed file and ignore it (it stays on disk)
+- **Open in Editor / Show in Finder** - Right-click a changed file or a file of a commit to open it in your editor (Settings → Tools) or show it in Finder / Explorer
 - **Smart Push** - Automatically detects when a branch has no upstream and offers to create it on the remote
 - **Diff Viewer** - Unified or side-by-side diff with syntax colors, changed words highlighted inside each line, and an "ignore whitespace" option
 - **Image Diff** - Changed images (PNG, JPEG, GIF, WebP, SVG…) side by side, as a swipe or as an onion skin, with size and dimensions

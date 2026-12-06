@@ -18,7 +18,7 @@
   import { fuzzyFilter } from "$lib/utils/fuzzy";
   import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
   import { themeStore } from "$lib/stores/theme.svelte";
-  import { openRepoInTerminal } from "$lib/services/tools";
+  import { openRepoInTerminal, revealInFileManager, revealLabel } from "$lib/services/tools";
   import type { ShortcutId } from "$lib/utils/keymap";
   import { issueBranchName } from "$lib/utils/forge";
   import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
@@ -118,6 +118,7 @@
       action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true), key("showChanges"));
       action("terminal", t.paletteToggleTerminal, () => (uiStore.terminalOpen = !uiStore.terminalOpen), key("toggleTerminal"));
       action("external-terminal", t.openExternalTerminal, () => openRepoInTerminal());
+      action("reveal-repo", t.paletteRevealRepo(revealLabel()), () => revealInFileManager(""));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
       action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
       action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));

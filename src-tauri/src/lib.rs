@@ -121,6 +121,8 @@ macro_rules! app_commands {
             crate::commands::open_difftool,
             crate::commands::run_mergetool,
             crate::commands::open_external_terminal,
+            crate::commands::open_in_editor,
+            crate::commands::reveal_path,
             crate::commands::terminal_open,
             crate::commands::terminal_write,
             crate::commands::terminal_resize,

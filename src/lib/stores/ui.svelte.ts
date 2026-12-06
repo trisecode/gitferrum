@@ -30,6 +30,8 @@ class UIStore {
   mergeTool = $state(localStorage.getItem("gitferrum-merge-tool") ?? "");
   /** External terminal app ("" = the system's default). */
   terminalApp = $state(localStorage.getItem("gitferrum-terminal-app") ?? "");
+  /** Editor files open in ("" = the system's app for each file). */
+  editorApp = $state(localStorage.getItem("gitferrum-editor-app") ?? "");
   /** Shell of the integrated terminal ("" = $SHELL). */
   terminalShell = $state(localStorage.getItem("gitferrum-terminal-shell") ?? "");
   /** Integrated terminal panel under the graph. */
@@ -147,9 +149,9 @@ class UIStore {
   }
 
   /** Persist one of the tool settings. */
-  setTool(key: "diffTool" | "mergeTool" | "terminalApp" | "terminalShell", value: string) {
+  setTool(key: "diffTool" | "mergeTool" | "terminalApp" | "terminalShell" | "editorApp", value: string) {
     this[key] = value;
-    const names = { diffTool: "diff-tool", mergeTool: "merge-tool", terminalApp: "terminal-app", terminalShell: "terminal-shell" };
+    const names = { diffTool: "diff-tool", mergeTool: "merge-tool", terminalApp: "terminal-app", terminalShell: "terminal-shell", editorApp: "editor-app" };
     localStorage.setItem(`gitferrum-${names[key]}`, value);
   }
 

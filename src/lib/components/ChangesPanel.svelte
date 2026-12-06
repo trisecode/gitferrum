@@ -7,8 +7,9 @@
   import type { ChangeKind } from "$lib/types";
   import { refreshRepo, openConflictEditor, openFileView, ignoreAction } from "$lib/services/repo-actions";
   import { ignoreChoices } from "$lib/utils/ignore";
+  import { openFileInEditor, revealInFileManager, revealLabel } from "$lib/services/tools";
   import InputDialog from "./InputDialog.svelte";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive, EyeOff } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive, EyeOff, SquarePen, FolderSearch } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
@@ -527,6 +528,10 @@
   <!-- Context menu for discard -->
   {#if discardMenu}
     <ContextMenu x={discardMenu.x} y={discardMenu.y} onclose={closeDiscardMenu}>
+      {@const menuPath = discardMenu.path}
+      <ContextMenuItem label={i18n.t.openInEditor} icon={SquarePen} onclick={() => (openFileInEditor(menuPath), closeDiscardMenu())} />
+      <ContextMenuItem label={revealLabel()} icon={FolderSearch} onclick={() => (revealInFileManager(menuPath), closeDiscardMenu())} />
+      <div class="my-1 border-t border-border"></div>
       {#if !discardMenu.isUntracked}
         <ContextMenuItem label={i18n.t.fileHistory} icon={History} onclick={() => showFileView("history")} />
         <ContextMenuItem label={i18n.t.blame} icon={ScanEye} onclick={() => showFileView("blame")} />
