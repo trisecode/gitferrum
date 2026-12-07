@@ -1125,6 +1125,21 @@ pub async fn forge_issues(
     crate::git::forge::issues(&PathBuf::from(repo_path), credentials).await
 }
 
+/// The signed-in user's login on the repository's hosting service.
+#[tauri::command]
+pub async fn forge_viewer(
+    repo_path: String,
+    credentials: Option<Credentials>,
+) -> Result<String, AppError> {
+    crate::git::forge::viewer(&PathBuf::from(repo_path), credentials).await
+}
+
+/// Branch, sync and changes of a repository, for the workspace overview.
+#[tauri::command]
+pub async fn repo_summary(repo_path: String) -> Result<crate::git::summary::RepoSummary, AppError> {
+    blocking(move || crate::git::summary::summary(&PathBuf::from(repo_path))).await
+}
+
 #[tauri::command]
 pub async fn checkout_pull_request<R: Runtime>(
     app: tauri::AppHandle<R>,

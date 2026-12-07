@@ -383,6 +383,9 @@ pub struct PullRequest {
     pub same_repo: bool,
     pub base_ref: String,
     pub updated_at: String,
+    /// Who is asked to review it (logins / usernames).
+    #[serde(default)]
+    pub reviewers: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -621,6 +624,25 @@ pub async fn issues(repo: &Path, creds: Option<Credentials>) -> Result<Vec<Issue
         ForgeKind::Gitlab => gitlab::issues(&api).await,
         ForgeKind::Bitbucket => bitbucket::issues(&api).await,
     }
+}
+
+/// The signed-in user's login on the service.
+pub async fn viewer(repo: &Path, creds: Option<Credentials>) -> Result<String, AppError> {
+    viewer_of(&api(repo, creds)?).await
+}
+
+async fn viewer_of(api: &Api) -> Result<String, AppError> {
+    let v = api.get("/user").await?;
+    let login = match api.repo.kind {
+        ForgeKind::Github => s(&v["login"]),
+        ForgeKind::Gitlab => s(&v["username"]),
+        ForgeKind::Bitbucket => v["username"]
+            .as_str()
+            .or(v["nickname"].as_str())
+            .unwrap_or("")
+            .to_string(),
+    };
+    Ok(login)
 }
 
 // ─── Checkout ───
@@ -867,7 +889,43 @@ mod tests {
             same_repo,
             base_ref: "main".into(),
             updated_at: String::new(),
+            reviewers: vec![],
         }
+    }
+
+    #[tokio::test]
+    async fn knows_the_signed_in_user_and_requested_reviewers() {
+        let m = mock::serve(vec![(
+            "GET",
+            "/user",
+            200,
+            serde_json::json!({"login": "ana", "username": "ana-gl", "nickname": "ana-bb"}),
+        )]);
+        assert_eq!(
+            viewer_of(&m.api(ForgeKind::Github, "o", "r"))
+                .await
+                .unwrap(),
+            "ana"
+        );
+        assert_eq!(
+            viewer_of(&m.api(ForgeKind::Gitlab, "o", "r"))
+                .await
+                .unwrap(),
+            "ana-gl"
+        );
+        assert_eq!(
+            viewer_of(&m.api(ForgeKind::Bitbucket, "o", "r"))
+                .await
+                .unwrap(),
+            "ana-gl"
+        );
+        let gh = github::to_pull_request(
+            &serde_json::json!({"requested_reviewers": [{"login": "bo"}, {"login": "cy"}]}),
+            "o/r",
+        );
+        assert_eq!(gh.reviewers, vec!["bo", "cy"]);
+        let gl = gitlab::to_pull_request(&serde_json::json!({"reviewers": [{"username": "bo"}]}));
+        assert_eq!(gl.reviewers, vec!["bo"]);
     }
 
     #[test]

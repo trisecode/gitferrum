@@ -31,6 +31,8 @@ macro_rules! app_commands {
             crate::commands::apply_fixups,
             crate::commands::stale_branches,
             crate::commands::flow_state,
+            crate::commands::forge_viewer,
+            crate::commands::repo_summary,
             crate::commands::flow_init,
             crate::commands::flow_start,
             crate::commands::flow_finish,

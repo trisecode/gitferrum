@@ -19,6 +19,7 @@
   import MergeForecast from "./MergeForecast.svelte";
   import CleanupBranchesDialog from "./CleanupBranchesDialog.svelte";
   import FlowDialog from "./FlowDialog.svelte";
+  import Launchpad from "./Launchpad.svelte";
   import FixupDialog from "./FixupDialog.svelte";
   import HookFailureDialog from "./HookFailureDialog.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -238,6 +239,10 @@
 
 {#if uiStore.cleanupBranchesOpen && repoStore.activeRepo}
   <CleanupBranchesDialog />
+{/if}
+
+{#if uiStore.launchpadOpen}
+  <Launchpad />
 {/if}
 
 {#if uiStore.flowDialog && repoStore.activeRepo}

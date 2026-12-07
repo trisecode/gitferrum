@@ -26,6 +26,7 @@
       filter: t.filterGraph,
       settings: t.settings,
       openFile: t.scOpenFile,
+      launchpad: t.launchpad,
     };
     return names[id];
   }

@@ -41,6 +41,10 @@ pub fn to_pull_request(v: &Value) -> PullRequest {
         same_repo,
         base_ref: s(&v["target_branch"]),
         updated_at: s(&v["updated_at"]),
+        reviewers: v["reviewers"]
+            .as_array()
+            .map(|a| a.iter().map(|r| s(&r["username"])).collect())
+            .unwrap_or_default(),
     }
 }
 

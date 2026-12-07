@@ -108,6 +108,7 @@
     },
     filter: () => repoStore.isRepoOpen && (uiStore.filterBarOpen = !uiStore.filterBarOpen),
     settings: () => (uiStore.settingsOpen = true),
+    launchpad: () => (uiStore.launchpadOpen = !uiStore.launchpadOpen),
     openFile: () => {
       if (!repoStore.isRepoOpen) return false;
       uiStore.paletteFiles = true;

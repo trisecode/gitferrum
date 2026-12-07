@@ -25,6 +25,7 @@ pub mod remote;
 pub mod stash;
 pub mod status;
 pub mod submodule;
+pub mod summary;
 pub mod tools;
 pub mod undo;
 pub mod workfile;

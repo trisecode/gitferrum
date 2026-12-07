@@ -41,7 +41,7 @@ import type { Author, RebaseProgress, MergeForecast, PendingFixup, FixupInfo, St
   LfsAction,
   BisectState,
   BisectTerm,
-  ReflogEntry, FlowConfig, FlowState, FlowKind, FlowFinishResult } from "$lib/types";
+  ReflogEntry, RepoSummary, FlowConfig, FlowState, FlowKind, FlowFinishResult } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
 function net(call: NetworkCall): { opId: string | null; credentials: NetworkCall["credentials"] } {
@@ -513,6 +513,16 @@ export async function forgeSubmitReview(
 
 export async function forgeAddComment(repoPath: string, number: number, body: string, call: NetworkCall = {}): Promise<void> {
   return invoke("forge_add_comment", { repoPath, number, body, credentials: creds(call) });
+}
+
+/** The signed-in user's login on the repository's hosting service. */
+export async function forgeViewer(repoPath: string, call: NetworkCall = {}): Promise<string> {
+  return invoke<string>("forge_viewer", { repoPath, credentials: creds(call) });
+}
+
+/** Branch, sync and changes of any repository (open or not). */
+export async function repoSummary(repoPath: string): Promise<RepoSummary> {
+  return invoke<RepoSummary>("repo_summary", { repoPath });
 }
 
 export async function forgeIssues(repoPath: string, call: NetworkCall = {}): Promise<Issue[]> {

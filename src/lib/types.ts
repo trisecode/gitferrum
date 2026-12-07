@@ -203,6 +203,20 @@ export interface StaleBranch {
   subject: string;
 }
 
+/** A repository at a glance (repo_summary). */
+export interface RepoSummary {
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  staged: number;
+  unstaged: number;
+  untracked: number;
+  conflicted: number;
+  last_commit: number | null;
+  subject: string | null;
+}
+
 /** Git Flow settings (the gitflow.* keys the git-flow tool uses too). */
 export interface FlowConfig {
   main: string;
@@ -419,6 +433,8 @@ export interface PullRequest {
   same_repo: boolean;
   base_ref: string;
   updated_at: string;
+  /** Asked to review it. */
+  reviewers: string[];
 }
 
 export type CheckState = "success" | "failure" | "pending" | "neutral" | "none";

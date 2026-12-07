@@ -142,6 +142,7 @@
       action("external-terminal", t.openExternalTerminal, () => openRepoInTerminal());
       action("reveal-repo", t.paletteRevealRepo(revealLabel()), () => revealInFileManager(""));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
+      action("launchpad", t.launchpad, () => (uiStore.launchpadOpen = true), key("launchpad"));
       action("cleanup-branches", t.cleanupTitle, () => (uiStore.cleanupBranchesOpen = true));
       if (repo.flow?.initialized) {
         const flow = repo.flow.config;

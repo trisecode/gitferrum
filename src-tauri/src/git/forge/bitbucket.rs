@@ -37,6 +37,10 @@ pub fn to_pull_request(v: &Value, full_name: &str) -> PullRequest {
         head_repo,
         base_ref: s(&v["destination"]["branch"]["name"]),
         updated_at: s(&v["updated_on"]),
+        reviewers: v["reviewers"]
+            .as_array()
+            .map(|a| a.iter().map(user).collect())
+            .unwrap_or_default(),
     }
 }
 

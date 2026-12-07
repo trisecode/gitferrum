@@ -5,7 +5,8 @@
   import { openAndLoadRepo } from "$lib/services/repo-actions";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { X, FolderGit2, Plus, Download, FolderPlus } from "lucide-svelte";
+  import { X, FolderGit2, Plus, Download, FolderPlus, Rocket } from "lucide-svelte";
+  import { shortcutsStore } from "$lib/stores/shortcuts.svelte";
 
   async function handleOpenNew() {
     const selected = await open({ directory: true, multiple: false });
@@ -25,6 +26,15 @@
   <div class="flex items-center justify-between px-3 py-1.5">
     <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">{i18n.t.repositories}</span>
     <div class="flex items-center gap-0.5">
+      <button
+        onclick={() => (uiStore.launchpadOpen = true)}
+        data-launchpad-open
+        class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-accent"
+        title={shortcutsStore.label("launchpad") ? `${i18n.t.launchpad} (${shortcutsStore.label("launchpad")})` : i18n.t.launchpad}
+        aria-label={i18n.t.launchpad}
+      >
+        <Rocket size={14} />
+      </button>
       <button
         onclick={() => (uiStore.cloneDialogOpen = true)}
         class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-accent"

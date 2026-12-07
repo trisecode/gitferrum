@@ -3,7 +3,8 @@
   import { openAndLoadRepo } from "$lib/services/repo-actions";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { FolderOpen, Download, FolderPlus } from "lucide-svelte";
+  import { workspaceStore, type Workspace } from "$lib/stores/workspaces.svelte";
+  import { FolderOpen, Download, FolderPlus, Layers, Rocket } from "lucide-svelte";
   import logoSvg from "$lib/assets/logo.svg?url";
 
   let isOpening = $state(false);
@@ -15,6 +16,14 @@
     if (!path) return;
     isOpening = true;
     await openAndLoadRepo(path);
+    isOpening = false;
+  }
+
+  /** Open every repository of a workspace. */
+  async function openWorkspace(w: Workspace) {
+    isOpening = true;
+    workspaceStore.select(w.id);
+    for (const p of w.paths) await openAndLoadRepo(p);
     isOpening = false;
   }
 </script>
@@ -52,5 +61,22 @@
         {i18n.t.newRepository}
       </button>
     </div>
+
+    {#if workspaceStore.list.length > 0}
+      <div data-welcome-workspaces class="mt-8 flex flex-wrap items-center justify-center gap-2 text-sm">
+        <span class="text-text-muted">{i18n.t.lpWorkspaces}:</span>
+        {#each workspaceStore.list as w (w.id)}
+          <button
+            onclick={() => openWorkspace(w)}
+            disabled={isOpening || w.paths.length === 0}
+            data-welcome-workspace={w.name}
+            class="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1 text-text-primary hover:bg-bg-hover disabled:opacity-50"
+          ><Layers size={14} />{w.name}</button>
+        {/each}
+        <button onclick={() => (uiStore.launchpadOpen = true)} class="inline-flex items-center gap-1.5 rounded px-3 py-1 text-text-secondary hover:bg-bg-hover hover:text-text-primary">
+          <Rocket size={14} />{i18n.t.launchpad}
+        </button>
+      </div>
+    {/if}
   </div>
 </div>

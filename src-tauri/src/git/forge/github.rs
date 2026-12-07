@@ -27,6 +27,10 @@ pub fn to_pull_request(v: &Value, full_name: &str) -> PullRequest {
         head_repo,
         base_ref: s(&v["base"]["ref"]),
         updated_at: s(&v["updated_at"]),
+        reviewers: v["requested_reviewers"]
+            .as_array()
+            .map(|a| a.iter().map(|r| s(&r["login"])).collect())
+            .unwrap_or_default(),
     }
 }
 
