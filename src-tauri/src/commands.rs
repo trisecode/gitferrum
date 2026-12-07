@@ -160,6 +160,12 @@ pub async fn merge_forecast(
         .await
 }
 
+/// Everyone who wrote or co-wrote a commit, most frequent first.
+#[tauri::command]
+pub async fn repo_authors(repo_path: String) -> Result<Vec<crate::git::authors::Author>, AppError> {
+    blocking(move || crate::git::authors::authors(&PathBuf::from(repo_path))).await
+}
+
 /// What fixing up `target` would mean (on this branch, pushed, merges after it).
 #[tauri::command]
 pub async fn fixup_info(

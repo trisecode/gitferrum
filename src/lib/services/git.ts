@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { RebaseProgress, MergeForecast, PendingFixup, FixupInfo, StaleBranch, DeletedBranch,
+import type { Author, RebaseProgress, MergeForecast, PendingFixup, FixupInfo, StaleBranch, DeletedBranch,
   ChangeKind,
   CompareResult,
   PatchInfo,
@@ -229,6 +229,11 @@ export async function restoreBranches(repoPath: string, branches: DeletedBranch[
 /** Whether merging `theirs` into `ours` would conflict (null: can't tell). */
 export async function mergeForecast(repoPath: string, ours: string, theirs: string): Promise<MergeForecast | null> {
   return invoke<MergeForecast | null>("merge_forecast", { repoPath, ours, theirs });
+}
+
+/** Everyone who wrote or co-wrote a commit, most frequent first. */
+export async function repoAuthors(repoPath: string): Promise<Author[]> {
+  return invoke<Author[]>("repo_authors", { repoPath });
 }
 
 export async function fixupInfo(repoPath: string, target: string): Promise<FixupInfo> {

@@ -120,6 +120,7 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 89 | Delete the chosen ones, then Restore. | They leave the sidebar; Restore brings them back at the same commit, tracking their remote branch as before. |
 | 90 | Stage a fix for a file changed two commits ago, leave another file modified but unstaged; right-click that commit → Fix up with staged changes → Fix up now. | The fix is inside that commit (its diff shows it), the history keeps the same subjects, and the unstaged file is still modified. On an already pushed commit the dialog warns that a force push will be needed. |
 | 91 | Make a `git commit --fixup=<oid>` in the terminal, and another with "Only create the fixup commit". | A banner over the graph says 2 fixup commits are waiting; Apply fixups folds both into their commits and the banner goes away. |
+| 92 | In a repository with several authors, stage a change, write a message, click Co-authors: pick one from the list, type `Someone <someone@example.com>` and Enter; remove one with its ×. Commit and push to GitHub. | The list has the repository's authors and co-authors, most frequent first, without you. The commit message ends with one `Co-authored-by:` line per person left; GitHub shows their avatars on the commit. The picks are cleared after committing. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

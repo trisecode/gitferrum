@@ -218,6 +218,13 @@ export interface MergeForecast {
   conflicts: string[];
 }
 
+/** Someone who wrote or co-wrote commits in the repository (repo_authors). */
+export interface Author {
+  name: string;
+  email: string;
+  commits: number;
+}
+
 /** A `fixup!` commit on the current branch and the one it folds into (pending_fixups). */
 export interface PendingFixup {
   oid: string;

@@ -24,6 +24,7 @@ macro_rules! app_commands {
             crate::commands::ignore_paths,
             crate::commands::rebase_progress,
             crate::commands::merge_forecast,
+            crate::commands::repo_authors,
             crate::commands::fixup_info,
             crate::commands::fixup_commit,
             crate::commands::pending_fixups,

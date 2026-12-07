@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod authors;
 pub mod bisect;
 pub mod cleanup;
 pub mod conflict;

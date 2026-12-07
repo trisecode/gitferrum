@@ -17,7 +17,9 @@
   import AiWorking from "./ai/AiWorking.svelte";
   import { generateCommitMessage, reviewChanges, aiErrorMessage, isCancelled } from "$lib/services/ai";
   import type { ReviewFinding } from "$lib/types";
-  import { reviews, commitDrafts } from "$lib/stores/changes.svelte";
+  import { reviews, commitDrafts, coAuthorDrafts } from "$lib/stores/changes.svelte";
+  import CoAuthorPicker from "./CoAuthorPicker.svelte";
+  import { withCoAuthors, type CoAuthor } from "$lib/utils/coauthors";
   import { aiStore } from "$lib/stores/ai.svelte";
 
   /** The repository the message being written belongs to. */
@@ -39,6 +41,23 @@
       if (!draftRepo) return;
       if (message) commitDrafts[draftRepo] = message;
       else delete commitDrafts[draftRepo];
+    });
+  });
+  /** Co-authors for the next commit, kept per repository like the message. */
+  let coAuthors = $state<CoAuthor[]>(draftRepo ? [...(coAuthorDrafts[draftRepo] ?? [])] : []);
+  let coAuthorsRepo = draftRepo;
+  $effect(() => {
+    const path = repoStore.activeRepo?.repoPath ?? null;
+    const list = coAuthors;
+    untrack(() => {
+      if (path !== coAuthorsRepo) {
+        coAuthorsRepo = path;
+        coAuthors = path ? [...(coAuthorDrafts[path] ?? [])] : [];
+        return;
+      }
+      if (!path) return;
+      if (list.length > 0) coAuthorDrafts[path] = [...list];
+      else delete coAuthorDrafts[path];
     });
   });
   let isCommitting = $state(false);
@@ -252,17 +271,19 @@
 
     isCommitting = true;
     try {
+      const message = withCoAuthors(commitMessage.trim(), coAuthors);
       if (isAmend) {
-        await amendCommit(repo.repoPath, commitMessage.trim(), canSign ? sign : undefined);
+        await amendCommit(repo.repoPath, message, canSign ? sign : undefined);
       } else {
         await gitAction(repo.repoPath, "commit", {
-          message: commitMessage.trim(),
+          message,
           sign: canSign ? sign : null,
         });
       }
 
       const amended = isAmend;
       commitMessage = "";
+      coAuthors = [];
       selectedFiles = new Set();
       isAmend = false;
       clearReview();
@@ -612,13 +633,27 @@
       {/if}
     </div>
 
-    <div class="mt-1.5 flex items-center gap-4">
-      <label class="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+    <div data-coauthors class="mt-1 flex flex-wrap items-center gap-1">
+      <CoAuthorPicker bind:value={coAuthors} />
+      {#each coAuthors as a (a.email)}
+        <span data-coauthor={a.email} title={`${a.name} <${a.email}>`} class="flex max-w-full items-center gap-1 rounded bg-bg-tertiary py-0.5 pl-1.5 pr-0.5 text-[11px] text-text-primary">
+          <span class="truncate">{a.name}</span>
+          <button
+            onclick={() => (coAuthors = coAuthors.filter((c) => c.email !== a.email))}
+            aria-label={i18n.t.coAuthorsRemove(a.name)}
+            class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+          ><X size={10} /></button>
+        </span>
+      {/each}
+    </div>
+
+    <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <label class="flex items-center gap-2 whitespace-nowrap text-xs text-text-secondary cursor-pointer">
         <input type="checkbox" bind:checked={isAmend} class="accent-accent h-3 w-3" />
         {i18n.t.amendLastCommit}
       </label>
       {#if canSign}
-        <label class="flex items-center gap-1.5 text-xs text-text-secondary cursor-pointer" title={i18n.t.signCommitHint}>
+        <label class="flex items-center gap-1.5 whitespace-nowrap text-xs text-text-secondary cursor-pointer" title={i18n.t.signCommitHint}>
           <input type="checkbox" bind:checked={sign} data-sign-toggle class="accent-accent h-3 w-3" />
           <Lock size={10} />
           {i18n.t.signCommit}
