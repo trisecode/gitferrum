@@ -62,6 +62,8 @@ class UIStore {
   cloneDialogOpen = $state(false);
   initDialogOpen = $state(false);
   cleanupBranchesOpen = $state(false);
+  /** Git Flow dialog: set up, start a branch, or finish one. */
+  flowDialog = $state<{ mode: "init" } | { mode: "start"; kind: import("$lib/types").FlowKind } | { mode: "finish"; branch: string } | null>(null);
   pushConfirm = $state<{ branch: string; remote: string } | null>(null);
   settingsOpen = $state(false);
   /** Generic confirmation (worktree / submodule removal…). */

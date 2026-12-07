@@ -13,7 +13,9 @@
   import { fullRefName } from "$lib/utils/graph-filter";
   import { setGraphFilter } from "$lib/services/repo-actions";
   import { toggleHidden, toggleSolo } from "$lib/utils/graph-filter";
-  import { Eye, EyeOff, Crosshair, FolderTree, GitCompareArrows } from "lucide-svelte";
+  import { Eye, EyeOff, Crosshair, FolderTree, GitCompareArrows, FlagTriangleRight } from "lucide-svelte";
+  import { flowKindOf } from "$lib/utils/flow";
+  import { openFlowFinish } from "$lib/services/flow";
 
   /** Branch → path of the other worktree it is checked out in. */
   let elsewhere = $derived(
@@ -191,6 +193,10 @@
     {#if !showRenameInput}
       <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{menu.branch.name}</div>
       <div class="my-1 border-t border-border"></div>
+      {#if repoStore.activeRepo?.flow?.initialized && flowKindOf(repoStore.activeRepo.flow.config, menu.branch.name)}
+        {@const branch = menu.branch.name}
+        <ContextMenuItem label={i18n.t.flowFinish(branch)} icon={FlagTriangleRight} onclick={() => { const b = branch; closeMenu(); openFlowFinish(b); }} />
+      {/if}
       <ContextMenuItem label={i18n.t.renameBranch} icon={Pencil} onclick={handleStartRename} />
       {#if !menu.branch.is_head}
         <ContextMenuItem label={i18n.t.mergeBranchInto} icon={GitMerge} onclick={handleMerge} />

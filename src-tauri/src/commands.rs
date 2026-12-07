@@ -225,6 +225,47 @@ pub async fn restore_branches(
     blocking(move || crate::git::cleanup::restore(&PathBuf::from(repo_path), &branches)).await
 }
 
+/// Git Flow settings, or suggested ones while not set up.
+#[tauri::command]
+pub async fn flow_state(repo_path: String) -> Result<crate::git::flow::FlowState, AppError> {
+    blocking(move || crate::git::flow::state(&PathBuf::from(repo_path))).await
+}
+
+#[tauri::command]
+pub async fn flow_init(
+    repo_path: String,
+    config: crate::git::flow::FlowConfig,
+) -> Result<(), AppError> {
+    blocking(move || crate::git::flow::init(&PathBuf::from(repo_path), &config)).await
+}
+
+#[tauri::command]
+pub async fn flow_start(
+    repo_path: String,
+    kind: crate::git::flow::FlowKind,
+    name: String,
+) -> Result<String, AppError> {
+    blocking(move || crate::git::flow::start(&PathBuf::from(repo_path), kind, &name)).await
+}
+
+#[tauri::command]
+pub async fn flow_finish(
+    repo_path: String,
+    branch: String,
+    tag_message: Option<String>,
+    keep: bool,
+) -> Result<crate::git::flow::FinishResult, AppError> {
+    blocking(move || {
+        crate::git::flow::finish(
+            &PathBuf::from(repo_path),
+            &branch,
+            tag_message.as_deref(),
+            keep,
+        )
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn get_commit_graph(
     repo_path: String,

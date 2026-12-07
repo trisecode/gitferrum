@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { flowKindOf } from "$lib/utils/flow";
+  import { openFlowFinish } from "$lib/services/flow";
   import { updateSubmodulesAction, lfsActionWithToast, stopBisect } from "$lib/services/repo-tools";
   import { identityStore } from "$lib/stores/identity.svelte";
   import { profileProblem } from "$lib/utils/profiles";
@@ -141,6 +143,16 @@
       action("reveal-repo", t.paletteRevealRepo(revealLabel()), () => revealInFileManager(""));
       action("remotes", t.manageRemotes, () => (uiStore.remotesDialogOpen = true));
       action("cleanup-branches", t.cleanupTitle, () => (uiStore.cleanupBranchesOpen = true));
+      if (repo.flow?.initialized) {
+        const flow = repo.flow.config;
+        action("flow-feature", `${t.flow}: ${t.flowStartFeature}`, () => (uiStore.flowDialog = { mode: "start", kind: "feature" }));
+        action("flow-release", `${t.flow}: ${t.flowStartRelease}`, () => (uiStore.flowDialog = { mode: "start", kind: "release" }));
+        action("flow-hotfix", `${t.flow}: ${t.flowStartHotfix}`, () => (uiStore.flowDialog = { mode: "start", kind: "hotfix" }));
+        const current = repoStore.currentBranch;
+        if (current && flowKindOf(flow, current)) action("flow-finish", `${t.flow}: ${t.flowFinish(current)}`, () => openFlowFinish(current));
+      } else if (repo.flow) {
+        action("flow-setup", t.flowSetup, () => (uiStore.flowDialog = { mode: "init" }));
+      }
       if (repo.fixups.length > 0) action("apply-fixups", t.fixupsPending(repo.fixups.length) + " · " + t.fixupsApply, () => applyFixupsAction());
       action("reflog", t.reflog, () => (uiStore.reflogOpen = true));
       action("worktree", t.paletteAddWorktree, () => (uiStore.addWorktree = { start: "" }));

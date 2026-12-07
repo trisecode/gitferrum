@@ -1,7 +1,7 @@
 import { repoStore, MultiRepoStore, type RepoState } from "$lib/stores/repo.svelte";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { i18n } from "$lib/stores/i18n.svelte";
-import { openRepo, cloneRepo, initRepo, ignorePaths, rebaseProgress, pendingFixups, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus } from "$lib/services/git";
+import { openRepo, cloneRepo, initRepo, ignorePaths, rebaseProgress, pendingFixups, getCommitGraph, refreshCommitGraph, getBranches, getStatus, watchRepo, closeRepo as closeRepoCmd, pushBranch, stashList as stashListCmd, stashShow, stashAction, stashBranch, getFileDiff, getDiff, applyHunkSelection, getRepoState, fetchRepo, pullRepo, checkPushStatus, getUndoState, applyUndoStep, forgeRepo, forgePullRequests, forgeIssues, forgeCiStatuses, checkoutPullRequest, compareRefs, bisectState, listWorktrees, listSubmodules, lfsStatus, flowState } from "$lib/services/git";
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
@@ -64,13 +64,15 @@ export async function refreshRepo(repo: RepoState | null = repoStore.activeRepo)
 /** Worktrees, submodules and LFS status (each may fail on its own). */
 export async function refreshRepoExtras(repo: RepoState): Promise<void> {
   const path = repo.repoPath;
-  const [worktrees, submodules, lfs] = await Promise.all([
+  const [worktrees, submodules, lfs, flow] = await Promise.all([
     listWorktrees(path).catch(() => []),
     listSubmodules(path).catch(() => []),
     lfsStatus(path).catch(() => null),
+    flowState(path).catch(() => null),
     refreshStashes(repo),
   ]);
   repo.worktrees = worktrees;
+  repo.flow = flow;
   repo.submodules = submodules;
   repo.lfs = lfs;
 }

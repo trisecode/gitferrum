@@ -1,5 +1,5 @@
 import { loadFilter } from "$lib/utils/graph-filter";
-import type { PendingFixup, RebaseProgress, StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
+import type { FlowState, PendingFixup, RebaseProgress, StashEntry, CompareState, BisectState, LfsStatus, Submodule, Worktree, GraphFilter, CommitGraph, CommitNode, DiffContext, DiffResult, FileView, ForgeRepo, PullRequest, Issue, CiStatus, RefLabel, RepoOperation, RepoStatus, UndoStep } from "$lib/types";
 
 export class RepoState {
   repoPath = $state("");
@@ -46,6 +46,10 @@ export class RepoState {
   worktrees = $state<Worktree[]>([]);
   submodules = $state<Submodule[]>([]);
   lfs = $state<LfsStatus | null>(null);
+  /** Git Flow settings; null until loaded. */
+  flow = $state<FlowState | null>(null);
+  /** A Git Flow finish that stopped on conflicts, to finish again. */
+  flowPaused = $state<string | null>(null);
   /** `git bisect` in progress, if any. */
   bisect = $state<BisectState | null>(null);
   stashes = $state<StashEntry[]>([]);

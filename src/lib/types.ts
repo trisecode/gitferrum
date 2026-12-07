@@ -203,6 +203,31 @@ export interface StaleBranch {
   subject: string;
 }
 
+/** Git Flow settings (the gitflow.* keys the git-flow tool uses too). */
+export interface FlowConfig {
+  main: string;
+  develop: string;
+  feature: string;
+  release: string;
+  hotfix: string;
+  version_tag: string;
+}
+
+export interface FlowState {
+  initialized: boolean;
+  /** The settings, or suggested ones while not set up. */
+  config: FlowConfig;
+}
+
+export type FlowKind = "feature" | "release" | "hotfix";
+
+export interface FlowFinishResult {
+  done: boolean;
+  tag: string | null;
+  conflict: PullResult | null;
+  stopped_on: string | null;
+}
+
 /** A deleted branch, with what puts it back. */
 export interface DeletedBranch {
   name: string;

@@ -15,8 +15,10 @@
   import WorktreeList from "./WorktreeList.svelte";
   import SubmoduleList from "./SubmoduleList.svelte";
   import LfsSection from "./LfsSection.svelte";
+  import FlowSection from "./FlowSection.svelte";
+  import { flowBranches, FLOW_KINDS } from "$lib/utils/flow";
   import { updateSubmodulesAction, syncSubmodulesAction, lfsActionWithToast } from "$lib/services/repo-tools";
-  import { Brush, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus, Download, Link2 } from "lucide-svelte";
+  import { Brush, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, RefreshCw, Plus, Download, Link2, GitBranchPlus } from "lucide-svelte";
 
   let localBranches = $derived(
     repoStore.branches.filter((b) => b.kind === "localbranch"),
@@ -27,6 +29,13 @@
   let tags = $derived(
     repoStore.branches.filter((b) => b.kind === "tag"),
   );
+
+  let flow = $derived(repoStore.activeRepo?.flow);
+  let flowCount = $derived.by(() => {
+    if (!flow?.initialized) return 0;
+    const g = flowBranches(flow.config, localBranches.map((b) => b.name));
+    return FLOW_KINDS.reduce((n, k) => n + g[k].length, 0);
+  });
 
   let stashes = $derived(repoStore.activeRepo?.stashes ?? []);
 
@@ -80,6 +89,34 @@
         {/snippet}
         <BranchList branches={localBranches} />
       </SidebarSection>
+
+      {#if flow}
+        <SidebarSection title={i18n.t.flow} count={flowCount}>
+          {#snippet actions()}
+            {#if flow?.initialized}
+              <button
+                onclick={() => (uiStore.flowDialog = { mode: "init" })}
+                data-flow-settings
+                title={i18n.t.flowSetup}
+                aria-label={i18n.t.flowSetup}
+                class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+              >
+                <SlidersHorizontal size={12} />
+              </button>
+              <button
+                onclick={() => (uiStore.flowDialog = { mode: "start", kind: "feature" })}
+                data-flow-start
+                title={i18n.t.flowStartFeature}
+                aria-label={i18n.t.flowStartFeature}
+                class="rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+              >
+                <GitBranchPlus size={12} />
+              </button>
+            {/if}
+          {/snippet}
+          <FlowSection />
+        </SidebarSection>
+      {/if}
 
       <SidebarSection title={i18n.t.remotes} count={remoteBranches.length}>
         {#snippet actions()}

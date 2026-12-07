@@ -41,8 +41,7 @@ import type { Author, RebaseProgress, MergeForecast, PendingFixup, FixupInfo, St
   LfsAction,
   BisectState,
   BisectTerm,
-  ReflogEntry,
-} from "$lib/types";
+  ReflogEntry, FlowConfig, FlowState, FlowKind, FlowFinishResult } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
 function net(call: NetworkCall): { opId: string | null; credentials: NetworkCall["credentials"] } {
@@ -224,6 +223,25 @@ export async function deleteBranches(repoPath: string, branches: DeletedBranch[]
 
 export async function restoreBranches(repoPath: string, branches: DeletedBranch[]): Promise<void> {
   return invoke("restore_branches", { repoPath, branches });
+}
+
+// ─── Git Flow ───
+
+export async function flowState(repoPath: string): Promise<FlowState> {
+  return invoke<FlowState>("flow_state", { repoPath });
+}
+
+export async function flowInit(repoPath: string, config: FlowConfig): Promise<void> {
+  return invoke("flow_init", { repoPath, config });
+}
+
+/** Start a branch of `kind`; returns its full name. */
+export async function flowStart(repoPath: string, kind: FlowKind, name: string): Promise<string> {
+  return invoke<string>("flow_start", { repoPath, kind, name });
+}
+
+export async function flowFinish(repoPath: string, branch: string, tagMessage: string | null, keep: boolean): Promise<FlowFinishResult> {
+  return invoke<FlowFinishResult>("flow_finish", { repoPath, branch, tagMessage, keep });
 }
 
 /** Whether merging `theirs` into `ours` would conflict (null: can't tell). */
