@@ -59,6 +59,8 @@ export default defineConfig({
         GITFERRUM_AI_KEY: "test-key",
         // SSH keys are made and listed in a scratch folder, never ~/.ssh.
         GITFERRUM_SSH_DIR: SSH_DIR,
+        // Jira / Linear / Azure DevOps calls go to the same local mock port.
+        GITFERRUM_TRACKER_API: `http://127.0.0.1:${FORGE_PORT}`,
       },
     },
     {

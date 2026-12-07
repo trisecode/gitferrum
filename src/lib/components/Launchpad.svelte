@@ -7,15 +7,17 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { workspaceStore } from "$lib/stores/workspaces.svelte";
-  import { repoSummary, forgeRepo, forgePullRequests, forgeIssues, forgeViewer } from "$lib/services/git";
+  import { trackerStore, type ConnectedTracker } from "$lib/stores/trackers.svelte";
+  import { repoSummary, forgeRepo, forgePullRequests, forgeIssues, forgeViewer, trackerIssues } from "$lib/services/git";
   import { openAndLoadRepo, loadPullRequests } from "$lib/services/repo-actions";
   import { parseGitError } from "$lib/services/network";
   import { groupPullRequests, groupIssues, repoName, type Item } from "$lib/utils/launchpad";
   import { relativeTime } from "$lib/utils/time";
-  import type { ForgeRepo, Issue, PullRequest, RepoSummary } from "$lib/types";
+  import { accountLabel, trackerBranchName, trackerErrorCode } from "$lib/utils/trackers";
+  import type { ForgeRepo, Issue, PullRequest, RepoSummary, TrackerIssue } from "$lib/types";
   import {
     X, Rocket, FolderGit2, Plus, Pencil, Trash2, FolderOpen, RefreshCw, Loader2, ExternalLink,
-    GitBranch, GitPullRequest, CircleDot, ArrowUp, ArrowDown, TriangleAlert, Layers,
+    GitBranch, GitPullRequest, CircleDot, ArrowUp, ArrowDown, TriangleAlert, Layers, GitBranchPlus, Plug, SquareCheck,
   } from "lucide-svelte";
 
   /** Repositories, pull requests and issues of a workspace (or of the open repositories). */
@@ -48,11 +50,64 @@
 
   $effect(() => {
     void pathsKey;
-    untrack(() => loadAll());
+    untrack(() => {
+      for (const p of paths) void load(p);
+    });
   });
 
   function loadAll() {
     for (const p of paths) void load(p);
+    loadTrackers();
+  }
+
+  /** Assigned work on each connected tracker. */
+  interface TrackerEntry {
+    issues: TrackerIssue[];
+    error: "auth" | "other" | null;
+    loading: boolean;
+  }
+  let trackerEntries = $state<Record<string, TrackerEntry>>({});
+  const trackerId = (a: ConnectedTracker) => `${a.kind}:${a.site}:${a.username}`;
+  let accountsKey = $derived(trackerStore.accounts.map(trackerId).join("\0"));
+
+  $effect(() => {
+    void accountsKey;
+    untrack(() => loadTrackers());
+  });
+
+  function loadTrackers() {
+    for (const a of trackerStore.accounts) void loadTracker(a);
+  }
+
+  async function loadTracker(a: ConnectedTracker) {
+    const id = trackerId(a);
+    trackerEntries[id] = { issues: trackerEntries[id]?.issues ?? [], error: null, loading: true };
+    const e = trackerEntries[id];
+    try {
+      e.issues = await trackerIssues({ kind: a.kind, site: a.site, username: a.username });
+    } catch (err) {
+      const code = trackerErrorCode(err);
+      e.error = code === "auth" || code === "not-connected" ? "auth" : "other";
+      e.issues = [];
+    } finally {
+      e.loading = false;
+    }
+  }
+
+  let trackers = $derived(trackerStore.accounts.map((a) => ({ account: a, id: trackerId(a), e: trackerEntries[trackerId(a)] })));
+  let trackerCount = $derived(trackers.reduce((n, t) => n + (t.e?.issues.length ?? 0), 0));
+
+  function branchFor(issue: TrackerIssue) {
+    const flow = repoStore.activeRepo?.flow;
+    const prefix = flow?.initialized ? flow.config.feature : "";
+    uiStore.createBranch = { startPoint: "", label: "HEAD", name: trackerBranchName(issue, prefix) };
+    close();
+  }
+
+  function reconnect() {
+    close();
+    uiStore.settingsTab = "integrations";
+    uiStore.settingsOpen = true;
   }
 
   async function load(path: string) {
@@ -84,7 +139,7 @@
   }
 
   let shown = $derived(paths.map((p) => ({ path: p, name: repoName(p), e: entries[p] })));
-  let loading = $derived(shown.some((r) => r.e?.loading));
+  let loading = $derived(shown.some((r) => r.e?.loading) || trackers.some((t) => t.e?.loading));
   let prItems = $derived(
     shown.flatMap((r) => (r.e?.prs ?? []).map((item): Item<PullRequest> => ({ repo: r.path, label: r.name, viewer: r.e!.viewer, item }))),
   );
@@ -206,6 +261,27 @@
   </button>
 {/snippet}
 
+{#snippet trackerRow(issue: TrackerIssue)}
+  <div data-lp-tracker-issue={issue.key} class="group flex items-center gap-2 border-b border-border px-4 py-1.5 text-xs last:border-b-0 hover:bg-bg-hover">
+    <button onclick={() => openUrl(issue.url)} class="flex min-w-0 flex-1 items-center gap-2 text-left">
+      <SquareCheck size={13} class="shrink-0 text-accent" />
+      {#if issue.project}<span class="shrink-0 rounded bg-bg-tertiary px-1.5 text-[10px] text-text-secondary">{issue.project}</span>{/if}
+      <span class="shrink-0 font-mono text-text-muted">{issue.kind === "azure" ? `#${issue.key}` : issue.key}</span>
+      <span class="truncate text-text-primary">{issue.title}</span>
+      {#if issue.issue_type}<span class="shrink-0 rounded border border-border px-1 text-[10px] text-text-muted">{issue.issue_type}</span>{/if}
+      <span data-lp-status class="ml-auto shrink-0 text-text-muted">{issue.status}{issue.updated_at ? ` · ${updated(issue.updated_at)}` : ""}</span>
+    </button>
+    <button
+      onclick={() => branchFor(issue)}
+      disabled={!repoStore.activeRepo}
+      data-lp-branch-from
+      title={repoStore.activeRepo ? i18n.t.lpBranchFromIssue : i18n.t.lpNoRepoForBranch}
+      aria-label={i18n.t.lpBranchFromIssue}
+      class="shrink-0 rounded p-0.5 text-text-muted hover:text-accent disabled:opacity-40"
+    ><GitBranchPlus size={13} /></button>
+  </div>
+{/snippet}
+
 {#snippet group(id: string, title: string, count: number, rows: import("svelte").Snippet)}
   <div data-lp-group={id}>
     <div class="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-bg-secondary px-4 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
@@ -312,7 +388,7 @@
             <GitPullRequest size={12} />{i18n.t.lpPrs}<span class="text-text-muted">{prItems.length}</span>
             {#if prs.review.length > 0}<span data-lp-review-count class="rounded-full bg-accent px-1.5 text-[10px] text-white">{prs.review.length}</span>{/if}
           </button>
-          <button role="tab" aria-selected={tab === "issues"} data-lp-tab="issues" onclick={() => (tab = "issues")} class={tabClass("issues")}><CircleDot size={12} />{i18n.t.lpIssues}<span class="text-text-muted">{issueItems.length}</span></button>
+          <button role="tab" aria-selected={tab === "issues"} data-lp-tab="issues" onclick={() => (tab = "issues")} class={tabClass("issues")}><CircleDot size={12} />{i18n.t.lpIssues}<span class="text-text-muted">{issueItems.length + trackerCount}</span></button>
         </div>
 
         {#if tab !== "repos" && signIn.length > 0}
@@ -399,8 +475,25 @@
               {#snippet rows_others_issueRow()}{#each issues.others as i (i.repo + i.item.number)}{@render issueRow(i)}{/each}{/snippet}
               {@render group("others", i18n.t.lpOthers, issues.others.length, rows_others_issueRow)}
             {/if}
-            {#if issueItems.length === 0 && !loading}
-              <p class="px-4 py-8 text-center text-xs text-text-muted">{anyForge || signIn.length > 0 ? i18n.t.lpNoIssues : i18n.t.lpNoForge}</p>
+            {#each trackers as t (t.id)}
+              {#if t.e?.error === "auth"}
+                <div data-lp-tracker-auth={accountLabel(t.account)} class="flex items-center gap-2 border-b border-border bg-yellow-500/10 px-4 py-1.5 text-[11px] text-yellow-300">
+                  <TriangleAlert size={12} class="shrink-0" />
+                  <span class="flex-1">{i18n.t.lpTrackerReconnect(accountLabel(t.account))}</span>
+                  <button onclick={reconnect} class="rounded px-1.5 py-0.5 hover:bg-yellow-500/20">{i18n.t.lpReconnect}</button>
+                </div>
+              {:else if t.e && t.e.issues.length > 0}
+                {#snippet rows_tracker()}{#each t.e!.issues as issue (issue.key)}{@render trackerRow(issue)}{/each}{/snippet}
+                {@render group(`tracker:${accountLabel(t.account)}`, accountLabel(t.account), t.e.issues.length, rows_tracker)}
+              {/if}
+            {/each}
+            {#if issueItems.length === 0 && trackerCount === 0 && !loading}
+              <p class="px-4 py-8 text-center text-xs text-text-muted">{anyForge || signIn.length > 0 || trackers.length > 0 ? i18n.t.lpNoIssues : i18n.t.lpNoForge}</p>
+            {/if}
+            {#if trackers.length === 0}
+              <div class="flex justify-center py-3">
+                <button onclick={reconnect} data-lp-connect-trackers class="flex items-center gap-1 text-[11px] text-accent hover:underline"><Plug size={11} />{i18n.t.lpConnectTrackers}</button>
+              </div>
             {/if}
           {/if}
         </div>

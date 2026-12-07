@@ -327,7 +327,7 @@ impl Api {
     }
 }
 
-fn client() -> Result<reqwest::Client, AppError> {
+pub(crate) fn client() -> Result<reqwest::Client, AppError> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }

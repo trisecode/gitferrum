@@ -24,7 +24,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
-    onkeydown={(e) => e.key === "Escape" && cancel()}
+    onkeydown={(e) => {
+      if (e.key !== "Escape") return;
+      // Only this dialog: not Settings behind it.
+      e.preventDefault();
+      cancel();
+    }}
   >
     <form onsubmit={submit} class="w-[440px] rounded-lg border border-border bg-bg-secondary shadow-2xl">
       <div class="flex items-center gap-2 border-b border-border px-4 py-3">

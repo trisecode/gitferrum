@@ -1,7 +1,7 @@
 <script lang="ts">
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { X, SlidersHorizontal, Info, GitBranch, UsersRound, Wrench, Keyboard, Sparkles, KeyRound } from "lucide-svelte";
+  import { X, SlidersHorizontal, Info, GitBranch, UsersRound, Wrench, Keyboard, Sparkles, KeyRound, Plug } from "lucide-svelte";
   import GeneralSettings from "./settings/GeneralSettings.svelte";
   import GitSettings from "./settings/GitSettings.svelte";
   import ToolsSettings from "./settings/ToolsSettings.svelte";
@@ -9,9 +9,10 @@
   import ShortcutsEditor from "./settings/ShortcutsEditor.svelte";
   import ProfilesEditor from "./settings/ProfilesEditor.svelte";
   import SshKeysSettings from "./settings/SshKeysSettings.svelte";
+  import IntegrationsSettings from "./settings/IntegrationsSettings.svelte";
   import AboutSettings from "./settings/AboutSettings.svelte";
 
-  type Tab = "general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "ssh" | "about";
+  type Tab = "general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "ssh" | "integrations" | "about";
   let activeTab = $state<Tab>(uiStore.settingsTab ?? "general");
   uiStore.settingsTab = null;
 
@@ -49,7 +50,10 @@
     },
     {
       label: () => i18n.t.settingsGroupAssist,
-      sections: [{ id: "ai", label: () => i18n.t.aiTab, description: () => i18n.t.aiIntro, icon: Sparkles }],
+      sections: [
+        { id: "ai", label: () => i18n.t.aiTab, description: () => i18n.t.aiIntro, icon: Sparkles },
+        { id: "integrations", label: () => i18n.t.integrations, description: () => i18n.t.settingsDescIntegrations, icon: Plug },
+      ],
     },
     {
       label: () => "",
@@ -64,11 +68,10 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-  onkeydown={(e) => e.key === "Escape" && close()}
->
+<!-- Escape wherever the focus is (a button that just got disabled drops it). -->
+<svelte:window onkeydown={(e) => e.key === "Escape" && !e.defaultPrevented && close()} />
+
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
   <div
     role="dialog"
     aria-label={i18n.t.settings}
@@ -139,6 +142,8 @@
             <ProfilesEditor />
           {:else if activeTab === "ssh"}
             <SshKeysSettings />
+          {:else if activeTab === "integrations"}
+            <IntegrationsSettings />
           {:else}
             <AboutSettings />
           {/if}

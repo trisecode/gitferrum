@@ -207,6 +207,10 @@
       uiStore.settingsTab = "ssh";
       uiStore.settingsOpen = true;
     });
+    action("integrations", t.integrations, () => {
+      uiStore.settingsTab = "integrations";
+      uiStore.settingsOpen = true;
+    });
 
     if (repo) {
       for (const b of repo.branches) {

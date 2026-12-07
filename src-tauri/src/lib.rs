@@ -8,6 +8,7 @@ mod state;
 mod terminal;
 #[cfg(test)]
 mod test_support;
+mod trackers;
 mod types;
 mod watcher;
 
@@ -37,6 +38,9 @@ macro_rules! app_commands {
             crate::commands::ssh_key_generate,
             crate::commands::ssh_key_test,
             crate::commands::ssh_key_upload,
+            crate::commands::tracker_connect,
+            crate::commands::tracker_disconnect,
+            crate::commands::tracker_issues,
             crate::commands::flow_init,
             crate::commands::flow_start,
             crate::commands::flow_finish,

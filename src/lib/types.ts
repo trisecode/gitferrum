@@ -722,3 +722,29 @@ export interface SshTest {
   user: string | null;
   output: string;
 }
+
+export type TrackerKind = "jira" | "linear" | "azure";
+
+export interface TrackerAccount {
+  kind: TrackerKind;
+  /** Jira: the site ("acme.atlassian.net"); Azure DevOps: the organization; Linear: "". */
+  site: string;
+  /** Jira: the account email. Empty otherwise. */
+  username: string;
+}
+
+/** An issue or work item assigned to the user on a tracker. */
+export interface TrackerIssue {
+  kind: TrackerKind;
+  /** "PROJ-12", "ENG-4", or the work item number. */
+  key: string;
+  title: string;
+  url: string;
+  status: string;
+  /** Project (Jira, Azure DevOps) or team (Linear). */
+  project: string;
+  issue_type: string;
+  updated_at: string;
+  /** The branch name the tracker suggests (Linear does). */
+  branch_name: string | null;
+}

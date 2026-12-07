@@ -1168,6 +1168,33 @@ pub async fn ssh_key_upload(
     crate::git::forge::add_ssh_key(&host, &title, &public_key, credentials).await
 }
 
+/// Check a Jira / Linear / Azure DevOps token and keep it in the keychain.
+#[tauri::command]
+pub async fn tracker_connect(
+    account: crate::trackers::TrackerAccount,
+    token: String,
+) -> Result<serde_json::Value, AppError> {
+    let (account, name) = crate::trackers::connect(account, token).await?;
+    Ok(serde_json::json!({ "account": account, "name": name }))
+}
+
+#[tauri::command]
+pub async fn tracker_disconnect(account: crate::trackers::TrackerAccount) -> Result<(), AppError> {
+    blocking(move || {
+        crate::trackers::disconnect(account);
+        Ok(())
+    })
+    .await
+}
+
+/// Open issues assigned to the user on a connected tracker.
+#[tauri::command]
+pub async fn tracker_issues(
+    account: crate::trackers::TrackerAccount,
+) -> Result<Vec<crate::trackers::TrackerIssue>, AppError> {
+    crate::trackers::issues(account).await
+}
+
 /// Branch, sync and changes of a repository, for the workspace overview.
 #[tauri::command]
 pub async fn repo_summary(repo_path: String) -> Result<crate::git::summary::RepoSummary, AppError> {

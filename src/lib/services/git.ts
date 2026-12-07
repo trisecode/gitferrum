@@ -45,6 +45,8 @@ import type { Author, RebaseProgress, MergeForecast, PendingFixup, FixupInfo, St
   SshKey,
   NewSshKey,
   SshTest,
+  TrackerAccount,
+  TrackerIssue,
 } from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
@@ -541,6 +543,20 @@ export async function sshKeyTest(host: string, path: string): Promise<SshTest> {
 /** Add a public key to the signed-in account on a service. */
 export async function sshKeyUpload(host: string, title: string, publicKey: string, call: NetworkCall = {}): Promise<void> {
   return invoke("ssh_key_upload", { host, title, publicKey, credentials: creds(call) });
+}
+
+/** Check a tracker token and keep it in the keychain; returns the account as stored and the user's name. */
+export async function trackerConnect(account: TrackerAccount, token: string): Promise<{ account: TrackerAccount; name: string }> {
+  return invoke("tracker_connect", { account, token });
+}
+
+export async function trackerDisconnect(account: TrackerAccount): Promise<void> {
+  return invoke("tracker_disconnect", { account });
+}
+
+/** Open issues assigned to the user on a connected tracker. */
+export async function trackerIssues(account: TrackerAccount): Promise<TrackerIssue[]> {
+  return invoke<TrackerIssue[]>("tracker_issues", { account });
 }
 
 /** Branch, sync and changes of any repository (open or not). */
