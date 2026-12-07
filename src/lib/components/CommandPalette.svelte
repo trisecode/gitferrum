@@ -203,6 +203,10 @@
       uiStore.settingsTab = "profiles";
       uiStore.settingsOpen = true;
     });
+    action("ssh-keys", t.sshKeys, () => {
+      uiStore.settingsTab = "ssh";
+      uiStore.settingsOpen = true;
+    });
 
     if (repo) {
       for (const b of repo.branches) {

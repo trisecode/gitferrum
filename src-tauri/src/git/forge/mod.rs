@@ -645,6 +645,64 @@ async fn viewer_of(api: &Api) -> Result<String, AppError> {
     Ok(login)
 }
 
+// ─── SSH keys ───
+
+/// Add a public key to the signed-in account on `host` (GitHub, GitLab or
+/// Bitbucket Cloud). The token needs the right to manage keys: GitHub's
+/// "admin:public_key" / "Git SSH keys", GitLab's "api", Bitbucket's
+/// "account: write"; without it the call fails with "ssh-key-scope".
+pub async fn add_ssh_key(
+    host: &str,
+    title: &str,
+    key: &str,
+    creds: Option<Credentials>,
+) -> Result<(), AppError> {
+    let repo = parse_remote(&format!("https://{host}/x/y.git"), "")
+        .ok_or_else(|| AppError::Other("ssh-key-unknown-host".into()))?;
+    add_ssh_key_with(&Api::new(repo, creds)?, title, key).await
+}
+
+async fn add_ssh_key_with(api: &Api, title: &str, key: &str) -> Result<(), AppError> {
+    let key = key.trim();
+    let sent = match api.repo.kind {
+        ForgeKind::Github | ForgeKind::Gitlab => {
+            api.post(
+                "/user/keys",
+                serde_json::json!({ "title": title, "key": key }),
+            )
+            .await
+        }
+        ForgeKind::Bitbucket => {
+            let me = api.get("/user").await?;
+            let uuid = s(&me["uuid"]).replace('{', "%7B").replace('}', "%7D");
+            api.post(
+                &format!("/users/{uuid}/ssh-keys"),
+                serde_json::json!({ "key": key, "label": title }),
+            )
+            .await
+        }
+    };
+    match sent {
+        Ok(_) => Ok(()),
+        Err(AppError::Git(msg)) => Err(match ssh_key_error(&msg) {
+            Some(code) => AppError::Other(code.into()),
+            None => AppError::Git(msg),
+        }),
+        Err(e) => Err(e),
+    }
+}
+
+/// The key is already on an account, or the token may not add keys.
+fn ssh_key_error(msg: &str) -> Option<&'static str> {
+    if msg.to_lowercase().contains("already") {
+        Some("ssh-key-in-use")
+    } else if msg.ends_with("[403]") || msg.ends_with("[404]") {
+        Some("ssh-key-scope")
+    } else {
+        None
+    }
+}
+
 // ─── Checkout ───
 
 fn run(repo: &Path, args: &[&str]) -> Result<(), AppError> {
@@ -926,6 +984,85 @@ mod tests {
         assert_eq!(gh.reviewers, vec!["bo", "cy"]);
         let gl = gitlab::to_pull_request(&serde_json::json!({"reviewers": [{"username": "bo"}]}));
         assert_eq!(gl.reviewers, vec!["bo"]);
+    }
+
+    #[tokio::test]
+    async fn adds_ssh_keys_to_the_account() {
+        let m = mock::serve(vec![
+            ("POST", "/user/keys", 201, serde_json::json!({"id": 1})),
+            ("GET", "/user", 200, serde_json::json!({"uuid": "{u-1}"})),
+            (
+                "POST",
+                "/users/%7Bu-1%7D/ssh-keys",
+                201,
+                serde_json::json!({}),
+            ),
+        ]);
+        add_ssh_key_with(
+            &m.api(ForgeKind::Github, "x", "y"),
+            "Laptop",
+            "ssh-ed25519 AAA a@b\n",
+        )
+        .await
+        .unwrap();
+        add_ssh_key_with(
+            &m.api(ForgeKind::Gitlab, "x", "y"),
+            "Laptop",
+            "ssh-ed25519 AAA",
+        )
+        .await
+        .unwrap();
+        add_ssh_key_with(
+            &m.api(ForgeKind::Bitbucket, "x", "y"),
+            "Laptop",
+            "ssh-ed25519 AAA",
+        )
+        .await
+        .unwrap();
+        let seen = m.seen.lock().unwrap().clone();
+        assert_eq!(
+            seen[0].body,
+            serde_json::json!({"title": "Laptop", "key": "ssh-ed25519 AAA a@b"})
+        );
+        assert_eq!(seen[3].url, "/users/%7Bu-1%7D/ssh-keys");
+        assert_eq!(
+            seen[3].body,
+            serde_json::json!({"key": "ssh-ed25519 AAA", "label": "Laptop"})
+        );
+
+        let taken = mock::serve(vec![(
+            "POST",
+            "/user/keys",
+            422,
+            serde_json::json!({"message": "Validation Failed", "errors": [{"message": "key is already in use"}]}),
+        )]);
+        let err = add_ssh_key_with(&taken.api(ForgeKind::Github, "x", "y"), "t", "k")
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "ssh-key-in-use");
+        let gl_taken = mock::serve(vec![(
+            "POST",
+            "/user/keys",
+            400,
+            serde_json::json!({"message": {"fingerprint": ["has already been taken"]}}),
+        )]);
+        let err = add_ssh_key_with(&gl_taken.api(ForgeKind::Gitlab, "x", "y"), "t", "k")
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "ssh-key-in-use");
+        // No route: 404, what GitHub answers a token without the scope.
+        let scope = mock::serve(vec![]);
+        let err = add_ssh_key_with(&scope.api(ForgeKind::Github, "x", "y"), "t", "k")
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "ssh-key-scope");
+        assert_eq!(
+            add_ssh_key("example.com", "t", "k", None)
+                .await
+                .unwrap_err()
+                .to_string(),
+            "ssh-key-unknown-host"
+        );
     }
 
     #[test]

@@ -22,6 +22,7 @@ pub mod patches;
 pub mod reflog;
 pub mod refs;
 pub mod remote;
+pub mod sshkeys;
 pub mod stash;
 pub mod status;
 pub mod submodule;

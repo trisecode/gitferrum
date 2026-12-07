@@ -1134,6 +1134,40 @@ pub async fn forge_viewer(
     crate::git::forge::viewer(&PathBuf::from(repo_path), credentials).await
 }
 
+/// The SSH keys in ~/.ssh.
+#[tauri::command]
+pub async fn ssh_keys_list() -> Result<Vec<crate::git::sshkeys::SshKey>, AppError> {
+    blocking(|| crate::git::sshkeys::list(&crate::git::sshkeys::ssh_dir())).await
+}
+
+/// Make a new key pair in ~/.ssh.
+#[tauri::command]
+pub async fn ssh_key_generate(
+    key: crate::git::sshkeys::NewSshKey,
+) -> Result<crate::git::sshkeys::SshKey, AppError> {
+    blocking(move || crate::git::sshkeys::generate(&crate::git::sshkeys::ssh_dir(), &key)).await
+}
+
+/// Try a key against a service (`ssh -T git@host`).
+#[tauri::command]
+pub async fn ssh_key_test(
+    host: String,
+    path: String,
+) -> Result<crate::git::sshkeys::SshTest, AppError> {
+    blocking(move || crate::git::sshkeys::test(&host, &PathBuf::from(path))).await
+}
+
+/// Add a public key to the signed-in account on a service.
+#[tauri::command]
+pub async fn ssh_key_upload(
+    host: String,
+    title: String,
+    public_key: String,
+    credentials: Option<Credentials>,
+) -> Result<(), AppError> {
+    crate::git::forge::add_ssh_key(&host, &title, &public_key, credentials).await
+}
+
 /// Branch, sync and changes of a repository, for the workspace overview.
 #[tauri::command]
 pub async fn repo_summary(repo_path: String) -> Result<crate::git::summary::RepoSummary, AppError> {

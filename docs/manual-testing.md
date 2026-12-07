@@ -26,6 +26,8 @@ the smallest scopes that work; revoke the tokens afterwards.
 |---|-------|----------|
 | 9 | Fetch and push a repo whose remote uses an SSH host alias from `~/.ssh/config` (e.g. `git@github.com-work:org/repo.git`). | Works with the key from the agent; no sign-in dialog. |
 | 10 | Remove the key from the agent (`ssh-add -D`), fetch. | An SSH authentication error (no sign-in dialog, since SSH keys are not entered in the app). |
+| 100 | Settings → SSH keys → New key: Ed25519, name `id_gitferrum_test`, your email, no passphrase. Then Add to account… → github.com → Add key, signed in with a classic token that has `admin:public_key` (or a fine-grained one with "Git SSH keys: write"). Add it again. Then Test connection. Repeat on gitlab.com (token with `api`) and bitbucket.org (app password with Account: write). | `~/.ssh/id_gitferrum_test` (mode 600) and `.pub` exist; the list shows ED25519 256, the SHA256 fingerprint (the same one the service shows) and the comment. The key appears in the account's SSH keys with the title given. Adding it again says the key is already on an account. Test connection says "Connected as <your user>". Delete the key from the accounts and `~/.ssh` afterwards. |
+| 101 | Add to account… with a token that cannot manage keys (GitHub: only `repo`). Make a key with a passphrase and Test connection before and after `ssh-add ~/.ssh/<key>`. Make a key with a name that exists. | Without the scope: a message naming the scope needed, no crash. With a passphrase the test fails until the key is in the agent, then connects. A taken name is refused and nothing in `~/.ssh` is overwritten. |
 
 ## Network progress, cancel and timeouts
 

@@ -690,3 +690,35 @@ export interface WorkFile {
   size: number;
   stamp: string;
 }
+
+/** A key pair in ~/.ssh. */
+export interface SshKey {
+  /** File name of the private key ("id_ed25519"). */
+  name: string;
+  /** Path of the private key. */
+  path: string;
+  /** The public key line, as services want it. */
+  public_key: string;
+  kind: string;
+  bits: number;
+  /** "SHA256:…", as services show it. */
+  fingerprint: string;
+  comment: string;
+  /** False when only the .pub file is there. */
+  has_private: boolean;
+}
+
+export interface NewSshKey {
+  name: string;
+  kind: "ed25519" | "rsa";
+  comment: string;
+  /** Empty for none. */
+  passphrase: string;
+}
+
+export interface SshTest {
+  ok: boolean;
+  /** The account the service recognized, when it says. */
+  user: string | null;
+  output: string;
+}

@@ -41,7 +41,11 @@ import type { Author, RebaseProgress, MergeForecast, PendingFixup, FixupInfo, St
   LfsAction,
   BisectState,
   BisectTerm,
-  ReflogEntry, RepoSummary, FlowConfig, FlowState, FlowKind, FlowFinishResult } from "$lib/types";
+  ReflogEntry, RepoSummary, FlowConfig, FlowState, FlowKind, FlowFinishResult,
+  SshKey,
+  NewSshKey,
+  SshTest,
+} from "$lib/types";
 
 /** Arguments every network command takes besides its own. */
 function net(call: NetworkCall): { opId: string | null; credentials: NetworkCall["credentials"] } {
@@ -518,6 +522,25 @@ export async function forgeAddComment(repoPath: string, number: number, body: st
 /** The signed-in user's login on the repository's hosting service. */
 export async function forgeViewer(repoPath: string, call: NetworkCall = {}): Promise<string> {
   return invoke<string>("forge_viewer", { repoPath, credentials: creds(call) });
+}
+
+/** The SSH keys in ~/.ssh. */
+export async function sshKeys(): Promise<SshKey[]> {
+  return invoke<SshKey[]>("ssh_keys_list");
+}
+
+export async function sshKeyGenerate(key: NewSshKey): Promise<SshKey> {
+  return invoke<SshKey>("ssh_key_generate", { key });
+}
+
+/** Try a key against a service (`ssh -T git@host`). */
+export async function sshKeyTest(host: string, path: string): Promise<SshTest> {
+  return invoke<SshTest>("ssh_key_test", { host, path });
+}
+
+/** Add a public key to the signed-in account on a service. */
+export async function sshKeyUpload(host: string, title: string, publicKey: string, call: NetworkCall = {}): Promise<void> {
+  return invoke("ssh_key_upload", { host, title, publicKey, credentials: creds(call) });
 }
 
 /** Branch, sync and changes of any repository (open or not). */

@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * End-to-end tests: the real frontend (Vite, VITE_E2E=1) in Chromium, with
@@ -13,6 +15,8 @@ export const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`;
 export const FORGE_PORT = 1432;
 /** Stand-in for the Anthropic Messages API (e2e/ai.e2e.ts). */
 export const AI_PORT = 1433;
+/** Stands in for ~/.ssh (e2e/ssh-keys.e2e.ts). */
+export const SSH_DIR = join(tmpdir(), "gitferrum-e2e-ssh");
 
 export default defineConfig({
   testDir: "e2e",
@@ -53,6 +57,8 @@ export default defineConfig({
         // Claude requests go to a local mock, with a fixed key.
         GITFERRUM_AI_API: `http://127.0.0.1:${AI_PORT}`,
         GITFERRUM_AI_KEY: "test-key",
+        // SSH keys are made and listed in a scratch folder, never ~/.ssh.
+        GITFERRUM_SSH_DIR: SSH_DIR,
       },
     },
     {

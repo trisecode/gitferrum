@@ -94,7 +94,7 @@ class UIStore {
   lfsTrackOpen = $state(false);
   reflogOpen = $state(false);
   /** Tab the settings dialog opens on, then cleared. */
-  settingsTab = $state<"general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "about" | null>(null);
+  settingsTab = $state<"general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "ssh" | "about" | null>(null);
   mergeConflict = $state<{ files: string[]; repoPath: string } | null>(null);
   createTag = $state<{ commit: string; shortOid: string } | null>(null);
   /** Create-branch dialog: start point (commit oid, or "" for HEAD). */

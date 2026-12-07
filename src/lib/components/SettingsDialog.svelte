@@ -1,16 +1,17 @@
 <script lang="ts">
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { X, SlidersHorizontal, Info, GitBranch, UsersRound, Wrench, Keyboard, Sparkles } from "lucide-svelte";
+  import { X, SlidersHorizontal, Info, GitBranch, UsersRound, Wrench, Keyboard, Sparkles, KeyRound } from "lucide-svelte";
   import GeneralSettings from "./settings/GeneralSettings.svelte";
   import GitSettings from "./settings/GitSettings.svelte";
   import ToolsSettings from "./settings/ToolsSettings.svelte";
   import AiSettings from "./settings/AiSettings.svelte";
   import ShortcutsEditor from "./settings/ShortcutsEditor.svelte";
   import ProfilesEditor from "./settings/ProfilesEditor.svelte";
+  import SshKeysSettings from "./settings/SshKeysSettings.svelte";
   import AboutSettings from "./settings/AboutSettings.svelte";
 
-  type Tab = "general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "about";
+  type Tab = "general" | "git" | "tools" | "ai" | "shortcuts" | "profiles" | "ssh" | "about";
   let activeTab = $state<Tab>(uiStore.settingsTab ?? "general");
   uiStore.settingsTab = null;
 
@@ -42,6 +43,7 @@
       sections: [
         { id: "git", label: () => "Git", description: () => i18n.t.settingsDescGit, icon: GitBranch },
         { id: "profiles", label: () => i18n.t.profiles, description: () => i18n.t.settingsDescProfiles, icon: UsersRound },
+        { id: "ssh", label: () => i18n.t.sshKeys, description: () => i18n.t.settingsDescSsh, icon: KeyRound },
         { id: "tools", label: () => i18n.t.tools, description: () => i18n.t.settingsDescTools, icon: Wrench },
       ],
     },
@@ -135,6 +137,8 @@
             <ShortcutsEditor />
           {:else if activeTab === "profiles"}
             <ProfilesEditor />
+          {:else if activeTab === "ssh"}
+            <SshKeysSettings />
           {:else}
             <AboutSettings />
           {/if}
