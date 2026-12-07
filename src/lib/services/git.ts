@@ -820,3 +820,18 @@ export async function inspectPatch(repoPath: string, source: PatchSource): Promi
 export async function applyPatch(repoPath: string, source: PatchSource, asCommits: boolean): Promise<void> {
   return invoke("apply_patch", { repoPath, ...source, asCommits });
 }
+
+// ─── In-app editor ───
+
+export async function readWorkFile(repoPath: string, path: string): Promise<import("$lib/types").WorkFile> {
+  return invoke("read_work_file", { repoPath, path });
+}
+
+/** Save; with `expected`, fails with `changed-on-disk` if the file changed since it was read. Returns the new stamp. */
+export async function writeWorkFile(repoPath: string, path: string, content: string, expected: string | null): Promise<string> {
+  return invoke<string>("write_work_file", { repoPath, path, content, expected });
+}
+
+export async function listWorkFiles(repoPath: string): Promise<string[]> {
+  return invoke<string[]>("list_work_files", { repoPath });
+}

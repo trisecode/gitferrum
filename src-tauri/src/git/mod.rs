@@ -26,6 +26,7 @@ pub mod status;
 pub mod submodule;
 pub mod tools;
 pub mod undo;
+pub mod workfile;
 pub mod worktree;
 
 use crate::error::AppError;

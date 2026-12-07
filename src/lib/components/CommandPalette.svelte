@@ -9,9 +9,9 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
-  import { gitAction } from "$lib/services/git";
+  import { gitAction, listWorkFiles } from "$lib/services/git";
   import {
-    fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo,
+    fetchAction, pullAction, pushAction, undoAction, redoAction, describeUndo, openEditor,
     openAndLoadRepo, refreshRepo, refreshStashes, setGraphFilter, loadPullRequests,
   } from "$lib/services/repo-actions";
   import { EMPTY_FILTER, isFiltered } from "$lib/utils/graph-filter";
@@ -22,15 +22,17 @@
   import type { ShortcutId } from "$lib/utils/keymap";
   import { issueBranchName } from "$lib/utils/forge";
   import { applyFixupsAction } from "$lib/services/fixup";
-  import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock } from "lucide-svelte";
+  import { Search, GitBranch, Zap, FolderGit2, GitCommitVertical, Clock, FileCode } from "lucide-svelte";
 
-  type Group = "recent" | "action" | "branch" | "repo" | "commit";
+  type Group = "recent" | "action" | "branch" | "repo" | "commit" | "file";
   interface Command {
     id: string;
     label: string;
     group: Group;
     hint?: string;
     run: () => unknown;
+    /** Keeps the palette open (it switches what it lists). */
+    stay?: boolean;
   }
 
   const RECENT_KEY = "gitferrum-palette-recent";
@@ -52,6 +54,10 @@
     }
   }
   let recent = $state(loadRecent());
+  /** The repository's files, loaded when the palette opens. */
+  let files = $state<string[]>([]);
+  /** How many file matches show among the commands. */
+  const FILES_AMONG_COMMANDS = 8;
 
   async function popLatest() {
     const repo = repoStore.activeRepo;
@@ -116,6 +122,19 @@
       action("filter", t.filterGraph, () => (uiStore.filterBarOpen = true), key("filter"));
       if (isFiltered(repo.graphFilter)) action("clear-filters", t.clearFilters, () => setGraphFilter(repo, { ...EMPTY_FILTER }));
       action("only-mine", t.filterMine, () => setGraphFilter(repo, { ...repo.graphFilter, mine: !repo.graphFilter.mine }));
+      out.push({
+        id: "edit-file",
+        label: t.paletteEditFile,
+        group: "action",
+        hint: key("openFile"),
+        stay: true,
+        run: () => {
+          uiStore.paletteFiles = true;
+          query = "";
+          tick().then(() => input?.focus());
+        },
+      });
+      action("new-file", t.newFile, () => (uiStore.newFileOpen = true));
       action("changes", t.paletteShowChanges, () => (uiStore.changesPanelOpen = true), key("showChanges"));
       action("terminal", t.paletteToggleTerminal, () => (uiStore.terminalOpen = !uiStore.terminalOpen), key("toggleTerminal"));
       action("external-terminal", t.openExternalTerminal, () => openRepoInTerminal());
@@ -197,9 +216,14 @@
     return out;
   });
 
+  let fileCommands = $derived(
+    files.map((f): Command => ({ id: `file:${f}`, label: f, group: "file", run: () => openEditor(f) })),
+  );
+
   let results = $derived.by(() => {
+    if (uiStore.paletteFiles) return fuzzyFilter(fileCommands, query, (c) => c.label).slice(0, 200);
     const matched = fuzzyFilter(commands, query, (c) => c.label);
-    if (query.trim()) return matched;
+    if (query.trim()) return [...matched, ...fuzzyFilter(fileCommands, query, (c) => c.label).slice(0, FILES_AMONG_COMMANDS)];
     // Empty query: recently used first, then everything else.
     const byId = new Map(commands.map((c) => [c.id, c]));
     const rec = recent
@@ -219,15 +243,27 @@
     if (uiStore.paletteOpen) {
       query = "";
       recent = loadRecent();
+      files = [];
+      const repo = repoStore.activeRepo;
+      if (repo) {
+        listWorkFiles(repo.repoPath)
+          .then((f) => (files = f))
+          .catch(() => {});
+      }
       tick().then(() => input?.focus());
     }
   });
 
   function close() {
     uiStore.paletteOpen = false;
+    uiStore.paletteFiles = false;
   }
 
   function run(c: Command) {
+    if (c.stay) {
+      c.run();
+      return;
+    }
     close();
     recent = [c.id, ...recent.filter((id) => id !== c.id)].slice(0, MAX_RECENT);
     localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
@@ -265,8 +301,9 @@
       branch: i18n.t.branches,
       repo: i18n.t.paletteRepositories,
       commit: i18n.t.paletteCommits,
+      file: i18n.t.paletteFiles,
     })[g];
-  const groupIcon = { recent: Clock, action: Zap, branch: GitBranch, repo: FolderGit2, commit: GitCommitVertical };
+  const groupIcon = { recent: Clock, action: Zap, branch: GitBranch, repo: FolderGit2, commit: GitCommitVertical, file: FileCode };
 
   /** Label split into plain and matched parts. */
   function parts(label: string, indices: number[]): { text: string; hit: boolean }[] {
@@ -299,7 +336,7 @@
           bind:this={input}
           bind:value={query}
           onkeydown={onKeydown}
-          placeholder={i18n.t.palettePlaceholder}
+          placeholder={uiStore.paletteFiles ? i18n.t.paletteFilesPlaceholder : i18n.t.palettePlaceholder}
           role="combobox"
           aria-expanded="true"
           aria-controls="palette-list"

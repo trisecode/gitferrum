@@ -5,11 +5,11 @@
   import { toastStore } from "$lib/stores/toast.svelte";
   import { gitAction, getStatus, getFileDiff, amendCommit } from "$lib/services/git";
   import type { ChangeKind } from "$lib/types";
-  import { refreshRepo, openConflictEditor, openFileView, ignoreAction } from "$lib/services/repo-actions";
+  import { refreshRepo, openConflictEditor, openFileView, ignoreAction, openEditor } from "$lib/services/repo-actions";
   import { ignoreChoices } from "$lib/utils/ignore";
   import { openFileInEditor, revealInFileManager, revealLabel } from "$lib/services/tools";
   import InputDialog from "./InputDialog.svelte";
-  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive, EyeOff, SquarePen, FolderSearch } from "lucide-svelte";
+  import { FilePlus, FileEdit, FileX, FileWarning, Check, X, ChevronDown, ChevronRight, PanelRightClose, Trash2, History, ScanEye, Lock, Sparkles, SearchCheck, CircleCheck, Archive, EyeOff, SquarePen, FolderSearch, FileCode, FilePlus2 } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
   import ContextMenu from "./ContextMenu.svelte";
@@ -376,6 +376,15 @@
       {/if}
     </span>
     <div class="flex-1"></div>
+    <button
+      data-new-file
+      onclick={() => (uiStore.newFileOpen = true)}
+      title={i18n.t.newFileTitle}
+      aria-label={i18n.t.newFileTitle}
+      class="rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+    >
+      <FilePlus2 size={14} />
+    </button>
     {#if staged.length + unstaged.length + untracked.length > 0}
       <button
         data-stash-open
@@ -564,6 +573,7 @@
   {#if discardMenu}
     <ContextMenu x={discardMenu.x} y={discardMenu.y} onclose={closeDiscardMenu}>
       {@const menuPath = discardMenu.path}
+      <ContextMenuItem label={i18n.t.editFile} icon={FileCode} onclick={() => (openEditor(menuPath), closeDiscardMenu())} />
       <ContextMenuItem label={i18n.t.openInEditor} icon={SquarePen} onclick={() => (openFileInEditor(menuPath), closeDiscardMenu())} />
       <ContextMenuItem label={revealLabel()} icon={FolderSearch} onclick={() => (revealInFileManager(menuPath), closeDiscardMenu())} />
       <div class="my-1 border-t border-border"></div>

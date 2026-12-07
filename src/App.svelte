@@ -86,7 +86,10 @@
 
   /** What each configurable shortcut does; false = not available now. */
   const actions: Record<ShortcutId, () => unknown | false> = {
-    palette: () => (uiStore.paletteOpen = !uiStore.paletteOpen),
+    palette: () => {
+      uiStore.paletteFiles = false;
+      uiStore.paletteOpen = !uiStore.paletteOpen;
+    },
     openRepo: () => openRepository(),
     commit: () => repoStore.isRepoOpen && (uiStore.commitDialogOpen = true),
     search: () => repoStore.isRepoOpen && uiStore.openSearch(),
@@ -105,11 +108,19 @@
     },
     filter: () => repoStore.isRepoOpen && (uiStore.filterBarOpen = !uiStore.filterBarOpen),
     settings: () => (uiStore.settingsOpen = true),
+    openFile: () => {
+      if (!repoStore.isRepoOpen) return false;
+      uiStore.paletteFiles = true;
+      uiStore.paletteOpen = true;
+    },
   };
 
   // Global keyboard shortcuts (configurable in Settings → Shortcuts)
   async function handleKeydown(e: KeyboardEvent) {
     if (shortcutsStore.recording) return;
+    // The editor already handled it (its own search, undo, Escape...). The path,
+    // not the target: closing the search panel removes the field that got the key.
+    if (e.defaultPrevented && e.composedPath().some((n) => n instanceof HTMLElement && n.classList.contains("cm-editor"))) return;
     const combo = comboFromEvent(e);
     const id = combo ? shortcutsStore.match(combo) : null;
     if (id && combo) {

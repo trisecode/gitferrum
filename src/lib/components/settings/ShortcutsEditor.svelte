@@ -25,6 +25,7 @@
       showChanges: t.paletteShowChanges,
       filter: t.filterGraph,
       settings: t.settings,
+      openFile: t.scOpenFile,
     };
     return names[id];
   }

@@ -148,3 +148,27 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ai-working, .ai-working::after, .ai-sparkle { animation: none; }
 }
+
+/* Syntax colors in the file editor (CodeMirror's tok-* classes), both themes. */
+.cm-editor .tok-keyword, .cm-editor .tok-operatorKeyword { color: #c678dd; }
+.cm-editor .tok-string, .cm-editor .tok-string2 { color: #98c379; }
+.cm-editor .tok-number, .cm-editor .tok-bool, .cm-editor .tok-atom { color: #d19a66; }
+.cm-editor .tok-comment { color: var(--color-text-muted); font-style: italic; }
+.cm-editor .tok-variableName.tok-definition, .cm-editor .tok-function { color: #61afef; }
+.cm-editor .tok-typeName, .cm-editor .tok-className, .cm-editor .tok-namespace { color: #e5c07b; }
+.cm-editor .tok-propertyName { color: #e06c75; }
+.cm-editor .tok-tagName { color: #e06c75; }
+.cm-editor .tok-attributeName { color: #d19a66; }
+.cm-editor .tok-meta, .cm-editor .tok-punctuation { color: var(--color-text-secondary); }
+.cm-editor .tok-heading { color: #e06c75; font-weight: 600; }
+.cm-editor .tok-link, .cm-editor .tok-url { color: #61afef; text-decoration: underline; }
+.cm-editor .tok-emphasis { font-style: italic; }
+.cm-editor .tok-strong { font-weight: 600; }
+.cm-editor .tok-invalid { color: var(--color-diff-remove); }
+:root[data-theme="light"] .cm-editor .tok-keyword, :root[data-theme="light"] .cm-editor .tok-operatorKeyword { color: #a626a4; }
+:root[data-theme="light"] .cm-editor .tok-string, :root[data-theme="light"] .cm-editor .tok-string2 { color: #50a14f; }
+:root[data-theme="light"] .cm-editor .tok-number, :root[data-theme="light"] .cm-editor .tok-bool, :root[data-theme="light"] .cm-editor .tok-atom { color: #986801; }
+:root[data-theme="light"] .cm-editor .tok-variableName.tok-definition, :root[data-theme="light"] .cm-editor .tok-function, :root[data-theme="light"] .cm-editor .tok-link { color: #4078f2; }
+:root[data-theme="light"] .cm-editor .tok-typeName, :root[data-theme="light"] .cm-editor .tok-className, :root[data-theme="light"] .cm-editor .tok-namespace { color: #c18401; }
+:root[data-theme="light"] .cm-editor .tok-propertyName, :root[data-theme="light"] .cm-editor .tok-tagName, :root[data-theme="light"] .cm-editor .tok-heading { color: #e45649; }
+:root[data-theme="light"] .cm-editor .tok-attributeName { color: #986801; }

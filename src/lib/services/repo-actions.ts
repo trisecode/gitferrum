@@ -5,7 +5,7 @@ import { openRepo, cloneRepo, initRepo, ignorePaths, rebaseProgress, pendingFixu
 import { withNetwork, CANCELLED, errorMessage, parseGitError } from "$lib/services/network";
 import { networkStore } from "$lib/stores/network.svelte";
 import { pruneFilter, saveFilter, fullRefName } from "$lib/utils/graph-filter";
-import type { StashEntry, GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
+import type { ChangeKind, StashEntry, GraphFilter, FileView, HunkAction, NetworkCall, PullRequest, PullResult, UndoStep } from "$lib/types";
 import { uiStore, MIN_RIGHT_WIDTH } from "$lib/stores/ui.svelte";
 import { ciTargets } from "$lib/utils/forge";
 
@@ -471,6 +471,38 @@ export function openFileView(view: FileView): void {
   repo.conflictPath = null;
   uiStore.openDetailPane();
   widenDetailPane(0.55);
+}
+
+/** Open a working-copy file in the in-app editor. */
+export function openEditor(path: string): void {
+  openFileView({ mode: "edit", path, rev: null });
+}
+
+/** Show the working-copy changes of `path` (unstaged first, else untracked, else staged). */
+export async function openWorkingDiff(path: string): Promise<void> {
+  const repo = repoStore.activeRepo;
+  const status = repo?.status;
+  if (!repo || !status) return;
+  const unstaged = status.unstaged.find((f) => f.path === path);
+  const staged = status.staged.find((f) => f.path === path);
+  const kind: ChangeKind | null = unstaged ? "unstaged" : status.untracked.includes(path) ? "untracked" : staged ? "staged" : null;
+  if (!kind) {
+    toastStore.show(i18n.t.noChangesInFile);
+    return;
+  }
+  const oldPath = (kind === "staged" ? staged : unstaged)?.old_path ?? null;
+  try {
+    repo.diff = await getFileDiff(repo.repoPath, path, kind, oldPath, uiStore.ignoreWhitespace);
+    repo.diffContext = { kind, path, oldPath };
+    repo.fileView = null;
+    repo.conflictPath = null;
+    repo.selectedCommit = null;
+    repo.prView = null;
+    repo.stashView = null;
+    uiStore.openDetailPane();
+  } catch (e) {
+    toastStore.error(errorMessage(e));
+  }
 }
 
 // ─── Hosting services: pull requests, issues, CI ───

@@ -3,7 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { resetToCommit, deleteBranch, deleteRemoteBranch, gitAction, getStatus, rebaseOnto } from "$lib/services/git";
-  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction, undoAction, describeUndo, stashToBranch } from "$lib/services/repo-actions";
+  import { executePush, refreshRepo, handleOperationResult, remoteUpdate, pullAction, undoAction, describeUndo, stashToBranch, openEditor } from "$lib/services/repo-actions";
   import { networkStore } from "$lib/stores/network.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
   import Sidebar from "./sidebar/Sidebar.svelte";
@@ -241,6 +241,19 @@
 
 {#if uiStore.fixupDialog && repoStore.activeRepo}
   <FixupDialog />
+{/if}
+
+{#if uiStore.newFileOpen && repoStore.activeRepo}
+  <InputDialog
+    title={i18n.t.newFileTitle}
+    submitLabel={i18n.t.newFileCreate}
+    fields={[{ id: "path", label: i18n.t.newFilePath, value: "", hint: i18n.t.newFileHint, required: true, mono: true }]}
+    onsubmit={async (v) => {
+      openEditor(v.path.replace(/^\/+/, ""));
+      return true;
+    }}
+    oncancel={() => (uiStore.newFileOpen = false)}
+  />
 {/if}
 
 {#if uiStore.hookFailure}

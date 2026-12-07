@@ -49,6 +49,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Command Palette** - `Cmd+K` to run any action, check out a branch, switch repository or jump to a commit by SHA
 - **Multi-Repository** - Open, switch between, and close multiple repos from the sidebar
 - **Changes Panel** - View staged, modified, and untracked files with one-click staging and inline commit
+- **File Editor** - Edit a file without leaving the app: from a changed file's menu, the ✎ in its diff, "Edit file…" in the palette or Cmd/Ctrl+P, or create a new one (+ in Changes). Syntax colors for many languages, search and replace (Cmd/Ctrl+F), save with Cmd/Ctrl+S keeping the file's line endings. It will not overwrite a file that changed on disk unless you say so, and unsaved edits survive closing the pane
 - **Discard Changes** - Discard individual file changes via right-click context menu or discard all unstaged/untracked changes at once, with confirmation dialog
 - **Ignore Files** - Right-click a new file to add it, its extension, its folder or a pattern of your own to `.gitignore`; or stop tracking a committed file and ignore it (it stays on disk)
 - **Open in Editor / Show in Finder** - Right-click a changed file or a file of a commit to open it in your editor (Settings → Tools) or show it in Finder / Explorer

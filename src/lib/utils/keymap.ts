@@ -20,6 +20,7 @@ export const SHORTCUT_IDS = [
   "showChanges",
   "filter",
   "settings",
+  "openFile",
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUT_IDS)[number];
@@ -41,6 +42,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   showChanges: "Mod+Shift+C",
   filter: "Mod+Shift+G",
   settings: "Mod+,",
+  openFile: "Mod+P",
 };
 
 export const isMac = (): boolean =>

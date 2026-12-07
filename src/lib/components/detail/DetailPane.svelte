@@ -10,6 +10,7 @@
   import PullRequestView from "./PullRequestView.svelte";
   import CompareView from "./CompareView.svelte";
   import StashView from "./StashView.svelte";
+  import FileEditor from "../editor/FileEditor.svelte";
   import { X, ArrowLeft } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
 
@@ -46,7 +47,7 @@
       {repoStore.activeRepo?.conflictPath
         ? i18n.t.resolveConflict
         : repoStore.activeRepo?.fileView
-          ? repoStore.activeRepo.fileView.mode === "blame" ? i18n.t.blame : i18n.t.fileHistory
+          ? repoStore.activeRepo.fileView.mode === "blame" ? i18n.t.blame : repoStore.activeRepo.fileView.mode === "edit" ? i18n.t.editFile : i18n.t.fileHistory
           : repoStore.activeRepo?.prView
             ? repoStore.activeRepo.forge?.kind === "gitlab" ? i18n.t.mergeRequests : i18n.t.pullRequests
             : comparing
@@ -78,7 +79,11 @@
   {#if repoStore.activeRepo?.fileView && !repoStore.activeRepo.conflictPath}
     {@const view = repoStore.activeRepo.fileView}
     <div class="min-h-0 flex-1">
-      {#if view.mode === "blame"}
+      {#if view.mode === "edit"}
+        {#key `${repoStore.activeRepo.repoPath}\0${view.path}`}
+          <FileEditor path={view.path} />
+        {/key}
+      {:else if view.mode === "blame"}
         <BlameView path={view.path} rev={view.rev} />
       {:else}
         <FileHistoryView path={view.path} />

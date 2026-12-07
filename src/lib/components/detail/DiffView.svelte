@@ -17,13 +17,13 @@
     type DiffSource,
     type Range,
   } from "$lib/utils/diff-view";
-  import { reloadDiff } from "$lib/services/repo-actions";
+  import { reloadDiff, openEditor } from "$lib/services/repo-actions";
   import { canOpenDiffTool, openInDiffTool } from "$lib/services/tools";
   import ImageDiff from "./ImageDiff.svelte";
   import { themeStore } from "$lib/stores/theme.svelte";
   import { highlightFile, type HighlightedFile, type Token } from "$lib/utils/highlight";
   import ConfirmDialog from "../ConfirmDialog.svelte";
-  import { Plus, Minus, Trash2, X, SquareArrowOutUpRight } from "lucide-svelte";
+  import { Plus, Minus, Trash2, X, SquareArrowOutUpRight, FileCode } from "lucide-svelte";
 
   let {
     files,
@@ -263,6 +263,15 @@
       <div class="mb-4">
         <div class="mb-1 flex items-center gap-2 rounded-t bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">
           <span class="min-w-0 flex-1 truncate">{#if file.old_path}<span class="text-text-muted">{file.old_path} → </span>{/if}{file.path}</span>
+          {#if context && file.status !== "deleted"}
+            <button
+              onclick={() => openEditor(file.path)}
+              data-diff-edit
+              title={i18n.t.editFile}
+              aria-label={i18n.t.editFile}
+              class="shrink-0 rounded p-0.5 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+            ><FileCode size={11} /></button>
+          {/if}
           {#if canOpenDiffTool(source)}
             <button
               onclick={() => openInDiffTool(file, source!)}

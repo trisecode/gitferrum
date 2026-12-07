@@ -84,6 +84,9 @@ class UIStore {
   fixupDialog = $state<{ oid: string; shortOid: string; subject: string } | null>(null);
   /** A commit a Git hook refused: what it printed, and how to retry without hooks. */
   hookFailure = $state<{ output: string; amend: boolean; skip: () => Promise<void> } | null>(null);
+  /** The palette lists only the repository's files, to edit one. */
+  paletteFiles = $state(false);
+  newFileOpen = $state(false);
   addSubmoduleOpen = $state(false);
   lfsTrackOpen = $state(false);
   reflogOpen = $state(false);

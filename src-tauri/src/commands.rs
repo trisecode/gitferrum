@@ -1665,3 +1665,36 @@ pub async fn apply_patch(
     })
     .await
 }
+
+// ─── In-app editor ───
+
+#[tauri::command]
+pub async fn read_work_file(
+    repo_path: String,
+    path: String,
+) -> Result<crate::git::workfile::WorkFile, AppError> {
+    blocking(move || crate::git::workfile::read(&PathBuf::from(repo_path), &path)).await
+}
+
+#[tauri::command]
+pub async fn write_work_file(
+    repo_path: String,
+    path: String,
+    content: String,
+    expected: Option<String>,
+) -> Result<String, AppError> {
+    blocking(move || {
+        crate::git::workfile::write(
+            &PathBuf::from(repo_path),
+            &path,
+            &content,
+            expected.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_work_files(repo_path: String) -> Result<Vec<String>, AppError> {
+    blocking(move || crate::git::workfile::list(&PathBuf::from(repo_path))).await
+}

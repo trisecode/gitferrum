@@ -362,7 +362,7 @@ export interface BlameResult {
 
 /** A file view in the detail pane. `rev` null means the working tree / HEAD. */
 export interface FileView {
-  mode: "history" | "blame";
+  mode: "history" | "blame" | "edit";
   path: string;
   rev: string | null;
 }
@@ -638,4 +638,14 @@ export interface PatchInfo {
   applies: boolean;
   /** Why it does not, as git says it. */
   problem: string | null;
+}
+
+/** A working-copy file as the in-app editor reads it. */
+export interface WorkFile {
+  content: string | null;
+  exists: boolean;
+  binary: boolean;
+  too_large: boolean;
+  size: number;
+  stamp: string;
 }
