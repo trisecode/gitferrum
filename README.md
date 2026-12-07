@@ -47,7 +47,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Patches** - Copy or save any commit, or a selection of them, as a patch (`git format-patch`); apply a patch file or pasted diff as commits (keeping messages and authors, all or nothing) or to the working copy, after seeing its commits, files and whether it applies cleanly
 - **Graph Filters** - Hide branches or show only some, and fade commits by author ("only mine") or date range; remembered per repository
 - **Command Palette** - `Cmd+K` to run any action, check out a branch, switch repository or jump to a commit by SHA
-- **Workspaces & Launchpad** - Group repositories into named workspaces (open all of one from the welcome screen), and see them at a glance with `Cmd/Ctrl+Shift+K`: each one's branch, how far ahead or behind, what is changed; their open pull requests across GitHub, GitLab and Bitbucket, those waiting on your review first, then yours; and their issues, those assigned to you first. A pull request opens for review in its repository
+- **Workspaces & Launchpad** - Group repositories into named workspaces (open all of one from the welcome screen), and see them at a glance with `Cmd/Ctrl+Shift+K`: each one's branch, how far ahead or behind, what is changed; their open pull requests across GitHub, GitLab, Bitbucket and Azure DevOps, those waiting on your review first, then yours; and their issues, those assigned to you first. A pull request opens for review in its repository
 - **Jira, Linear & Azure DevOps** - Connect your accounts in Settings → Integrations (the token is kept in the system keychain) and your open assigned issues and work items show in the Launchpad next to the GitHub / GitLab / Bitbucket ones, each with a button to create a branch for it (named after the issue, with Git Flow's feature prefix when set up; Linear's own suggested name when it has one)
 - **SSH Keys** - See the keys in `~/.ssh`, make a new one (Ed25519 or RSA 4096, with an optional passphrase), copy its public key, add it to your GitHub, GitLab or Bitbucket account in one click, and test the connection (Settings → SSH keys)
 - **Multi-Repository** - Open, switch between, and close multiple repos from the sidebar
@@ -82,7 +82,7 @@ GitFerrum is a native desktop Git client designed as a fast, minimal alternative
 - **Git LFS** - Tracked patterns and files (with ones not downloaded yet), track / untrack patterns, download LFS content
 - **Bisect** - Start from the graph (a good commit, HEAD bad), mark good / bad / skip from a banner, good and bad commits labelled in the graph, the first bad commit highlighted
 - **Reflog** - Every position of HEAD or a branch, with lost commits flagged; recover one by creating a branch or checking it out
-- **Pull Requests & Issues** - GitHub, GitLab (also self-hosted) and Bitbucket: list, create and check out pull / merge requests (forks too), review them in the app (description, files, checks, reviews, comments) and approve, request changes or comment; open issues with one-click "branch for this issue"
+- **Pull Requests & Issues** - GitHub, GitLab (also self-hosted), Bitbucket and Azure DevOps (pull requests, commit statuses and votes; its work items come through Integrations): list, create and check out pull / merge requests (forks too), review them in the app (description, files, checks, reviews, comments) and approve, request changes or comment; open issues with one-click "branch for this issue"
 - **CI Status** - Build / pipeline status as a badge on pull requests and on commits in the graph, with every check (and its link) in the commit details
 - **Identity Profiles** - Saved identities (name, e-mail, signing key, SSH key) applied per repository or globally from the status bar; the app suggests a profile when a repository's remote matches its patterns
 - **Auto Updates** - Automatic update checking on startup with in-app download and install
@@ -192,7 +192,7 @@ gitferrum/
 │       │   ├── remote.rs         # Add, rename, edit and remove remotes
 │       │   ├── undo.rs           # Reflog-based undo / redo
 │       │   ├── history.rs        # File history (follows renames) and blame
-│       │   └── forge/            # GitHub / GitLab / Bitbucket: PRs, CI, reviews, issues
+│       │   └── forge/            # GitHub / GitLab / Bitbucket / Azure DevOps: PRs, CI, reviews, issues
 │       ├── state.rs              # Multi-repo state management
 │       ├── watcher.rs            # File system watcher
 │       ├── e2e.rs                # HTTP bridge for end-to-end tests (feature "e2e")

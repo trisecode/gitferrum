@@ -1,7 +1,7 @@
 import type { CheckState, CommitNode, ForgeKind, Issue, PullRequest } from "$lib/types";
 
 export function forgeName(kind: ForgeKind): string {
-  return kind === "github" ? "GitHub" : kind === "gitlab" ? "GitLab" : "Bitbucket";
+  return { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure: "Azure DevOps" }[kind];
 }
 
 /** Lower case, ASCII, words joined by "-", at most `max` characters. */

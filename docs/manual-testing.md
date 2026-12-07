@@ -38,7 +38,7 @@ the smallest scopes that work; revoke the tokens afterwards.
 | 13 | Fetch with the network off (Wi-Fi disabled). | A "could not reach the server" error, not a hang. |
 | 14 | Push, pull with each pull mode (merge, rebase, ff-only) on a branch that is behind and ahead. | Each mode does what Settings describes; ff-only explains why it refuses. |
 
-## Pull requests, CI and issues (GitHub, GitLab, Bitbucket)
+## Pull requests, CI and issues (GitHub, GitLab, Bitbucket, Azure DevOps)
 
 The e2e suite runs these against a local mock of the APIs; these need the real services.
 
@@ -133,6 +133,8 @@ The e2e suite covers word diff, ignore whitespace, image diff, tools defined in 
 | 102 | Settings → Integrations → Jira: your site, Atlassian email and an API token (id.atlassian.com → Security → API tokens). Try a wrong token first. Open the Launchpad → Issues; press the branch button on an issue, in a repository with and without Git Flow set up. | The wrong token is refused with a clear message, the right one connects showing your name. Your open issues assigned to you appear in a "Jira · site" group with key, type, status; clicking opens it in the browser. The branch dialog suggests `web-7-title` (`feature/web-7-title` with Git Flow). The token is in the keychain (Keychain Access: host = your site), not in the app's settings. |
 | 103 | Same with Linear (personal API key) and Azure DevOps (organization + a PAT with Work Items: Read). | Linear lists your issues that are not done or canceled, and its branch button uses Linear's own branch name. Azure DevOps lists your work items that are not closed/done/removed, by type, linking to the work item page. |
 | 104 | Revoke a connected token on the service, then refresh the Launchpad. Disconnect it in Settings. Restart the app. | A yellow note says the service no longer accepts the token, with Reconnect (opens Integrations). After Disconnect the group is gone, the keychain entry is removed, and after a restart only the still-connected accounts are listed. |
+| 105 | Open a repository cloned from Azure DevOps over HTTPS (`https://dev.azure.com/org/project/_git/repo`, a project name with a space if you have one). With Git Credential Manager already signed in, then again with no saved credentials (sign in with any user name and a PAT with Code: Read & Write). Also with an SSH remote (`git@ssh.dev.azure.com:v3/org/project/repo`). | The sidebar lists the active pull requests; the Launchpad puts the ones where you are a reviewer who has not voted under "Review requested" and yours under "Yours". A commit with a pipeline status shows its CI state. Without credentials the sign-in dialog appears and the PAT works. |
+| 106 | Open an Azure DevOps pull request in the app; Approve with a comment; on another, Request changes; add a comment. Create a pull request from a pushed branch. Check out a pull request from a fork if you have one. | Files (added / edited / deleted, without line counts), reviewers' votes and comments with file:line show. On Azure DevOps your vote is "Approved" / "Waiting for author" and the comment is a new thread. The new pull request appears on Azure DevOps with the title, description and draft state given. The fork's branch is checked out as `pr/<id>`. |
 | 70 | Cmd-click two commits → Compare; right-click an old commit → Compare with HEAD. | The diff from the older to the newer (Direct), and its commits in between. |
 
 ## AI and performance

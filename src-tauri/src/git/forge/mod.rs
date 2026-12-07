@@ -1,4 +1,5 @@
-//! Hosting services ("forges"): GitHub, GitLab and Bitbucket Cloud.
+//! Hosting services ("forges"): GitHub, GitLab, Bitbucket Cloud and Azure
+//! DevOps.
 //!
 //! One set of operations — pull / merge requests, CI status, reviews,
 //! comments, issues — with a module per service mapping its REST API onto
@@ -10,6 +11,7 @@
 //! "auth-required" and the app asks; with `remember` the credentials are
 //! handed to the store.
 
+mod azure;
 mod bitbucket;
 mod github;
 mod gitlab;
@@ -28,6 +30,7 @@ pub enum ForgeKind {
     Github,
     Gitlab,
     Bitbucket,
+    Azure,
 }
 
 /// A repository on a hosting service, found from a remote URL.
@@ -35,7 +38,8 @@ pub enum ForgeKind {
 pub struct ForgeRepo {
     pub kind: ForgeKind,
     pub host: String,
-    /// Owner, group path (GitLab subgroups: "a/b") or workspace.
+    /// Owner, group path (GitLab subgroups: "a/b"), workspace, or
+    /// "organization/project" (Azure DevOps).
     pub owner: String,
     pub name: String,
     /// Local remote that points at it.
@@ -84,14 +88,78 @@ pub fn kind_of(host: &str) -> Option<ForgeKind> {
         "github.com" => Some(ForgeKind::Github),
         "bitbucket.org" => Some(ForgeKind::Bitbucket),
         "gitlab.com" => Some(ForgeKind::Gitlab),
+        "dev.azure.com" | "ssh.dev.azure.com" => Some(ForgeKind::Azure),
+        h if h.ends_with(".visualstudio.com") => Some(ForgeKind::Azure),
         h if h.split('.').any(|label| label == "gitlab") => Some(ForgeKind::Gitlab),
         _ => None,
     }
 }
 
+/// "%20" and the like in a URL path segment.
+fn decode(segment: &str) -> String {
+    let b = segment.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+/// (organization, project, repository) of an Azure DevOps remote:
+/// https://dev.azure.com/org/project/_git/repo,
+/// git@ssh.dev.azure.com:v3/org/project/repo,
+/// https://org.visualstudio.com[/DefaultCollection]/project/_git/repo,
+/// org@vs-ssh.visualstudio.com:v3/org/project/repo.
+fn azure_parts(host: &str, path: &str) -> Option<(String, String, String)> {
+    let parts: Vec<String> = path.split('/').map(decode).collect();
+    let p: Vec<&str> = parts.iter().map(String::as_str).collect();
+    match p.as_slice() {
+        ["v3", org, project, repo] => {
+            Some((org.to_string(), project.to_string(), repo.to_string()))
+        }
+        [org, project, "_git", repo] if host == "dev.azure.com" => {
+            Some((org.to_string(), project.to_string(), repo.to_string()))
+        }
+        [.., project, "_git", repo] if host.ends_with(".visualstudio.com") => {
+            let org = host.strip_suffix(".visualstudio.com")?;
+            Some((org.to_string(), project.to_string(), repo.to_string()))
+        }
+        _ => None,
+    }
+}
+
+fn parse_azure(host: &str, path: &str, remote: &str) -> Option<ForgeRepo> {
+    let (org, project, name) = azure_parts(host, path)?;
+    let root = format!("https://dev.azure.com/{org}");
+    let enc = |s: &str| s.replace('%', "%25").replace(' ', "%20");
+    Some(ForgeRepo {
+        kind: ForgeKind::Azure,
+        host: "dev.azure.com".into(),
+        web_url: format!("{root}/{}/_git/{}", enc(&project), enc(&name)),
+        owner: format!("{org}/{project}"),
+        name,
+        remote: remote.to_string(),
+        api: api_override().unwrap_or(root),
+    })
+}
+
 pub fn parse_remote(url: &str, remote: &str) -> Option<ForgeRepo> {
     let (host, path) = split_remote_url(url)?;
-    let kind = kind_of(&host)?;
+    let kind = kind_of(&host)
+        .or_else(|| (host == "vs-ssh.visualstudio.com").then_some(ForgeKind::Azure))?;
+    if kind == ForgeKind::Azure {
+        return parse_azure(&host, &path, remote);
+    }
     let (owner, name) = path.rsplit_once('/')?;
     // GitHub and Bitbucket paths are exactly owner/name.
     if kind != ForgeKind::Gitlab && owner.contains('/') {
@@ -101,6 +169,7 @@ pub fn parse_remote(url: &str, remote: &str) -> Option<ForgeRepo> {
         ForgeKind::Github => "https://api.github.com".to_string(),
         ForgeKind::Gitlab => format!("https://{host}/api/v4"),
         ForgeKind::Bitbucket => "https://api.bitbucket.org/2.0".to_string(),
+        ForgeKind::Azure => return None,
     };
     Some(ForgeRepo {
         kind,
@@ -167,7 +236,20 @@ pub(crate) fn credential(action: &str, input: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).to_string())
 }
 
-fn stored_credentials(host: &str) -> Option<Credentials> {
+/// What the credential store is asked: the host, and for Azure DevOps the
+/// organization as path (git drops it unless credential.useHttpPath is set,
+/// which Git Credential Manager does for dev.azure.com).
+fn credential_target(repo: &ForgeRepo) -> String {
+    let mut s = format!("protocol=https\nhost={}\n", repo.host);
+    if repo.kind == ForgeKind::Azure {
+        if let Some((org, _)) = repo.owner.split_once('/') {
+            s.push_str(&format!("path={org}\n"));
+        }
+    }
+    s
+}
+
+fn stored_credentials(repo: &ForgeRepo) -> Option<Credentials> {
     #[cfg(feature = "e2e")]
     if let Ok(token) = std::env::var("GITFERRUM_FORGE_TOKEN") {
         return Some(Credentials {
@@ -176,7 +258,7 @@ fn stored_credentials(host: &str) -> Option<Credentials> {
             remember: false,
         });
     }
-    let out = credential("fill", &format!("protocol=https\nhost={host}\n\n"))?;
+    let out = credential("fill", &format!("{}\n", credential_target(repo)))?;
     let field = |k: &str| {
         out.lines()
             .find_map(|l| l.strip_prefix(k))
@@ -191,10 +273,12 @@ fn stored_credentials(host: &str) -> Option<Credentials> {
     })
 }
 
-fn remember(host: &str, creds: &Credentials) {
+fn remember(repo: &ForgeRepo, creds: &Credentials) {
     let input = format!(
-        "protocol=https\nhost={host}\nusername={}\npassword={}\n\n",
-        creds.username, creds.password
+        "{}username={}\npassword={}\n\n",
+        credential_target(repo),
+        creds.username,
+        creds.password
     );
     let _ = credential("approve", &input);
 }
@@ -206,9 +290,18 @@ enum Auth {
 }
 
 /// Bitbucket app passwords go with the account name (Basic); tokens, and
-/// GitHub / GitLab personal access tokens, as Bearer.
+/// GitHub / GitLab personal access tokens, as Bearer. Azure DevOps takes a
+/// personal access token as a Basic password, and an OAuth token (what Git
+/// Credential Manager may keep, a JWT) as Bearer.
 fn auth_for(kind: ForgeKind, creds: &Credentials) -> Auth {
     let user = creds.username.trim();
+    if kind == ForgeKind::Azure {
+        return if creds.password.starts_with("eyJ") {
+            Auth::Bearer(creds.password.clone())
+        } else {
+            Auth::Basic(user.to_string(), creds.password.clone())
+        };
+    }
     if kind == ForgeKind::Bitbucket && !user.is_empty() && user != "x-token-auth" {
         Auth::Basic(user.to_string(), creds.password.clone())
     } else {
@@ -221,6 +314,7 @@ fn service_name(kind: ForgeKind) -> &'static str {
         ForgeKind::Github => "GitHub",
         ForgeKind::Gitlab => "GitLab",
         ForgeKind::Bitbucket => "Bitbucket",
+        ForgeKind::Azure => "Azure DevOps",
     }
 }
 
@@ -238,7 +332,7 @@ impl Api {
         let remember = creds.as_ref().is_some_and(|c| c.remember);
         let creds = match creds {
             Some(c) => c,
-            None => stored_credentials(&repo.host).ok_or_else(|| AppError::Network {
+            None => stored_credentials(&repo).ok_or_else(|| AppError::Network {
                 code: "auth-required",
                 detail: format!(
                     "No {} token found for https://{}",
@@ -264,6 +358,14 @@ impl Api {
         body: serde_json::Value,
     ) -> Result<serde_json::Value, AppError> {
         self.send(reqwest::Method::POST, path, Some(body)).await
+    }
+
+    pub async fn put(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, AppError> {
+        self.send(reqwest::Method::PUT, path, Some(body)).await
     }
 
     /// Like `get`, but a 404 is `None` (a feature turned off, e.g. issues).
@@ -321,7 +423,7 @@ impl Api {
             )));
         }
         if self.remember {
-            remember(&self.repo.host, &self.creds);
+            remember(&self.repo, &self.creds);
         }
         Ok(value)
     }
@@ -512,6 +614,7 @@ pub async fn pull_requests(
         ForgeKind::Github => github::pull_requests(&api).await,
         ForgeKind::Gitlab => gitlab::pull_requests(&api).await,
         ForgeKind::Bitbucket => bitbucket::pull_requests(&api).await,
+        ForgeKind::Azure => azure::pull_requests(&api).await,
     }
 }
 
@@ -521,6 +624,7 @@ pub async fn default_branch(repo: &Path, creds: Option<Credentials>) -> Result<S
         ForgeKind::Github => github::default_branch(&api).await,
         ForgeKind::Gitlab => gitlab::default_branch(&api).await,
         ForgeKind::Bitbucket => bitbucket::default_branch(&api).await,
+        ForgeKind::Azure => azure::default_branch(&api).await,
     }
 }
 
@@ -534,6 +638,7 @@ pub async fn create_pull_request(
         ForgeKind::Github => github::create_pull_request(&api, &pr).await,
         ForgeKind::Gitlab => gitlab::create_pull_request(&api, &pr).await,
         ForgeKind::Bitbucket => bitbucket::create_pull_request(&api, &pr).await,
+        ForgeKind::Azure => azure::create_pull_request(&api, &pr).await,
     }
 }
 
@@ -542,6 +647,7 @@ async fn ci_one(api: &Api, sha: &str) -> Result<CiStatus, AppError> {
         ForgeKind::Github => github::ci_status(api, sha).await,
         ForgeKind::Gitlab => gitlab::ci_status(api, sha).await,
         ForgeKind::Bitbucket => bitbucket::ci_status(api, sha).await,
+        ForgeKind::Azure => azure::ci_status(api, sha).await,
     }
 }
 
@@ -576,6 +682,7 @@ pub async fn pull_request_detail(
         ForgeKind::Github => github::detail(&api, number).await?,
         ForgeKind::Gitlab => gitlab::detail(&api, number).await?,
         ForgeKind::Bitbucket => bitbucket::detail(&api, number).await?,
+        ForgeKind::Azure => azure::detail(&api, number).await?,
     };
     if let Some(sha) = detail.pr.head_sha.clone() {
         detail.ci = ci_one(&api, &sha)
@@ -597,6 +704,7 @@ pub async fn submit_review(
         ForgeKind::Github => github::submit_review(&api, number, event, &body).await,
         ForgeKind::Gitlab => gitlab::submit_review(&api, number, event, &body).await,
         ForgeKind::Bitbucket => bitbucket::submit_review(&api, number, event, &body).await,
+        ForgeKind::Azure => azure::submit_review(&api, number, event, &body).await,
     }
 }
 
@@ -614,6 +722,7 @@ pub async fn add_comment(
         ForgeKind::Github => github::add_comment(&api, number, &body).await,
         ForgeKind::Gitlab => gitlab::add_comment(&api, number, &body).await,
         ForgeKind::Bitbucket => bitbucket::add_comment(&api, number, &body).await,
+        ForgeKind::Azure => azure::add_comment(&api, number, &body).await,
     }
 }
 
@@ -623,6 +732,8 @@ pub async fn issues(repo: &Path, creds: Option<Credentials>) -> Result<Vec<Issue
         ForgeKind::Github => github::issues(&api).await,
         ForgeKind::Gitlab => gitlab::issues(&api).await,
         ForgeKind::Bitbucket => bitbucket::issues(&api).await,
+        // Work items are Boards' business: Settings → Integrations.
+        ForgeKind::Azure => Ok(Vec::new()),
     }
 }
 
@@ -632,6 +743,9 @@ pub async fn viewer(repo: &Path, creds: Option<Credentials>) -> Result<String, A
 }
 
 async fn viewer_of(api: &Api) -> Result<String, AppError> {
+    if api.repo.kind == ForgeKind::Azure {
+        return Ok(azure::me(api).await?.1);
+    }
     let v = api.get("/user").await?;
     let login = match api.repo.kind {
         ForgeKind::Github => s(&v["login"]),
@@ -641,6 +755,7 @@ async fn viewer_of(api: &Api) -> Result<String, AppError> {
             .or(v["nickname"].as_str())
             .unwrap_or("")
             .to_string(),
+        ForgeKind::Azure => unreachable!(),
     };
     Ok(login)
 }
@@ -681,6 +796,8 @@ async fn add_ssh_key_with(api: &Api, title: &str, key: &str) -> Result<(), AppEr
             )
             .await
         }
+        // Azure DevOps has no public API for SSH keys.
+        ForgeKind::Azure => return Err(AppError::Other("ssh-key-unknown-host".into())),
     };
     match sent {
         Ok(_) => Ok(()),
@@ -742,6 +859,13 @@ fn fork_source(
         ForgeKind::Gitlab => (
             fr.remote.clone(),
             format!("refs/merge-requests/{number}/head"),
+        ),
+        // Azure DevOps: the fork's branch, from the fork's own URL.
+        ForgeKind::Azure => (
+            head_repo
+                .map(str::to_string)
+                .unwrap_or_else(|| fr.remote.clone()),
+            format!("refs/heads/{head_ref}"),
         ),
         // Bitbucket has no pull request refs: fetch the fork's branch.
         ForgeKind::Bitbucket => (
@@ -839,6 +963,70 @@ mod tests {
         );
         assert_eq!(split_remote_url("/local/path"), None);
         assert_eq!(split_remote_url("https://github.com/me"), None);
+    }
+
+    #[test]
+    fn recognizes_azure_devops_remotes() {
+        for (url, web) in [
+            (
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+            (
+                "https://ana@dev.azure.com/acme/Big%20Web/_git/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+            (
+                "git@ssh.dev.azure.com:v3/acme/Big%20Web/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+            (
+                "https://acme.visualstudio.com/Big%20Web/_git/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+            (
+                "https://acme.visualstudio.com/DefaultCollection/Big%20Web/_git/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+            (
+                "acme@vs-ssh.visualstudio.com:v3/acme/Big%20Web/app",
+                "https://dev.azure.com/acme/Big%20Web/_git/app",
+            ),
+        ] {
+            let r = parse_remote(url, "origin").unwrap_or_else(|| panic!("{url}"));
+            assert_eq!(r.kind, ForgeKind::Azure, "{url}");
+            assert_eq!(r.host, "dev.azure.com");
+            assert_eq!(
+                (r.owner.as_str(), r.name.as_str()),
+                ("acme/Big Web", "app"),
+                "{url}"
+            );
+            assert_eq!(r.web_url, web);
+            assert_eq!(r.api, "https://dev.azure.com/acme");
+        }
+        assert!(parse_remote("https://dev.azure.com/acme/app.git", "origin").is_none());
+        assert_eq!(
+            credential_target(&parse_remote("https://dev.azure.com/acme/p/_git/r", "o").unwrap()),
+            "protocol=https\nhost=dev.azure.com\npath=acme\n"
+        );
+        let pat = Credentials {
+            username: "ana".into(),
+            password: "pat".into(),
+            remember: false,
+        };
+        assert_eq!(
+            auth_for(ForgeKind::Azure, &pat),
+            Auth::Basic("ana".into(), "pat".into())
+        );
+        let jwt = Credentials {
+            username: "".into(),
+            password: "eyJhbGc".into(),
+            remember: false,
+        };
+        assert_eq!(
+            auth_for(ForgeKind::Azure, &jwt),
+            Auth::Bearer("eyJhbGc".into())
+        );
     }
 
     #[test]

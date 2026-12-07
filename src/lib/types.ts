@@ -408,7 +408,7 @@ export interface FileView {
 
 // ─── Hosting services (GitHub, GitLab, Bitbucket) ───
 
-export type ForgeKind = "github" | "gitlab" | "bitbucket";
+export type ForgeKind = "github" | "gitlab" | "bitbucket" | "azure";
 
 export interface ForgeRepo {
   kind: ForgeKind;

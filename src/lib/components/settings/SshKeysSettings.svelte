@@ -26,7 +26,7 @@
 
   // The key being added to a service.
   let connecting = $state<string | null>(null);
-  let hosts = $derived(sshHosts([...repoStore.repos.values()].flatMap((r) => (r.forge ? [r.forge.host] : []))));
+  let hosts = $derived(sshHosts([...repoStore.repos.values()].flatMap((r) => (r.forge && r.forge.kind !== "azure" ? [r.forge.host] : []))));
   let host = $state("github.com");
   let title = $state("");
   let uploading = $state(false);
