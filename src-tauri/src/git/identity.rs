@@ -379,7 +379,7 @@ mod tests {
         apply_profile(Some(r), &p).unwrap();
         std::fs::write(r.join("b.txt"), "b").unwrap();
         run(r, &["add", "b.txt"]);
-        crate::git::actions::commit_with(r, "signed", None).unwrap();
+        crate::git::actions::commit_with(r, "signed", None, false).unwrap();
         let signed = run(r, &["rev-parse", "HEAD"]).trim().to_string();
 
         // Without a list of allowed signers git cannot check SSH signatures.
@@ -405,7 +405,7 @@ mod tests {
         // Signing can be turned off for one commit.
         std::fs::write(r.join("c.txt"), "c").unwrap();
         run(r, &["add", "c.txt"]);
-        crate::git::actions::commit_with(r, "not this one", Some(false)).unwrap();
+        crate::git::actions::commit_with(r, "not this one", Some(false), false).unwrap();
         let head = run(r, &["rev-parse", "HEAD"]).trim().to_string();
         assert_eq!(verify_commit(r, &head).unwrap().status, "N");
 

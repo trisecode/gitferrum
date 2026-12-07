@@ -3,6 +3,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { gitAction } from "$lib/services/git";
   import { refreshRepo } from "$lib/services/repo-actions";
+  import { hookFailure } from "$lib/utils/hooks";
   import { X, Check, Lock } from "lucide-svelte";
   import { i18n } from "$lib/stores/i18n.svelte";
   import { identityStore } from "$lib/stores/identity.svelte";
@@ -37,6 +38,16 @@
     }
   }
 
+  async function commitNow(noVerify: boolean) {
+    const repo = repoStore.activeRepo;
+    if (!repo) return;
+    await gitAction(repo.repoPath, "commit", { message: message.trim(), sign: canSign ? sign : null, noVerify });
+    message = "";
+    selectedFiles = new Set();
+    uiStore.commitDialogOpen = false;
+    await refreshRepo(repo);
+  }
+
   async function handleCommit() {
     if (!message.trim() || selectedFiles.size === 0) return;
     const repo = repoStore.activeRepo;
@@ -47,15 +58,21 @@
       const path = repo.repoPath;
       const files = Array.from(selectedFiles);
       await gitAction(path, "stage", { files });
-      await gitAction(path, "commit", { message: message.trim(), sign: canSign ? sign : null });
-
-      message = "";
-      selectedFiles = new Set();
-      uiStore.commitDialogOpen = false;
-
-      await refreshRepo(repo);
+      await commitNow(false);
     } catch (e) {
-      repo.error = String(e);
+      const output = hookFailure(e);
+      if (output === null) {
+        repo.error = String(e);
+      } else {
+        // A hook refused it: show all it printed, and offer to skip the hooks once.
+        uiStore.hookFailure = {
+          output,
+          amend: false,
+          skip: () => commitNow(true).catch((err) => {
+            repo.error = String(err);
+          }),
+        };
+      }
     } finally {
       isCommitting = false;
     }

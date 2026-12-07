@@ -20,6 +20,7 @@
   import { reviews, commitDrafts, coAuthorDrafts } from "$lib/stores/changes.svelte";
   import CoAuthorPicker from "./CoAuthorPicker.svelte";
   import { withCoAuthors, type CoAuthor } from "$lib/utils/coauthors";
+  import { hookFailure } from "$lib/utils/hooks";
   import { aiStore } from "$lib/stores/ai.svelte";
 
   /** The repository the message being written belongs to. */
@@ -270,31 +271,44 @@
     }
 
     isCommitting = true;
+    const path = repo.repoPath;
+    const message = withCoAuthors(commitMessage.trim(), coAuthors);
+    const amend = isAmend;
+    const signed = canSign ? sign : undefined;
     try {
-      const message = withCoAuthors(commitMessage.trim(), coAuthors);
-      if (isAmend) {
-        await amendCommit(repo.repoPath, message, canSign ? sign : undefined);
-      } else {
-        await gitAction(repo.repoPath, "commit", {
-          message,
-          sign: canSign ? sign : null,
-        });
-      }
-
-      const amended = isAmend;
-      commitMessage = "";
-      coAuthors = [];
-      selectedFiles = new Set();
-      isAmend = false;
-      clearReview();
-
-      await refreshRepo();
-      toastStore.success(amended ? i18n.t.commitAmended : i18n.t.commitCreated);
+      await commitNow(path, message, amend, signed, false);
     } catch (e) {
-      toastStore.error(String(e));
+      const output = hookFailure(e);
+      if (output === null) {
+        toastStore.error(String(e));
+      } else {
+        // A hook refused it: show all it printed, and offer to skip the hooks once.
+        uiStore.hookFailure = {
+          output,
+          amend,
+          skip: () => commitNow(path, message, amend, signed, true).catch((err) => toastStore.error(String(err))),
+        };
+      }
     } finally {
       isCommitting = false;
     }
+  }
+
+  async function commitNow(path: string, message: string, amend: boolean, signed: boolean | undefined, noVerify: boolean) {
+    if (amend) {
+      await amendCommit(path, message, signed, noVerify);
+    } else {
+      await gitAction(path, "commit", { message, sign: signed ?? null, noVerify });
+    }
+
+    commitMessage = "";
+    coAuthors = [];
+    selectedFiles = new Set();
+    isAmend = false;
+    clearReview();
+
+    await refreshRepo();
+    toastStore.success(amend ? i18n.t.commitAmended : i18n.t.commitCreated);
   }
 
   function openDiscardMenu(e: MouseEvent, path: string, isUntracked: boolean, staged = false) {

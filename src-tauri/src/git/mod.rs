@@ -9,6 +9,7 @@ pub mod forecast;
 pub mod forge;
 pub mod graph;
 pub mod history;
+pub mod hooks;
 pub mod identity;
 pub mod ignore;
 pub mod init;

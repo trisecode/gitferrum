@@ -14,6 +14,9 @@ pub enum AppError {
     /// "push-rejected", "cancelled"...). Serialized as "code: detail".
     #[error("{code}: {detail}")]
     Network { code: &'static str, detail: String },
+    /// A commit hook refused the commit; everything it printed.
+    #[error("hook-failed: {0}")]
+    Hook(String),
 }
 
 impl serde::Serialize for AppError {

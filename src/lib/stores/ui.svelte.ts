@@ -82,6 +82,8 @@ class UIStore {
   addWorktree = $state<{ start: string } | null>(null);
   /** Fix up an older commit with the staged changes. */
   fixupDialog = $state<{ oid: string; shortOid: string; subject: string } | null>(null);
+  /** A commit a Git hook refused: what it printed, and how to retry without hooks. */
+  hookFailure = $state<{ output: string; amend: boolean; skip: () => Promise<void> } | null>(null);
   addSubmoduleOpen = $state(false);
   lfsTrackOpen = $state(false);
   reflogOpen = $state(false);

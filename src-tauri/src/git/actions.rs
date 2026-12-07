@@ -287,7 +287,7 @@ pub fn unstage_files(repo_path: &Path, files: &[String]) -> Result<(), AppError>
 /// Create a commit with the given message.
 #[cfg(test)]
 pub fn commit(repo_path: &Path, message: &str) -> Result<String, AppError> {
-    commit_with(repo_path, message, None)
+    commit_with(repo_path, message, None, false)
 }
 
 /// `-S` / `--no-gpg-sign` for an explicit choice, nothing to follow config.
@@ -295,23 +295,26 @@ fn sign_flag(sign: Option<bool>) -> Option<&'static str> {
     sign.map(|s| if s { "-S" } else { "--no-gpg-sign" })
 }
 
-/// Commit the index. `sign` overrides commit.gpgsign for this commit.
+/// Commit the index. `sign` overrides commit.gpgsign for this commit;
+/// `no_verify` skips the pre-commit and commit-msg hooks.
 pub fn commit_with(
     repo_path: &Path,
     message: &str,
     sign: Option<bool>,
+    no_verify: bool,
 ) -> Result<String, AppError> {
     let mut cmd = Command::new("git");
     cmd.current_dir(repo_path).args(["commit", "-m", message]);
     if let Some(flag) = sign_flag(sign) {
         cmd.arg(flag);
     }
+    if no_verify {
+        cmd.arg("--no-verify");
+    }
     let output = cmd.output()?;
 
     if !output.status.success() {
-        return Err(AppError::Git(
-            String::from_utf8_lossy(&output.stderr).to_string(),
-        ));
+        return Err(crate::git::hooks::commit_failure(repo_path, &output));
     }
 
     // Get the new commit hash
@@ -455,11 +458,12 @@ pub fn delete_tag(repo_path: &Path, name: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Amend the last commit with a new message.
+/// Amend the last commit with a new message; `no_verify` skips the hooks.
 pub fn amend_commit(
     repo_path: &Path,
     message: &str,
     sign: Option<bool>,
+    no_verify: bool,
 ) -> Result<String, AppError> {
     let mut cmd = Command::new("git");
     cmd.current_dir(repo_path)
@@ -467,11 +471,12 @@ pub fn amend_commit(
     if let Some(flag) = sign_flag(sign) {
         cmd.arg(flag);
     }
+    if no_verify {
+        cmd.arg("--no-verify");
+    }
     let output = cmd.output()?;
     if !output.status.success() {
-        return Err(AppError::Git(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        ));
+        return Err(crate::git::hooks::commit_failure(repo_path, &output));
     }
     let hash = Command::new("git")
         .current_dir(repo_path)

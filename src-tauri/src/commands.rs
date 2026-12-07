@@ -504,8 +504,17 @@ pub async fn amend_commit(
     repo_path: String,
     message: String,
     sign: Option<bool>,
+    no_verify: Option<bool>,
 ) -> Result<String, AppError> {
-    crate::git::actions::amend_commit(&PathBuf::from(&repo_path), &message, sign)
+    blocking(move || {
+        crate::git::actions::amend_commit(
+            &PathBuf::from(&repo_path),
+            &message,
+            sign,
+            no_verify.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -650,7 +659,11 @@ pub async fn git_action(
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| AppError::Other("Missing commit message".into()))?;
             let sign = args.get("sign").and_then(|v| v.as_bool());
-            let hash = crate::git::actions::commit_with(&repo, message, sign)?;
+            let no_verify = args
+                .get("noVerify")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let hash = crate::git::actions::commit_with(&repo, message, sign, no_verify)?;
             Ok(serde_json::json!({"success": true, "hash": hash}))
         }
         "checkout" => {

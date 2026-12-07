@@ -335,8 +335,8 @@ export async function deleteRemoteTag(repoPath: string, remote: string, tag: str
 }
 
 /** `sign`: true / false forces signing on / off; undefined follows git config. */
-export async function amendCommit(repoPath: string, message: string, sign?: boolean): Promise<string> {
-  return invoke<string>("amend_commit", { repoPath, message, sign: sign ?? null });
+export async function amendCommit(repoPath: string, message: string, sign?: boolean, noVerify = false): Promise<string> {
+  return invoke<string>("amend_commit", { repoPath, message, sign: sign ?? null, noVerify });
 }
 
 export async function resetToCommit(repoPath: string, commit: string, mode: string): Promise<void> {
